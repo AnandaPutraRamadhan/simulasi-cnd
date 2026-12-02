@@ -267,7 +267,7 @@ routes.login = () => {
       <div id="lerr" class="warn" style="display:${LOGIN_MSG ? 'flex' : 'none'}">${esc(LOGIN_MSG)}</div>
       <button class="btn" type="submit" id="lb">${setup ? 'Buat admin &amp; masuk' : 'Masuk'}</button>
     </form>
-    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.1.0 · Butuh internet untuk masuk</div>
+    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.1.1 · Butuh internet untuk masuk</div>
   </main>`);
   const err = m => { LOGIN_MSG = m; $('#lerr').style.display = 'flex'; $('#lerr').textContent = m; $('#lb').disabled = false; };
   $('#lf').onsubmit = async e => {
@@ -292,7 +292,7 @@ routes.login = () => {
       const c = x && x.code || '';
       err(/invalid-credential|wrong-password|user-not-found|invalid-email|invalid-login/.test(c) ? 'Username atau password salah.'
         : /too-many-requests/.test(c) ? 'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.'
-        : /network/.test(c) ? 'Tidak ada koneksi internet.'
+        : /network/.test(c) ? 'Tidak dapat terhubung ke server (' + c + '). Periksa koneksi internet.'
         : /email-already-in-use/.test(c) ? 'Username sudah dipakai.'
         : /weak-password/.test(c) ? 'Password minimal 6 karakter.'
         : 'Gagal: ' + (x.message || c));
