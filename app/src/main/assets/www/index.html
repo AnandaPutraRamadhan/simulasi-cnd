@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#031B3F">
+<title>Simulasi CND</title>
+<link rel="icon" href="icon.png">
+<style>
+:root{--navy:#031B3F;--blue:#123E8C;--blue2:#0D2F6B;--red:#E2101A;--bg:#F3F6FA;--line:#E2E9F2;--muted:#4A6283;--field:#CBD6E4;--ok:#0E6B3B;--bad:#B4141C}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#DCE3EC}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--navy);-webkit-tap-highlight-color:transparent}
+#app{max-width:480px;min-height:100%;margin:0 auto;background:var(--bg);display:flex;flex-direction:column;position:relative}
+button,input,select{font:inherit;color:inherit}
+a{color:var(--blue)}
+.hdr{background:var(--navy);color:#fff;border-bottom:4px solid var(--red);padding:12px 12px 14px;display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:5}
+.hdr h1{margin:0;font-size:18px;font-weight:700}
+.hdr .sub{font-size:12px;color:#C3CEDF}
+.hdr .grow{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.ibtn{width:44px;height:44px;border:0;border-radius:12px;background:transparent;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;position:relative}
+.ibtn.soft{background:rgba(255,255,255,.12)}
+.badge{position:absolute;top:4px;right:4px;min-width:18px;height:18px;border-radius:999px;background:var(--red);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 4px;border:2px solid var(--navy)}
+main{flex:1;padding:14px 16px 20px;display:flex;flex-direction:column;gap:12px}
+.card{background:#fff;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.card h2,.sec{margin:0;font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+label.f input,label.f select{height:44px;border:1px solid var(--field);border-radius:10px;padding:0 12px;font-size:15px;color:var(--navy);background:#fff;min-width:0;width:100%}
+label.f input:focus{outline:2px solid var(--blue);outline-offset:0}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.btn{height:52px;border-radius:14px;border:0;background:var(--blue);color:#fff;font-size:16px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;text-decoration:none;width:100%}
+.btn.out{background:#fff;color:var(--blue);border:1.5px solid var(--blue)}
+.btn.ghost{background:#fff;color:var(--navy);border:1.5px solid var(--field)}
+.btn.danger{background:#fff;color:var(--bad);border:1.5px solid #F3C4C6}
+.btn.sm{height:44px;font-size:14px}
+.foot{padding:10px 16px 18px;display:flex;flex-direction:column;gap:10px;position:sticky;bottom:0;background:var(--bg)}
+.seg{display:flex;background:#E2E9F2;border-radius:12px;padding:4px;gap:4px}
+.seg button{flex:1;height:44px;border:0;border-radius:9px;font-weight:600;font-size:14px;background:transparent;color:var(--muted);cursor:pointer}
+.seg button.on{background:#fff;color:var(--navy)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--field);background:#fff;font-size:12px;font-weight:600;cursor:pointer}
+.chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.row{display:flex;justify-content:space-between;gap:10px;font-size:14px}
+.row .k{color:var(--muted)}
+.hr{height:1px;background:var(--line)}
+.kpi{background:#fff;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:4px}
+.kpi .l{font-size:12px;color:var(--muted)}.kpi .v{font-size:18px;font-weight:700}.kpi .s{font-size:11px;color:var(--muted)}
+.item{background:#fff;border-radius:14px;padding:12px;display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--navy);border:0;width:100%;text-align:left;cursor:pointer}
+.av{width:40px;height:40px;border-radius:12px;background:#E8EEF6;color:var(--blue);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex-shrink:0}
+.tag{font-size:10px;font-weight:700;border-radius:999px;padding:3px 8px;white-space:nowrap}
+.t-pra{background:#FDEBD7;color:#8A4A0B}.t-pen{background:#DCE8F8;color:var(--blue2)}.t-ok{background:#DDF3E6;color:var(--ok)}.t-bad{background:#FCE4E2;color:var(--bad)}
+.muted{color:var(--muted)}.small{font-size:12px}.xs{font-size:11px}.b{font-weight:700}
+.empty{text-align:center;color:var(--muted);font-size:14px;padding:30px 10px}
+.hero{background:var(--blue);color:#fff;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:6px}
+.hero.bad{background:var(--bad)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;background:rgba(255,255,255,.16);border-radius:999px;padding:4px 10px;align-self:flex-start}
+.note{font-size:12px;color:var(--muted);background:#EEF3FA;border-radius:8px;padding:8px 10px;line-height:1.45}
+.warn{font-size:13px;color:#8F1016;background:#FDF1F0;border-radius:10px;padding:9px 10px;line-height:1.4;display:flex;gap:8px}
+.sheet{position:fixed;inset:0;background:rgba(3,27,63,.55);display:flex;align-items:flex-end;justify-content:center;z-index:50}
+.sheet>div{background:#fff;width:100%;max-width:480px;border-radius:22px 22px 0 0;padding:22px 20px 24px;display:flex;flex-direction:column;gap:12px;max-height:92vh;overflow:auto}
+.circle{width:48px;height:48px;border-radius:999px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.nav{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);padding:6px 8px 10px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));z-index:5}
+.nav a{height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--muted);text-decoration:none}
+.nav a.on{color:var(--blue);font-weight:600}
+.menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.menu a{background:#fff;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;text-decoration:none;color:var(--navy)}
+.mi{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center}
+table.sch{width:100%;border-collapse:collapse;font-size:12px}
+table.sch th{position:sticky;top:76px;background:var(--navy);color:#fff;font-weight:600;padding:8px 6px;text-align:right}
+table.sch th:first-child,table.sch td:first-child{text-align:left}
+table.sch td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;background:#fff}
+tr.gr td{background:#FEF5EB}tr.bl td{background:#EEF3FA}
+.logo-pill{background:#fff;border-radius:10px;padding:5px 10px;height:36px;display:flex;align-items:center}
+.logo-pill img{height:26px}
+/* print sheet */
+.paper{background:#fff;border-radius:6px;box-shadow:0 2px 10px rgba(3,27,63,.15);overflow:hidden;font-size:12px;color:#031B3F}
+.paper .top{display:flex;border-bottom:1px solid var(--navy)}
+.paper .lg{width:120px;height:58px;border-right:1px solid var(--navy);display:flex;align-items:center;justify-content:center;padding:6px}
+.paper .lg img{max-width:100%;max-height:100%}
+.paper .tt{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center}
+.paper .band{background:var(--navy);color:#fff;display:flex;justify-content:space-between;align-items:center;padding:5px 8px;font-weight:700}
+.paper .tb{padding:8px}
+.paper .tr{display:grid;grid-template-columns:44% 56%;border:1px solid var(--navy);margin-top:-1px}
+.paper .tr span{padding:4px 6px}.paper .tr span:first-child{border-right:1px solid var(--navy)}.paper .tr span:last-child{text-align:right}
+@media print{body{background:#fff}#app>*:not(.printzone){display:none!important}.printzone{display:block!important;padding:0}.paper{box-shadow:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+'use strict';
+/* ---------- storage ---------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} }
+};
+const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true };
+const DEF_TPL = { judul: 'SIMULASI KREDIT PENSIUN', label: 'CND', versi: 'Product 5', adminNominal: 250000, showGrace: true, showTmt: true, showFoot: true };
+const DEF_USERS = [
+  { u: 'admin', p: 'admin123', nama: 'Admin CND', role: 'admin', aktif: true },
+  { u: 'ananda.p', p: 'cnd123', nama: 'Ananda Putraramadhan', role: 'staff', aktif: true }
+];
+let P = Object.assign({}, DEF_PARAMS, store.get('params', {}));
+let T = Object.assign({}, DEF_TPL, store.get('tpl', {}));
+let USERS = store.get('users', DEF_USERS);
+let SIMS = store.get('sims', []);
+let LOG = store.get('log', []);
+let SESSION = store.get('session', null);
+let DRAFT = store.get('draft', null);
+const save = () => { store.set('params', P); store.set('tpl', T); store.set('users', USERS); store.set('sims', SIMS); store.set('log', LOG); store.set('session', SESSION); store.set('draft', DRAFT); };
+const me = () => USERS.find(x => SESSION && x.u === SESSION.u);
+function addLog(kind, what, detail) { LOG.unshift({ t: Date.now(), who: me() ? me().nama : '-', kind, what, detail }); LOG = LOG.slice(0, 300); save(); }
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = v => +String(v == null ? '' : v).replace(/[^0-9]/g, '') || 0;
+const dec = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? 0 : n; };
+const rp = v => { const s = Math.round(Math.abs(v)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.'); return (v < 0 ? '− Rp ' : 'Rp ') + s; };
+const nf = v => Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const jt = v => (Math.abs(v) >= 1e9 ? (v / 1e9).toFixed(1).replace('.', ',') + ' M' : (v / 1e6).toFixed(1).replace('.', ',').replace(',0', '') + ' jt');
+const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const BLNL = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+const pd = s => { if (!s) return null; const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const dShort = d => String(d.getDate()).padStart(2, '0') + ' ' + BLN[d.getMonth()] + ' ' + d.getFullYear();
+const dLong = d => String(d.getDate()).padStart(2, '0') + ' ' + BLNL[d.getMonth()] + ' ' + d.getFullYear();
+const md = (a, b) => (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth() - (b.getDate() < a.getDate() ? 1 : 0);
+const addM = (d, k) => new Date(d.getFullYear(), d.getMonth() + k, d.getDate());
+const ini = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+const today = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+const ic = {
+  back: '<path d="M15 18l-6-6 6-6"/>', bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+  home: '<path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>', calc: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 12h6M9 16h3"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+  check: '<path d="M20 6L9 17l-5-5"/>', x: '<path d="M18 6L6 18M6 6l12 12"/>', warn: '<path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
+  out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>', print: '<path d="M6 9V3h12v6"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+  share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
+  sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>', users: '<circle cx="9" cy="8" r="4"/><path d="M2 21c1-4 4-6 7-6s6 2 7 6M17 4a4 4 0 0 1 0 8M22 21c-.5-2.5-2-4.3-4-5.2"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>', plus: '<path d="M12 5v14M5 12h14"/>', table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>'
+};
+const svg = (k, s = 20, w = 2) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic[k]}</svg>`;
+
+/* ---------- calculation (rumus calc.capbnk.net, Product 5) ---------- */
+function calc(inp, reqOverride) {
+  const pra = inp.tipe === 'pra';
+  const req = reqOverride || pd(inp.tglAju), lahir = pd(inp.tglLahir), tmt = pd(inp.tmt);
+  const gaji = num(inp.gaji), plafon = num(inp.plafon), tenor = num(inp.tenor), pel = num(inp.pelunasan);
+  const blok = num(inp.blokir) || P.blokirDefault, g = pra && P.graceOn ? num(inp.grace) : 0, r = P.rate / 100 / 12;
+  const o = { reasons: [], pra };
+  if (!req || !lahir || !gaji || !plafon || !tenor) { o.reasons.push('Lengkapi tanggal pengajuan, tanggal lahir, gaji, plafon dan tenor.'); return o; }
+  if (g >= tenor) { o.reasons.push('Grace harus lebih kecil dari tenor.'); return o; }
+  const age = Math.floor(md(lahir, req) / 12), ageM = md(lahir, req) % 12;
+  const tenorMax = md(req, new Date(lahir.getFullYear() + P.usiaLunas, lahir.getMonth(), lahir.getDate())) - 1;
+  const n = tenor - g, pmt = plafon * r / (1 - Math.pow(1 + r, -n)), pv = maxA => maxA * (1 - Math.pow(1 + r, -n)) / r;
+  const maxAng = gaji * P.alokasi / 100;
+  const bDimuka = plafon * P.dimuka / 100, bAdmin = plafon * P.admin / 100, bKoord = plafon * P.koord / 100, bLain = plafon * (pra ? P.lainPra : P.lainPen) / 100;
+  const biaya = bDimuka + bAdmin + bKoord + bLain;
+  const sdPensiun = pra && tmt && tmt > req ? md(req, tmt) : 0, tot = sdPensiun + blok;
+  const bunga = g > 0 ? plafon * r : 0;
+  const blokir = Math.min(g, tot) * bunga + Math.max(0, tot - g) * pmt;
+  Object.assign(o, { req, age, ageM, tenorMax, gaji, plafon, tenor, pel, grace: g, blok, r, n, pmt, maxAng, plafonMaxCicil: pv(maxAng), bunga,
+    bDimuka, bAdmin, bKoord, bLain, biaya, sdPensiun, tot, blokir, terima: plafon - biaya - pel - blokir, sisaGaji: gaji - pmt });
+  if (pra && (!tmt || tmt <= req)) o.reasons.push('TMT pensiun wajib diisi dan harus setelah tanggal pengajuan.');
+  if (age > P.usiaMaks) o.reasons.push(`Usia saat pengajuan ${age} tahun, melebihi batas ${P.usiaMaks} tahun.`);
+  if (tenor > tenorMax) o.reasons.push(`Tenor ${tenor} bln melebihi tenor maksimum ${tenorMax} bln.`);
+  if (plafon > P.plafonMaks) o.reasons.push(`Plafon melebihi plafon maksimal ${rp(P.plafonMaks)}.`);
+  if (pmt > maxAng) o.reasons.push(`Angsuran ${rp(pmt)} melebihi ${P.alokasi}% gaji (maks ${rp(maxAng)}).`);
+  if (o.terima < 0) o.reasons.push(`Terima bersih minus: dana blokir ${tot} bln melebihi plafon.`);
+  return o;
+}
+function firstEligible(inp) {
+  const req = pd(inp.tglAju); if (!req) return null;
+  for (let k = 1; k <= 240; k++) { const d = addM(req, k); const c = calc(inp, d); if (c.reasons.length === 0) return d; if (c.age > P.usiaMaks) return null; }
+  return null;
+}
+function schedule(c) {
+  const rows = []; let s = c.plafon;
+  for (let i = 1; i <= c.tenor; i++) {
+    const b = s * c.r, a = i <= c.grace ? b : c.pmt, p = a - b; s = Math.max(0, s - p);
+    rows.push({ i, d: addM(c.req, i), b, p, a, s, grace: i <= c.grace, blok: i <= c.tot });
+  }
+  return rows;
+}
+
+/* ---------- router ---------- */
+const routes = {};
+function go(h) { location.hash = h; }
+function render() {
+  const [name, arg] = location.hash.replace(/^#\/?/, '').split('/');
+  if (!SESSION && name !== 'login') { history.replaceState(null, '', '#login'); return routes.login(); }
+  const u = me();
+  if (SESSION && !u) { SESSION = null; save(); return go('login'); }
+  const fn = routes[name || (u && u.role === 'admin' ? 'admin' : 'home')] || routes.home;
+  if (name && name.startsWith('a-') && u.role !== 'admin') return go('home');
+  fn(arg);
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', render);
+const app = html => { $('#app').innerHTML = html; };
+const hdr = (title, sub, back, right = '') => `<header class="hdr">${back ? `<a class="ibtn" href="#${back}" aria-label="Kembali">${svg('back', 22)}</a>` : ''}<div class="grow"><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div>${right}</header>`;
+function nav(on) {
+  const it = [['home', 'Beranda', 'home'], ['input', 'Simulasi', 'calc'], ['riwayat', 'Riwayat', 'clock'], ['profil', 'Profil', 'user']];
+  return `<nav class="nav" aria-label="Navigasi utama">${it.map(([h, l, i]) => `<a href="#${h}" class="${on === h ? 'on' : ''}">${svg(i, 22)}${l}</a>`).join('')}</nav>`;
+}
+const mySims = () => { const u = me(); return u.role === 'admin' ? SIMS : SIMS.filter(s => s.by === u.u); };
+const problems = () => mySims().filter(s => !s.ok && !s.dismissed);
+
+/* ---------- screens ---------- */
+routes.login = () => {
+  app(`<div style="background:var(--navy);color:#fff;padding:56px 24px 72px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;box-shadow:inset 0 -4px 0 var(--red)">
+    <img src="icon.png" alt="" style="width:96px;height:96px;border-radius:22px;background:#fff">
+    <div><h1 style="margin:0;font-size:24px">Simulasi CND</h1><div class="small" style="color:#C3CEDF;margin-top:4px">Kalkulator Kredit Pensiun · Portal Mitra</div></div></div>
+  <main style="margin-top:-44px">
+    <form id="lf" class="card" style="box-shadow:0 8px 24px rgba(3,27,63,.14);padding:22px 18px;gap:14px" autocomplete="on">
+      <h2 style="font-size:18px;color:var(--navy);font-weight:700;letter-spacing:0">Masuk</h2>
+      <label class="f">Username<input name="u" autocomplete="username" required></label>
+      <label class="f">Password<input name="p" type="password" autocomplete="current-password" required></label>
+      <div id="lerr" class="warn" style="display:none"></div>
+      <button class="btn" type="submit">Masuk</button>
+    </form>
+    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.0.0</div>
+  </main>`);
+  $('#lf').onsubmit = e => {
+    e.preventDefault(); const f = e.target;
+    const u = USERS.find(x => x.u === f.u.value.trim() && x.p === f.p.value);
+    if (!u || !u.aktif) { $('#lerr').style.display = 'flex'; $('#lerr').textContent = !u ? 'Username atau password salah.' : 'Akun dinonaktifkan. Hubungi admin.'; return; }
+    SESSION = { u: u.u }; save(); addLog('Login', 'Masuk ke aplikasi', u.role === 'admin' ? 'Admin' : 'Staff Mitra');
+    go(u.role === 'admin' ? 'admin' : 'home');
+  };
+};
+
+routes.home = () => {
+  const u = me(), list = mySims(), now = today();
+  const thisMonth = list.filter(s => { const d = new Date(s.t); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
+  const okN = list.filter(s => s.ok).length, badN = list.length - okN, pc = problems().length;
+  app(`<header style="background:var(--navy);color:#fff;padding:14px 16px 56px;display:flex;flex-direction:column;gap:14px;box-shadow:inset 0 -4px 0 var(--red)">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div style="display:flex;align-items:center;gap:10px"><img src="icon.png" alt="" style="width:36px;height:36px;border-radius:9px;background:#fff"><b>Simulasi CND</b></div>
+        <a class="ibtn soft" href="#notif" aria-label="Notifikasi, ${pc} perlu ditindaklanjuti">${svg('bell')}${pc ? `<span class="badge" aria-hidden="true">${pc}</span>` : ''}</a>
+      </div>
+      <div><div style="font-size:20px;font-weight:700">Halo, ${esc(u.nama.split(' ')[0])}</div><div class="small" style="color:#C3CEDF">${u.role === 'admin' ? 'Admin' : 'Staff Mitra'}</div></div>
+    </header>
+    <main style="margin-top:-40px">
+      <a href="#input" class="item" style="background:var(--blue);color:#fff;box-shadow:0 6px 18px rgba(3,27,63,.22);padding:16px">
+        <span class="av" style="background:rgba(255,255,255,.18);color:#fff;width:48px;height:48px">${svg('calc', 24)}</span>
+        <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b style="font-size:16px">Simulasi Baru</b><span class="small" style="color:#D6E4F7">Hitung angsuran, blokir &amp; terima bersih</span></span>${svg('back', 20).replace('M15 18l-6-6 6-6', 'M9 18l6-6-6-6')}
+      </a>
+      <div class="g2">
+        <div class="kpi"><span class="l">Simulasi bulan ini</span><span class="v">${thisMonth.length}</span><span class="s">Total ${list.length} simulasi</span></div>
+        <div class="kpi"><span class="l">Plafon bulan ini</span><span class="v">Rp ${jt(thisMonth.reduce((a, s) => a + num(s.inp.plafon), 0))}</span><span class="s">dari simulasi tersimpan</span></div>
+      </div>
+      <div class="g2">
+        <div class="kpi" style="background:#DDF3E6"><span class="l" style="color:var(--ok)">Bisa diproses</span><span class="v" style="color:var(--ok)">${okN}</span></div>
+        <a class="kpi" href="#notif" style="background:#FCE4E2;text-decoration:none"><span class="l" style="color:var(--bad)">Belum bisa diajukan</span><span class="v" style="color:var(--bad)">${badN}</span></a>
+      </div>
+      <section class="card" style="gap:4px"><div class="row" style="padding-bottom:4px"><b>Simulasi terakhir</b><a href="#riwayat" class="small b" style="text-decoration:none">Lihat semua</a></div>
+        ${list.length ? list.slice(0, 3).map(simRow).join('') : '<div class="empty">Belum ada simulasi. Mulai dengan Simulasi Baru.</div>'}</section>
+      ${u.role === 'admin' ? '<a class="btn out" href="#admin">Buka Panel Admin</a>' : ''}
+    </main>${nav('home')}`);
+};
+function simRow(s) {
+  return `<a href="#hasil/${s.id}" class="item" style="padding:10px 0;border-top:1px solid #EEF2F7;border-radius:0">
+    <span class="av">${esc(ini(s.inp.nama))}</span>
+    <span style="flex:1;display:flex;flex-direction:column;gap:3px;min-width:0"><b style="font-size:14px">${esc(s.inp.nama || '(tanpa nama)')}</b>
+      <span class="xs muted" style="display:flex;gap:6px;align-items:center"><span class="tag ${s.inp.tipe === 'pra' ? 't-pra' : 't-pen'}">${s.inp.tipe === 'pra' ? 'PRA PENSIUN' : 'PENSIUN'}</span>${jt(num(s.inp.plafon))} · ${num(s.inp.tenor)} bln</span></span>
+    <span style="display:flex;flex-direction:column;align-items:flex-end;gap:3px"><b style="font-size:13px;color:${s.ok ? 'var(--navy)' : 'var(--bad)'}">${s.terima == null ? '-' : 'Rp ' + jt(s.terima)}</b><span class="tag ${s.ok ? 't-ok' : 't-bad'}">${s.ok ? 'BISA' : 'DITOLAK'}</span></span></a>`;
+}
+
+routes.input = arg => {
+  const base = { tipe: 'pra', nama: '', tglAju: iso(today()), tglLahir: '', tmt: '', gaji: '', plafon: '', tenor: '', blokir: String(P.blokirDefault), grace: '0', pelunasan: '0' };
+  let f = arg && SIMS.find(s => s.id === arg) ? Object.assign({}, SIMS.find(s => s.id === arg).inp) : Object.assign(base, DRAFT || {});
+  const money = k => `<input name="${k}" inputmode="numeric" value="${f[k] ? 'Rp ' + nf(num(f[k])) : ''}" placeholder="Rp 0" data-money>`;
+  const draw = () => {
+    app(hdr('Simulasi Kredit Pensiun', T.versi + ' · Fronting', 'home') + `<main>
+      <div class="seg" role="radiogroup" aria-label="Tipe pensiun"><button type="button" role="radio" data-t="pen" class="${f.tipe === 'pen' ? 'on' : ''}" aria-checked="${f.tipe === 'pen'}">Pensiun</button><button type="button" role="radio" data-t="pra" class="${f.tipe === 'pra' ? 'on' : ''}" aria-checked="${f.tipe === 'pra'}">Pra Pensiun</button></div>
+      <form id="inf" style="display:flex;flex-direction:column;gap:12px">
+      <section class="card"><h2>DATA NASABAH</h2>
+        <label class="f">Nama debitur<input name="nama" value="${esc(f.nama)}" autocomplete="off"></label>
+        <div class="g2"><label class="f">Tgl pengajuan<input type="date" name="tglAju" value="${esc(f.tglAju)}"></label><label class="f">Tgl lahir<input type="date" name="tglLahir" value="${esc(f.tglLahir)}"></label></div>
+        ${f.tipe === 'pra' ? `<label class="f">TMT pensiun<input type="date" name="tmt" value="${esc(f.tmt)}"></label>` : ''}
+      </section>
+      <section class="card"><h2>PINJAMAN</h2>
+        <label class="f">Gaji per bulan${money('gaji')}</label>
+        <label class="f">Plafon yang diajukan${money('plafon')}</label>
+        <div class="${f.tipe === 'pra' && P.graceOn ? 'g3' : 'g2'}"><label class="f">Tenor (bln)<input name="tenor" inputmode="numeric" value="${esc(f.tenor)}"></label><label class="f">Blokir (bln)<input name="blokir" inputmode="numeric" value="${esc(f.blokir)}"></label>${f.tipe === 'pra' && P.graceOn ? `<label class="f">Grace (bln)<input name="grace" inputmode="numeric" value="${esc(f.grace)}"></label>` : ''}</div>
+        <label class="f">Pelunasan di bank lain${money('pelunasan')}</label>
+        <div class="note" id="live"></div>
+      </section></form></main>
+      <div class="foot"><button class="btn" id="hit">Hitung Simulasi</button></div>`);
+    document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { f.tipe = b.dataset.t; DRAFT = f; save(); draw(); });
+    const form = $('#inf');
+    form.addEventListener('input', e => {
+      const t = e.target; if (t.dataset.money !== undefined) { const v = num(t.value); t.value = v ? 'Rp ' + nf(v) : ''; }
+      f[t.name] = t.dataset.money !== undefined ? String(num(t.value)) : t.value; DRAFT = f; save(); live();
+    });
+    const live = () => {
+      const lahir = pd(f.tglLahir), req = pd(f.tglAju), gaji = num(f.gaji); const bits = [];
+      if (lahir && req) { const tm = md(req, new Date(lahir.getFullYear() + P.usiaLunas, lahir.getMonth(), lahir.getDate())) - 1; bits.push('Tenor maksimum ' + tm + ' bln'); }
+      if (gaji) bits.push(`Angsuran maks ${rp(gaji * P.alokasi / 100)} (${P.alokasi}% gaji)`);
+      $('#live').textContent = bits.length ? bits.join(' · ') : 'Isi tanggal lahir dan gaji untuk melihat batas tenor & angsuran.';
+    };
+    live();
+    $('#hit').onclick = () => sheet(f);
+  };
+  draw();
+};
+function sheet(f) {
+  const c = calc(f), ok = c.reasons.length === 0, el = document.createElement('div');
+  let hint = '';
+  if (!ok && c.terima !== undefined && c.reasons.length === 1 && c.terima < 0) { const d = firstEligible(f); if (d) hint = `Bisa diajukan mulai ${BLN[d.getMonth()]} ${d.getFullYear()} dengan data yang sama.`; }
+  el.className = 'sheet';
+  el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="dt">
+    <div style="display:flex;align-items:center;gap:12px"><span class="circle" style="background:${ok ? '#DDF3E6' : '#FCE4E2'};color:${ok ? 'var(--ok)' : 'var(--bad)'}">${svg(ok ? 'check' : 'x', 24, 2.4)}</span>
+      <div><h2 id="dt" style="margin:0;font-size:18px">${ok ? 'Pengajuan bisa diproses' : 'Pengajuan belum bisa diproses'}</h2><div class="small muted">${ok ? 'Semua syarat terpenuhi' : 'Hasil simulasi tidak dapat dibuka'}</div></div></div>
+    ${c.terima !== undefined ? `<div style="background:var(--bg);border-radius:12px;padding:4px 12px">
+      <div class="row" style="padding:7px 0;font-size:13px"><span class="k">Angsuran / bulan</span><b style="color:${c.pmt > c.maxAng ? 'var(--bad)' : 'inherit'}">${rp(c.pmt)}</b></div>
+      <div class="row" style="padding:7px 0;font-size:13px;border-top:1px solid var(--line)"><span class="k">Dana blokir (${c.tot} bln)</span><b>${rp(c.blokir)}</b></div>
+      <div class="row" style="padding:7px 0;font-size:13px;border-top:1px solid var(--line)"><span class="k">Terima bersih</span><b style="color:${c.terima < 0 ? 'var(--bad)' : 'var(--ok)'}">${rp(c.terima)}</b></div></div>` : ''}
+    ${c.reasons.map(x => `<div class="warn">${svg('x', 16, 2.4)}<span>${esc(x)}</span></div>`).join('')}
+    ${hint ? `<div class="note" style="color:var(--navy);font-size:13px">${esc(hint)}</div>` : ''}
+    ${ok ? '<button class="btn" id="sv">Lihat Hasil Simulasi</button>' : (c.terima !== undefined ? '<button class="btn out sm" id="sv">Simpan sebagai catatan</button>' : '')}
+    <button class="btn ghost sm" id="cl">${ok ? 'Kembali ke input' : 'Ubah Data'}</button></div>`;
+  document.body.appendChild(el);
+  const close = () => el.remove();
+  el.addEventListener('click', e => { if (e.target === el) close(); });
+  $('#cl').onclick = close;
+  const sv = $('#sv');
+  if (sv) sv.onclick = () => {
+    const s = { id: Date.now().toString(36), t: Date.now(), by: me().u, inp: Object.assign({}, f), ok, reasons: c.reasons, hint, terima: c.terima };
+    SIMS.unshift(s); DRAFT = null; save(); close();
+    go(ok ? 'hasil/' + s.id : 'notif');
+  };
+}
+function getSim(id) { const s = SIMS.find(x => x.id === id); if (!s) { go('riwayat'); return null; } return s; }
+routes.hasil = id => {
+  const s = getSim(id); if (!s) return;
+  const c = calc(s.inp);
+  if (!s.ok) {
+    app(hdr('Hasil Simulasi', s.inp.nama, 'riwayat') + `<main><div class="hero bad"><div class="small">PENGAJUAN BELUM BISA DIPROSES</div><div style="font-size:22px;font-weight:700">${esc(s.inp.nama || '-')}</div></div>
+      ${(c.reasons.length ? c.reasons : s.reasons).map(x => `<div class="warn">${svg('x', 16, 2.4)}<span>${esc(x)}</span></div>`).join('')}
+      ${s.hint ? `<div class="note" style="color:var(--navy)">${esc(s.hint)}</div>` : ''}
+      <a class="btn" href="#input/${s.id}">Ubah data &amp; hitung ulang</a></main>`); return;
+  }
+  app(hdr('Hasil Simulasi', (s.inp.nama || '-') + ' · ' + (c.pra ? 'PRAPEN' : 'PENSIUN'), 'riwayat') + `<main>
+    <section class="hero"><div class="small" style="color:#D6E4F7">TERIMA BERSIH</div><div style="font-size:30px;font-weight:700">${rp(c.terima)}</div><span class="pill">${svg('check', 14, 2.5)} Pengajuan memenuhi syarat</span></section>
+    <div class="g2">
+      <div class="kpi"><span class="l">Angsuran / bulan</span><span class="v">${rp(c.pmt)}</span><span class="s">Maks ${rp(c.maxAng)}</span></div>
+      <div class="kpi"><span class="l">Sisa gaji</span><span class="v">${rp(c.sisaGaji)}</span><span class="s">Gaji ${rp(c.gaji)}</span></div>
+      <div class="kpi"><span class="l">Bunga · Tenor</span><span class="v">${P.rate}% · ${c.tenor} bln</span><span class="s">${c.grace ? 'Grace ' + c.grace + ' bln' : 'Tanpa grace'}</span></div>
+      <div class="kpi"><span class="l">Plafon maks cicil</span><span class="v">${rp(c.plafonMaxCicil)}</span><span class="s">Tenor maks ${c.tenorMax} bln</span></div>
+    </div>
+    <section class="card" style="gap:8px">
+      <div class="row b"><span>Plafond kredit</span><span>${rp(c.plafon)}</span></div><div class="hr"></div>
+      <div class="row small"><span class="k">Biaya dimuka (${P.dimuka}%)</span><span>− ${rp(c.bDimuka)}</span></div>
+      <div class="row small"><span class="k">Biaya administrasi (${P.admin}%)</span><span>− ${rp(c.bAdmin)}</span></div>
+      <div class="row small"><span class="k">Biaya koordinasi (${P.koord}%)</span><span>− ${rp(c.bKoord)}</span></div>
+      <div class="row small"><span class="k">Biaya lain-lain (${c.pra ? P.lainPra : P.lainPen}%)</span><span>− ${rp(c.bLain)}</span></div>
+      <div class="row small"><span class="k">Dana blokir (${c.tot} bln)</span><span>− ${rp(c.blokir)}</span></div>
+      <div class="row small"><span class="k">Pelunasan bank lain</span><span>${c.pel ? '− ' : ''}${rp(c.pel)}</span></div><div class="hr"></div>
+      <div class="row b" style="color:var(--ok)"><span>Terima bersih</span><span>${rp(c.terima)}</span></div>
+    </section>
+    <div class="note">${c.grace ? `Dana blokir = ${Math.min(c.grace, c.tot)} bln grace × bunga ${rp(c.bunga)} + ${Math.max(0, c.tot - c.grace)} bln × angsuran ${rp(c.pmt)}` : `Dana blokir = ${c.tot} bln × angsuran ${rp(c.pmt)}`}</div>
+    </main><div class="foot"><div class="g2"><a class="btn out" href="#jadwal/${s.id}">Jadwal Angsuran</a><a class="btn" href="#cetak/${s.id}">Cetak / Bagikan</a></div></div>`);
+};
+routes.jadwal = id => {
+  const s = getSim(id); if (!s) return; const c = calc(s.inp); if (c.terima === undefined) return go('hasil/' + id);
+  const rows = schedule(c);
+  app(hdr('Jadwal Angsuran', `${c.tenor} bulan · ${rp(c.plafon)}`, 'hasil/' + id) + `<main style="padding:10px 0 0;gap:8px">
+    <div class="chips" style="padding:0 16px"><span class="tag t-pra" style="font-size:12px;padding:6px 10px">Grace · bunga saja</span><span class="tag t-pen" style="font-size:12px;padding:6px 10px">Dibayar dari blokir</span></div>
+    <table class="sch"><thead><tr><th>Ke · Tanggal</th><th>Bunga</th><th>Pokok</th><th>Angsuran</th><th>Sisa</th></tr></thead><tbody>
+    ${rows.map(r => `<tr class="${r.grace ? 'gr' : r.blok ? 'bl' : ''}"><td><b>${r.i}</b> <span class="muted">${BLN[r.d.getMonth()]} ${String(r.d.getFullYear()).slice(2)}</span></td><td>${nf(r.b)}</td><td>${nf(r.p)}</td><td><b>${nf(r.a)}</b></td><td>${nf(r.s)}</td></tr>`).join('')}
+    </tbody></table></main>
+    <div class="foot" style="flex-direction:row;align-items:center;justify-content:space-between;background:#fff;border-top:1px solid var(--line)"><div><div class="small muted">Total dana blokir (${c.tot} bln)</div><b style="font-size:17px">${rp(c.blokir)}</b></div><a class="btn sm" style="width:auto;padding:0 18px" href="#cetak/${id}">Cetak</a></div>`);
+};
+routes.cetak = id => {
+  const s = getSim(id); if (!s) return; const c = calc(s.inp); if (c.terima === undefined) return go('hasil/' + id);
+  const tmt = pd(s.inp.tmt), lahir = pd(s.inp.tglLahir), adm = Math.min(T.adminNominal, c.biaya);
+  const rowsA = [['Nama', esc((s.inp.nama || '-').toUpperCase()), 1], ['Tanggal Permohonan', dShort(c.req).replace(/ /g, ' ')], ['Tanggal Lahir', dLong(lahir)], ['Gaji', nf(c.gaji), 1], ['Angsuran', nf(c.pmt)], ['Sisa Gaji', nf(c.sisaGaji)], ['Bunga', String(P.rate).replace('.', ',') + '%'], ['Usia', c.age + ' Tahun'], ['Jangka Waktu', c.tenor + ' Bulan']];
+  if (T.showGrace) rowsA.push(['Grace Periode', String(c.grace)]);
+  if (T.showTmt && c.pra && tmt) rowsA.push(['TMT Pensiun', HARI[tmt.getDay()] + ', ' + dLong(tmt)]);
+  const tr = (k, v, b) => `<div class="tr"><span>${k}</span><span style="${b ? 'font-weight:700' : ''}">${v}</span></div>`;
+  app(hdr('Cetak Simulasi', '', 'hasil/' + id) + `<main class="printzone" style="background:#DCE3EC">
+    <article class="paper" id="paper">
+      <div class="top"><div class="lg"><img src="logo-bankcapital.png" alt="Bank Capital"></div><div class="tt"><div style="font-family:'Times New Roman',serif;font-size:16px">${esc(T.judul)}</div><b style="font-size:11px">${c.pra ? 'PRAPEN' : 'PENSIUN'} - ${esc(T.label)}</b></div></div>
+      <div class="band" style="font-size:11px"><span>Update : ${dLong(today())}</span><span>Versi : ${esc(T.versi)}</span></div>
+      <div class="tb">${rowsA.map(r => tr(r[0], r[1], r[2])).join('')}</div>
+      <div class="band" style="padding:7px 8px"><span>PLAFOND KREDIT</span><span style="font-size:16px">${nf(c.plafon)}</span></div>
+      <div class="tb"><div class="tr"><span style="background:#DDEBF7;font-weight:700">Biaya-Biaya</span><span></span></div>${tr('Administrasi', nf(adm))}${tr('Biaya asuransi dll', nf(c.biaya - adm))}
+        <div style="height:6px"></div>${tr('Dana Blokir', nf(c.blokir))}${c.pel ? tr('Pelunasan Bank Lain', nf(c.pel)) : ''}</div>
+      <div class="band" style="padding:7px 8px"><span>TERIMA BERSIH</span><span style="font-size:16px">${nf(c.terima)}</span></div>
+      ${T.showFoot ? '<div class="xs" style="padding:8px;font-style:italic;color:#4A6283">Simulasi ini bersifat perkiraan; angka final mengikuti hasil sistem bank.</div>' : ''}
+    </article></main>
+    <div class="foot" style="background:#fff"><div class="g2"><button class="btn out sm" id="pr">${svg('print', 18)} Cetak / PDF</button><button class="btn sm" id="sh">${svg('share', 18)} Bagikan</button></div></div>`);
+  $('#pr').onclick = () => { if (window.Android && Android.print) Android.print('Simulasi ' + (s.inp.nama || '')); else window.print(); };
+  $('#sh').onclick = async () => {
+    const text = `${T.judul}\n${s.inp.nama || '-'} (${c.pra ? 'Pra Pensiun' : 'Pensiun'})\nPlafond: ${rp(c.plafon)}\nTenor: ${c.tenor} bln${c.grace ? ' (grace ' + c.grace + ' bln)' : ''}\nAngsuran: ${rp(c.pmt)}/bln\nTotal biaya: ${rp(c.biaya)}\nDana blokir: ${rp(c.blokir)}\nTERIMA BERSIH: ${rp(c.terima)}\n\nSimulasi bersifat perkiraan.`;
+    if (window.Android && Android.share) Android.share(text);
+    else if (navigator.share) { try { await navigator.share({ title: 'Simulasi CND', text }); } catch (e) {} }
+    else { try { await navigator.clipboard.writeText(text); alertBox('Ringkasan simulasi disalin.'); } catch (e) {} }
+  };
+};
+function askBox(msg, okLabel, onOk) { const el = document.createElement('div'); el.className = 'sheet'; el.innerHTML = `<div role="dialog" aria-modal="true"><b style="font-size:16px">${esc(msg)}</b><button class="btn" id="ak">${esc(okLabel)}</button><button class="btn ghost sm" id="ac2">Batal</button></div>`; document.body.appendChild(el); $('#ak').onclick = () => { el.remove(); onOk(); }; $('#ac2').onclick = () => el.remove(); }
+function alertBox(msg) { const d = document.createElement('div'); d.textContent = msg; d.setAttribute('role', 'status'); d.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#031B3F;color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;z-index:60'; document.body.appendChild(d); setTimeout(() => d.remove(), 2200); }
+
+routes.riwayat = () => {
+  let tab = 'all', q = '';
+  const draw = () => {
+    const list = mySims().filter(s => (tab === 'all' || (tab === 'ok' ? s.ok : tab === 'bad' ? !s.ok : s.inp.tipe === tab)) && (!q || (s.inp.nama || '').toLowerCase().includes(q)));
+    let last = '';
+    $('#rl').innerHTML = list.length ? list.map(s => { const d = dShort(new Date(s.t)); const h = d !== last ? `<div class="small b muted" style="padding:8px 2px 0">${d}</div>` : ''; last = d; return h + `<div style="background:#fff;border-radius:14px;padding:0 12px">${simRow(s).replace('border-top:1px solid #EEF2F7', '')}</div>`; }).join('') : '<div class="empty">Tidak ada simulasi.</div>';
+    document.querySelectorAll('#rc .chip').forEach(b => b.classList.toggle('on', b.dataset.k === tab));
+  };
+  app(hdr('Riwayat Simulasi', mySims().length + ' simulasi tersimpan', 'home') + `<main>
+    <label class="f"><span class="sr" style="position:absolute;left:-9999px">Cari</span><input id="rq" placeholder="Cari nama nasabah" type="search"></label>
+    <div class="chips" id="rc">${[['all', 'Semua'], ['pen', 'Pensiun'], ['pra', 'Pra Pensiun'], ['ok', 'Bisa'], ['bad', 'Ditolak']].map(([k, l]) => `<button class="chip" data-k="${k}">${l}</button>`).join('')}</div>
+    <div id="rl" style="display:flex;flex-direction:column;gap:8px"></div></main>${nav('riwayat')}`);
+  $('#rq').oninput = e => { q = e.target.value.toLowerCase(); draw(); };
+  document.querySelectorAll('#rc .chip').forEach(b => b.onclick = () => { tab = b.dataset.k; draw(); });
+  draw();
+};
+
+routes.notif = () => {
+  let tab = 'all';
+  const draw = () => {
+    const all = problems().map(s => { const c = calc(s.inp); const minus = c.terima !== undefined && c.terima < 0; const usia = c.age > P.usiaMaks; return { s, c, kind: usia ? 'usia' : minus ? 'minus' : 'lain' }; });
+    const list = all.filter(x => tab === 'all' || x.kind === tab);
+    document.querySelectorAll('#nc .chip').forEach(b => { b.classList.toggle('on', b.dataset.k === tab); const n = b.dataset.k === 'all' ? all.length : all.filter(x => x.kind === b.dataset.k).length; b.textContent = b.dataset.l + ' (' + n + ')'; });
+    $('#nl').innerHTML = list.length ? list.map(({ s, c, kind }) => {
+      const red = kind !== 'usia', d = kind === 'minus' ? firstEligible(s.inp) : null;
+      return `<div style="background:#fff;border-radius:14px;padding:12px;display:flex;gap:12px">
+        <span class="circle" style="width:38px;height:38px;border-radius:10px;background:${red ? '#FCE4E2' : '#FDEBD7'};color:${red ? 'var(--bad)' : '#8A4A0B'}">${svg(red ? 'warn' : 'clock', 20)}</span>
+        <div style="flex:1;display:flex;flex-direction:column;gap:5px;min-width:0">
+          <div class="row xs"><b style="color:${red ? 'var(--bad)' : '#8A4A0B'};letter-spacing:.03em">${kind === 'usia' ? 'MELEBIHI BATAS USIA' : kind === 'minus' ? 'BELUM BISA DIAJUKAN' : 'PERLU DIPERBAIKI'}</b><span class="muted">${dShort(new Date(s.t))}</span></div>
+          <b style="font-size:15px">${esc(s.inp.nama || '(tanpa nama)')}</b>
+          <span class="small muted">${s.inp.tipe === 'pra' ? 'Pra Pensiun' : 'Pensiun'} · ${jt(num(s.inp.plafon))} · ${num(s.inp.tenor)} bln${s.inp.tipe === 'pra' && pd(s.inp.tmt) ? ' · TMT ' + dShort(pd(s.inp.tmt)) : ''}</span>
+          ${kind === 'usia' ? `<div class="row small" style="background:#FEF5EB;border-radius:8px;padding:7px 10px"><span class="k">Usia saat pengajuan</span><b style="color:#8A4A0B">${c.age} thn ${c.ageM} bln</b></div>`
+            : c.terima !== undefined ? `<div class="row small" style="background:#FDF1F0;border-radius:8px;padding:7px 10px"><span class="k">Terima bersih</span><b style="color:var(--bad)">${rp(c.terima)}</b></div>` : ''}
+          <span class="small">${kind === 'usia' ? `Batas usia pengajuan ${P.usiaMaks} tahun. Pengajuan tidak dapat diproses.` : kind === 'minus' ? `Dana blokir ${c.tot} bln melebihi plafon.${d ? ' Bisa diajukan mulai ' + BLN[d.getMonth()] + ' ' + d.getFullYear() + '.' : ''}` : esc((c.reasons[0] || ''))}</span>
+          <div style="display:flex;gap:8px"><a class="btn sm out" style="height:38px;font-size:13px" href="#input/${s.id}">Ubah data</a><button class="btn sm ghost" style="height:38px;font-size:13px" data-dis="${s.id}">Tandai selesai</button></div>
+        </div></div>`;
+    }).join('') : '<div class="empty">Tidak ada nasabah yang perlu ditindaklanjuti.</div>';
+    document.querySelectorAll('[data-dis]').forEach(b => b.onclick = () => { const s = SIMS.find(x => x.id === b.dataset.dis); s.dismissed = true; save(); draw(); });
+  };
+  app(hdr('Notifikasi', 'Nasabah yang perlu ditindaklanjuti', 'home') + `<main>
+    <div class="chips" id="nc">${[['all', 'Semua'], ['minus', 'Masih minus'], ['usia', 'Lewat usia'], ['lain', 'Lainnya']].map(([k, l]) => `<button class="chip" data-k="${k}" data-l="${l}">${l}</button>`).join('')}</div>
+    <div id="nl" style="display:flex;flex-direction:column;gap:10px"></div></main>`);
+  document.querySelectorAll('#nc .chip').forEach(b => b.onclick = () => { tab = b.dataset.k; draw(); });
+  draw();
+};
+
+routes.profil = () => {
+  const u = me(), list = mySims();
+  app(`<header style="background:var(--navy);color:#fff;padding:16px 16px 52px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;box-shadow:inset 0 -4px 0 var(--red)">
+      <h1 style="margin:0;font-size:16px;align-self:flex-start">Profil</h1>
+      <span style="width:68px;height:68px;border-radius:999px;background:#fff;color:var(--navy);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700">${esc(ini(u.nama))}</span>
+      <div><div style="font-size:19px;font-weight:700">${esc(u.nama)}</div><div class="small" style="color:#C3CEDF">${u.role === 'admin' ? 'Admin' : 'Staff Mitra'} · @${esc(u.u)}</div></div></header>
+    <main style="margin-top:-36px">
+      <section class="card" style="display:grid;grid-template-columns:repeat(3,1fr);text-align:center;box-shadow:0 4px 14px rgba(3,27,63,.1)">
+        <div><b style="font-size:18px">${list.length}</b><div class="xs muted">Simulasi</div></div><div style="border-left:1px solid var(--line);border-right:1px solid var(--line)"><b style="font-size:18px">${list.filter(s => s.ok).length}</b><div class="xs muted">Bisa</div></div><div><b style="font-size:18px">${list.filter(s => !s.ok).length}</b><div class="xs muted">Ditolak</div></div></section>
+      <form class="card" id="pw"><h2>UBAH PASSWORD</h2><label class="f">Password lama<input type="password" name="o" autocomplete="current-password"></label><label class="f">Password baru<input type="password" name="n" autocomplete="new-password" minlength="6"></label><button class="btn sm out" type="submit">Simpan password</button></form>
+      <section class="card" style="gap:8px"><h2>TENTANG</h2><div class="row small"><span class="k">Aplikasi</span><b>Simulasi CND v1.0.0</b></div><div class="row small"><span class="k">Rumus</span><span>${esc(T.versi)} · Fronting</span></div><div class="row small"><span class="k">Data</span><span>Tersimpan di perangkat ini</span></div></section>
+      ${u.role === 'admin' ? '<a class="btn out" href="#admin">Panel Admin</a>' : ''}
+      <button class="btn danger" id="lo">${svg('out', 18)} Keluar</button></main>${nav('profil')}`);
+  $('#lo').onclick = () => { addLog('Login', 'Keluar dari aplikasi', ''); SESSION = null; save(); go('login'); };
+  $('#pw').onsubmit = e => { e.preventDefault(); const f = e.target; if (f.o.value !== u.p) return alertBox('Password lama salah.'); if (f.n.value.length < 6) return alertBox('Password baru minimal 6 karakter.'); u.p = f.n.value; save(); addLog('Pengguna', 'Password diubah', u.nama); f.reset(); alertBox('Password tersimpan.'); };
+};
+
+/* ---------- admin ---------- */
+routes.admin = () => {
+  const items = [['a-param', 'Parameter Produk', 'Rate, biaya, batas usia', 'sliders', '#DCE8F8', 'var(--blue)'], ['a-user', 'Kelola Pengguna', 'Staff mitra & akses', 'users', '#DDF3E6', 'var(--ok)'],
+    ['a-sim', 'Data Simulasi', 'Semua simulasi', 'table', '#FDEBD7', '#8A4A0B'], ['a-lap', 'Laporan', 'Rekap per bulan', 'chart', '#EDE6F8', '#5B3A99'],
+    ['a-tpl', 'Template Cetak', 'Judul, label, biaya', 'print', '#E2E9F2', 'var(--navy)'], ['a-log', 'Log Aktivitas', 'Riwayat perubahan', 'clock', '#FCE4E2', 'var(--bad)']];
+  app(`<header style="background:var(--navy);color:#fff;padding:14px 16px 52px;display:flex;flex-direction:column;gap:12px;box-shadow:inset 0 -4px 0 var(--red)">
+      <div style="display:flex;justify-content:space-between;align-items:center"><a class="ibtn soft" href="#home" aria-label="Beranda">${svg('home')}</a><span class="tag" style="background:var(--red);color:#fff;font-size:11px;padding:5px 10px">ADMIN</span></div>
+      <div><h1 style="margin:0;font-size:20px">Panel Admin</h1><div class="small" style="color:#C3CEDF">Kelola produk, pengguna &amp; data simulasi</div></div></header>
+    <main style="margin-top:-36px">
+      <div class="g3"><div class="kpi" style="box-shadow:0 4px 14px rgba(3,27,63,.1)"><span class="l">Pengguna aktif</span><span class="v">${USERS.filter(u => u.aktif).length}</span></div><div class="kpi" style="box-shadow:0 4px 14px rgba(3,27,63,.1)"><span class="l">Simulasi</span><span class="v">${SIMS.length}</span></div><div class="kpi" style="box-shadow:0 4px 14px rgba(3,27,63,.1)"><span class="l">Plafon</span><span class="v">${jt(SIMS.reduce((a, s) => a + num(s.inp.plafon), 0))}</span></div></div>
+      <div class="sec" style="color:var(--navy);font-size:14px;font-weight:700">Menu Admin</div>
+      <nav class="menu" aria-label="Menu admin">${items.map(([h, t, s, i, bg, fg]) => `<a href="#${h}"><span class="mi" style="background:${bg};color:${fg}">${svg(i)}</span><span><b style="display:block;font-size:14px">${t}</b><span class="xs muted">${s}</span></span></a>`).join('')}</nav>
+      <div class="note">Perubahan parameter berlaku untuk simulasi baru dan saat simulasi dibuka ulang.</div></main>${nav('')}`);
+};
+routes['a-param'] = () => {
+  const fields = [['rate', 'Rate per tahun (%)'], ['alokasi', 'Alokasi gaji (%)'], ['dimuka', 'Biaya dimuka (%)'], ['admin', 'Biaya administrasi (%)'], ['koord', 'Biaya koordinasi (%)'], ['lainPen', 'Lain-lain Pensiun (%)'], ['lainPra', 'Lain-lain Pra Pensiun (%)'], ['usiaMaks', 'Usia maks pengajuan'], ['usiaLunas', 'Usia maks lunas'], ['blokirDefault', 'Blokir default (bln)']];
+  app(hdr('Parameter Produk', T.versi + ' · Fronting', 'admin') + `<main><form id="pf" style="display:flex;flex-direction:column;gap:12px">
+    <section class="card"><div class="g2">${fields.map(([k, l]) => `<label class="f">${l}<input name="${k}" inputmode="decimal" value="${String(P[k]).replace('.', ',')}"></label>`).join('')}</div>
+      <label class="f">Plafon maksimal<input name="plafonMaks" inputmode="numeric" value="Rp ${nf(P.plafonMaks)}"></label>
+      <label style="display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:14px"><span><b>Izinkan grace period</b><br><span class="xs muted">Pra Pensiun: bulan awal hanya bayar bunga</span></span><input type="checkbox" name="graceOn" ${P.graceOn ? 'checked' : ''} style="width:22px;height:22px;accent-color:var(--blue)"></label></section>
+    <button class="btn" type="submit">Simpan Perubahan</button><button class="btn ghost sm" type="button" id="rs">Kembalikan ke default</button></form></main>`);
+  $('#pf').onsubmit = e => {
+    e.preventDefault(); const f = e.target, old = Object.assign({}, P), ch = [];
+    fields.forEach(([k, l]) => { const v = dec(f[k].value); if (v !== P[k]) ch.push(`${l}: ${old[k]} → ${v}`); P[k] = v; });
+    const pm = num(f.plafonMaks.value); if (pm !== P.plafonMaks) ch.push(`Plafon maks: ${nf(old.plafonMaks)} → ${nf(pm)}`); P.plafonMaks = pm;
+    if (f.graceOn.checked !== P.graceOn) ch.push('Grace: ' + (f.graceOn.checked ? 'aktif' : 'nonaktif')); P.graceOn = f.graceOn.checked;
+    save(); if (ch.length) addLog('Parameter', 'Parameter produk diubah', ch.join('; ')); alertBox(ch.length ? 'Parameter tersimpan.' : 'Tidak ada perubahan.');
+  };
+  $('#rs').onclick = () => askBox('Kembalikan semua parameter ke nilai default?', 'Kembalikan', () => { P = Object.assign({}, DEF_PARAMS); save(); addLog('Parameter', 'Parameter dikembalikan ke default', ''); routes['a-param'](); });
+};
+routes['a-user'] = () => {
+  const draw = () => {
+    $('#ul').innerHTML = USERS.map((u, i) => `<div class="item"><span class="av">${esc(ini(u.nama))}</span><span style="flex:1;min-width:0"><b style="font-size:14px">${esc(u.nama)}</b><div class="xs muted">${u.role === 'admin' ? 'Admin' : 'Staff Mitra'} · @${esc(u.u)} · ${SIMS.filter(s => s.by === u.u).length} simulasi</div></span>
+      ${u.u === SESSION.u ? '<span class="tag t-ok">ANDA</span>' : `<button class="chip ${u.aktif ? '' : 'on'}" data-i="${i}">${u.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button>`}</div>`).join('');
+    document.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const u = USERS[+b.dataset.i]; u.aktif = !u.aktif; save(); addLog('Pengguna', 'Pengguna ' + (u.aktif ? 'diaktifkan' : 'dinonaktifkan'), u.nama); draw(); });
+  };
+  app(hdr('Kelola Pengguna', USERS.length + ' pengguna', 'admin') + `<main><div id="ul" style="display:flex;flex-direction:column;gap:8px"></div>
+    <form class="card" id="nu"><h2>TAMBAH PENGGUNA</h2><label class="f">Nama lengkap<input name="nama" required></label><div class="g2"><label class="f">Username<input name="u" required autocomplete="off"></label><label class="f">Password awal<input name="p" required minlength="6" autocomplete="new-password"></label></div>
+      <label class="f">Peran<select name="role"><option value="staff">Staff Mitra</option><option value="admin">Admin</option></select></label><button class="btn sm" type="submit">${svg('plus', 18)} Tambah</button></form></main>`);
+  $('#nu').onsubmit = e => { e.preventDefault(); const f = e.target; const u = f.u.value.trim(); if (USERS.some(x => x.u === u)) return alertBox('Username sudah dipakai.'); USERS.push({ u, p: f.p.value, nama: f.nama.value.trim(), role: f.role.value, aktif: true }); save(); addLog('Pengguna', 'Pengguna ditambahkan', f.nama.value + ' (@' + u + ')'); f.reset(); draw(); };
+  draw();
+};
+routes['a-sim'] = () => {
+  let tab = 'all';
+  const draw = () => { const list = SIMS.filter(s => tab === 'all' || (tab === 'ok' ? s.ok : !s.ok));
+    document.querySelectorAll('#ac .chip').forEach(b => b.classList.toggle('on', b.dataset.k === tab));
+    $('#al').innerHTML = list.length ? list.map(s => { const u = USERS.find(x => x.u === s.by); return `<a class="item" href="#hasil/${s.id}" style="flex-direction:column;align-items:stretch;gap:6px"><span class="row"><b style="font-size:14px">${esc(s.inp.nama || '(tanpa nama)')}</b><span class="tag ${s.ok ? 't-ok' : 't-bad'}">${s.ok ? 'BISA' : 'DITOLAK'}</span></span><span class="row small"><span class="muted">${esc(u ? u.nama : s.by)} · ${s.inp.tipe === 'pra' ? 'Pra Pensiun' : 'Pensiun'}</span><b>Rp ${jt(num(s.inp.plafon))}</b></span><span class="xs muted">${dShort(new Date(s.t))}</span></a>`; }).join('') : '<div class="empty">Belum ada simulasi.</div>'; };
+  app(hdr('Data Simulasi', SIMS.length + ' simulasi', 'admin', `<button class="ibtn soft" id="ex" aria-label="Ekspor CSV">${svg('table')}</button>`) + `<main><div class="chips" id="ac">${[['all', 'Semua'], ['ok', 'Bisa'], ['bad', 'Ditolak']].map(([k, l]) => `<button class="chip" data-k="${k}">${l}</button>`).join('')}</div><div id="al" style="display:flex;flex-direction:column;gap:8px"></div></main>`);
+  document.querySelectorAll('#ac .chip').forEach(b => b.onclick = () => { tab = b.dataset.k; draw(); });
+  $('#ex').onclick = () => {
+    const head = ['Tanggal', 'Staff', 'Nama', 'Tipe', 'Gaji', 'Plafon', 'Tenor', 'Grace', 'Angsuran', 'Dana Blokir', 'Terima Bersih', 'Status'];
+    const rows = SIMS.map(s => { const c = calc(s.inp); return [dShort(new Date(s.t)), s.by, s.inp.nama, s.inp.tipe === 'pra' ? 'Pra Pensiun' : 'Pensiun', num(s.inp.gaji), num(s.inp.plafon), num(s.inp.tenor), c.grace || 0, Math.round(c.pmt || 0), Math.round(c.blokir || 0), Math.round(c.terima || 0), s.ok ? 'Bisa' : 'Ditolak']; });
+    const csv = [head, ...rows].map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(';')).join('\n');
+    if (window.Android && Android.saveText) Android.saveText('data-simulasi-cnd.csv', csv);
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })); a.download = 'data-simulasi-cnd.csv'; a.click(); }
+  };
+  draw();
+};
+routes['a-lap'] = () => {
+  const now = today(), months = [];
+  for (let k = 5; k >= 0; k--) months.push(new Date(now.getFullYear(), now.getMonth() - k, 1));
+  const cnt = (m, t) => SIMS.filter(s => { const d = new Date(s.t); return d.getMonth() === m.getMonth() && d.getFullYear() === m.getFullYear() && s.inp.tipe === t; }).length;
+  const data = months.map(m => [cnt(m, 'pra'), cnt(m, 'pen')]), max = Math.max(1, ...data.flat());
+  const by = {}; SIMS.forEach(s => by[s.by] = (by[s.by] || 0) + 1);
+  const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  app(hdr('Laporan', '6 bulan terakhir', 'admin') + `<main>
+    <div class="g2"><div class="kpi"><span class="l">Total simulasi</span><span class="v">${SIMS.length}</span><span class="s">${SIMS.filter(s => s.ok).length} bisa · ${SIMS.filter(s => !s.ok).length} ditolak</span></div><div class="kpi"><span class="l">Total plafon</span><span class="v">Rp ${jt(SIMS.reduce((a, s) => a + num(s.inp.plafon), 0))}</span></div></div>
+    <section class="card"><b>Simulasi per bulan</b><div class="xs muted" style="display:flex;gap:14px"><span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--blue)"></span> Pra Pensiun</span><span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--red)"></span> Pensiun</span></div>
+      <div role="img" aria-label="Grafik simulasi per bulan" style="height:150px;display:grid;grid-template-columns:repeat(6,1fr);gap:8px;align-items:end;border-bottom:1px solid var(--line)">${data.map(([a, b]) => `<div style="display:flex;align-items:flex-end;justify-content:center;gap:3px;height:100%"><span title="${a}" style="width:14px;border-radius:4px 4px 0 0;background:var(--blue);height:${Math.max(2, a / max * 100)}%"></span><span title="${b}" style="width:14px;border-radius:4px 4px 0 0;background:var(--red);height:${Math.max(2, b / max * 100)}%"></span></div>`).join('')}</div>
+      <div class="xs muted" style="display:grid;grid-template-columns:repeat(6,1fr);text-align:center;gap:8px">${months.map(m => `<span>${BLN[m.getMonth()]}</span>`).join('')}</div></section>
+    <section class="card" style="gap:6px"><b>Top staff</b>${top.length ? top.map(([u, n], i) => { const x = USERS.find(y => y.u === u); return `<div class="row small" style="border-top:1px solid #EEF2F7;padding-top:6px"><span><b>${i + 1}</b> &nbsp;${esc(x ? x.nama : u)}</span><span class="muted">${n} simulasi</span></div>`; }).join('') : '<div class="empty">Belum ada data.</div>'}</section></main>`);
+};
+routes['a-tpl'] = () => {
+  app(hdr('Template Cetak', 'Lembar simulasi untuk nasabah', 'admin') + `<main><form id="tf" style="display:flex;flex-direction:column;gap:12px">
+    <section class="card"><h2>TEKS</h2><label class="f">Judul<input name="judul" value="${esc(T.judul)}"></label><div class="g2"><label class="f">Label tipe<input name="label" value="${esc(T.label)}"></label><label class="f">Versi<input name="versi" value="${esc(T.versi)}"></label></div></section>
+    <section class="card"><h2>RINCIAN BIAYA</h2><label class="f">Administrasi (nominal tetap)<input name="adminNominal" inputmode="numeric" value="Rp ${nf(T.adminNominal)}"></label><div class="note">"Biaya asuransi dll" = total biaya − administrasi</div></section>
+    <section class="card" style="gap:4px"><h2>TAMPILKAN</h2>${[['showGrace', 'Grace periode'], ['showTmt', 'TMT pensiun'], ['showFoot', 'Catatan kaki']].map(([k, l]) => `<label style="display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:14px">${l}<input type="checkbox" name="${k}" ${T[k] ? 'checked' : ''} style="width:22px;height:22px;accent-color:var(--blue)"></label>`).join('')}</section>
+    <button class="btn" type="submit">Simpan Template</button></form></main>`);
+  $('#tf').onsubmit = e => { e.preventDefault(); const f = e.target; T.judul = f.judul.value; T.label = f.label.value; T.versi = f.versi.value; T.adminNominal = num(f.adminNominal.value); ['showGrace', 'showTmt', 'showFoot'].forEach(k => T[k] = f[k].checked); save(); addLog('Template', 'Template cetak diperbarui', `${T.judul} · ${T.label} · admin ${nf(T.adminNominal)}`); alertBox('Template tersimpan.'); };
+};
+routes['a-log'] = () => {
+  let tab = 'all';
+  const col = { Parameter: ['#DCE8F8', 'var(--blue)', 'sliders'], Pengguna: ['#DDF3E6', 'var(--ok)', 'users'], Template: ['#EDE6F8', '#5B3A99', 'print'], Login: ['#E2E9F2', 'var(--navy)', 'out'] };
+  const draw = () => { const list = LOG.filter(l => tab === 'all' || l.kind === tab); let last = '';
+    document.querySelectorAll('#lc .chip').forEach(b => b.classList.toggle('on', b.dataset.k === tab));
+    $('#ll').innerHTML = list.length ? list.map(l => { const d = new Date(l.t), ds = dShort(d), h = ds !== last ? `<div class="small b muted" style="padding:8px 2px 4px">${ds}</div>` : ''; last = ds; const c = col[l.kind] || col.Login;
+      return h + `<div style="display:flex;gap:12px;margin-bottom:8px"><span class="circle" style="width:34px;height:34px;border-radius:10px;background:${c[0]};color:${c[1]}">${svg(c[2], 16)}</span><div style="flex:1;background:#fff;border-radius:12px;padding:10px 12px;min-width:0"><b style="font-size:13px">${esc(l.what)}</b>${l.detail ? `<div class="small muted" style="word-break:break-word">${esc(l.detail)}</div>` : ''}<div class="xs muted">${esc(l.who)} · ${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}</div></div></div>`; }).join('') : '<div class="empty">Belum ada aktivitas.</div>'; };
+  app(hdr('Log Aktivitas', 'Riwayat perubahan & akses', 'admin') + `<main><div class="chips" id="lc">${['all', 'Parameter', 'Pengguna', 'Template', 'Login'].map(k => `<button class="chip" data-k="${k}">${k === 'all' ? 'Semua' : k}</button>`).join('')}</div><div id="ll"></div></main>`);
+  document.querySelectorAll('#lc .chip').forEach(b => b.onclick = () => { tab = b.dataset.k; draw(); });
+  draw();
+};
+
+render();
+</script>
+</body>
+</html>
