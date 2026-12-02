@@ -1,0 +1,66 @@
+name: Buat Admin Pertama
+
+# Berjalan saat file pemicu diubah. Data akun diambil dari GitHub Secrets
+# (ADMIN_NAME, ADMIN_USERNAME, ADMIN_PASSWORD) sehingga tidak tampil di repo/log.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/admin/trigger.txt'
+
+jobs:
+  create-admin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Buat akun admin di Firebase
+        env:
+          API_KEY: AIzaSyDE40QrqlOw4M15PFmT3cLJXkQFdW5MQ7c
+          PROJECT: simulasi-cnd
+          DOMAIN: simulasi-cnd.firebaseapp.com
+          ADMIN_NAME: ${{ secrets.ADMIN_NAME }}
+          ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, time, urllib.request, urllib.error
+          K, PJ = os.environ['API_KEY'], os.environ['PROJECT']
+          name, user, pw = (os.environ.get(k, '').strip() for k in ('ADMIN_NAME', 'ADMIN_USERNAME', 'ADMIN_PASSWORD'))
+          if not (name and user and pw):
+              print('Secrets ADMIN_NAME / ADMIN_USERNAME / ADMIN_PASSWORD belum lengkap. Tidak ada yang dibuat.'); sys.exit(1)
+          user = user.lower(); email = f"{user}@{os.environ['DOMAIN']}"
+          def post(url, body, token=None):
+              h = {'Content-Type': 'application/json'}
+              if token: h['Authorization'] = 'Bearer ' + token
+              req = urllib.request.Request(url, json.dumps(body).encode(), h)
+              try:
+                  with urllib.request.urlopen(req) as r: return json.load(r)
+              except urllib.error.HTTPError as e:
+                  return {'_error': e.code, '_body': json.loads(e.read() or b'{}')}
+          idt = 'https://identitytoolkit.googleapis.com/v1/accounts:'
+          r = post(idt + 'signUp?key=' + K, {'email': email, 'password': pw, 'returnSecureToken': True})
+          if r.get('_error'):
+              msg = r['_body'].get('error', {}).get('message', '')
+              if 'EMAIL_EXISTS' not in msg: print('Gagal membuat akun login:', msg); sys.exit(1)
+              print('Akun login sudah ada, masuk dengan password dari secret...')
+              r = post(idt + 'signInWithPassword?key=' + K, {'email': email, 'password': pw, 'returnSecureToken': True})
+              if r.get('_error'): print('Gagal masuk:', r['_body'].get('error', {}).get('message', '')); sys.exit(1)
+          tok, uid = r['idToken'], r['localId']
+          base = f'projects/{PJ}/databases/(default)/documents'
+          commit = f'https://firestore.googleapis.com/v1/{base}:commit'
+          now = str(int(time.time() * 1000))
+          s = lambda v: {'stringValue': v}
+          w = [
+            {'update': {'name': f'{base}/users/{uid}', 'fields': {'username': s(user), 'nama': s(name), 'role': s('admin'), 'aktif': {'booleanValue': True}, 'dibuat': {'integerValue': now}}}},
+            {'update': {'name': f'{base}/config/setup', 'fields': {'admin': s(uid), 't': {'integerValue': now}}}, 'currentDocument': {'exists': False}},
+          ]
+          r = post(commit, {'writes': w}, tok)
+          if r.get('_error'):
+              print('Gagal menyimpan admin ke Firestore (HTTP %s): %s' % (r['_error'], r['_body'].get('error', {}).get('message', '')))
+              print('Kemungkinan: aturan keamanan belum di-Publish, atau admin pertama sudah pernah dibuat.'); sys.exit(1)
+          i = lambda n: {'integerValue': str(n)}
+          params = {'rate': i(10), 'alokasi': i(90), 'dimuka': i(5), 'admin': i(5), 'koord': i(5), 'lainPen': i(6), 'lainPra': i(5), 'usiaMaks': i(65), 'usiaLunas': i(75), 'plafonMaks': i(600000000), 'blokirDefault': i(2), 'graceOn': {'booleanValue': True}}
+          tpl = {'judul': s('SIMULASI KREDIT PENSIUN'), 'label': s('CND'), 'versi': s('Product 5'), 'adminNominal': i(250000), 'showGrace': {'booleanValue': True}, 'showTmt': {'booleanValue': True}, 'showFoot': {'booleanValue': True}}
+          r = post(commit, {'writes': [{'update': {'name': f'{base}/config/params', 'fields': params}}, {'update': {'name': f'{base}/config/tpl', 'fields': tpl}}]}, tok)
+          print('Parameter awal:', 'tersimpan' if not r.get('_error') else 'gagal (bisa diisi dari aplikasi)')
+          print('Selesai: akun admin pertama berhasil dibuat. Silakan login di aplikasi.')
+          PY
