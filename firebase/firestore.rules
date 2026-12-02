@@ -1,0 +1,61 @@
+rules_version = '2';
+
+// Aturan keamanan Firestore untuk aplikasi Simulasi CND.
+// Tempel seluruh isi file ini di Firebase Console › Firestore Database › Rules, lalu klik Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function profile() { return get(userPath(request.auth.uid)).data; }
+    function isActive() { return signedIn() && exists(userPath(request.auth.uid)) && profile().aktif == true; }
+    function isAdmin() { return isActive() && profile().role == 'admin'; }
+    function setupDone() { return exists(/databases/$(database)/documents/config/setup); }
+
+    // Penanda bahwa admin pertama sudah dibuat. Boleh dibaca siapa saja
+    // agar layar login tahu apakah perlu menampilkan "Buat akun admin pertama".
+    match /config/setup {
+      allow read: if true;
+      allow create: if signedIn() && !setupDone()
+        && request.resource.data.admin == request.auth.uid
+        && getAfter(userPath(request.auth.uid)).data.role == 'admin';
+      allow update, delete: if false;
+    }
+
+    // Parameter produk dan template cetak: dibaca semua pengguna aktif, diubah admin saja.
+    match /config/{doc} {
+      allow read: if isActive();
+      allow write: if isAdmin() && doc != 'setup';
+    }
+
+    match /users/{uid} {
+      allow read: if isActive() && (uid == request.auth.uid || isAdmin());
+      allow create: if
+        // admin pertama (hanya sekali, bersamaan dengan config/setup)
+        (signedIn() && uid == request.auth.uid && !setupDone()
+          && getAfter(/databases/$(database)/documents/config/setup).data.admin == uid
+          && request.resource.data.role == 'admin' && request.resource.data.aktif == true)
+        // pengguna baru dibuat oleh admin
+        || (isAdmin() && request.resource.data.role in ['staff', 'admin']);
+      allow update: if isAdmin()
+        || (uid == request.auth.uid && isActive()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nama']));
+      allow delete: if false;
+    }
+
+    match /sims/{id} {
+      allow read: if isActive() && (resource.data.by == request.auth.uid || isAdmin());
+      allow create: if isActive() && request.resource.data.by == request.auth.uid;
+      allow update: if isAdmin()
+        || (isActive() && resource.data.by == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dismissed']));
+      allow delete: if isAdmin();
+    }
+
+    match /logs/{id} {
+      allow read: if isAdmin();
+      allow create: if isActive() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+  }
+}

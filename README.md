@@ -1,7 +1,7 @@
 # Simulasi CND — Aplikasi Android
 
 Kalkulator kredit pensiun (Product 5 · Fronting) dengan rumus yang sama seperti calc.capbnk.net.
-Aplikasi berjalan offline; data tersimpan di perangkat.
+Data tersimpan di server Firebase dan tersinkron ke semua perangkat.
 
 ## Cara membuat APK
 
@@ -21,18 +21,24 @@ Aplikasi berjalan offline; data tersimpan di perangkat.
 Buat keystore sendiri (Build › Generate Signed Bundle / APK) lalu unggah file `.aab`.
 Ikon Play Store 512×512: `playstore-icon-512.png`.
 
-## Akun awal
-| Peran | Username | Password |
-|---|---|---|
-| Admin | `admin` | `admin123` |
-| Staff Mitra | `ananda.p` | `cnd123` |
+## Server (Firebase)
+Data tersimpan di Firebase proyek `simulasi-cnd` (Firestore, lokasi Jakarta) dan tersinkron ke semua HP.
 
-**Segera ganti password** lewat menu Profil setelah login pertama.
+1. **Aturan keamanan wajib dipasang**: buka Firebase Console › Firestore Database › tab **Rules**,
+   ganti seluruh isinya dengan isi file [`firebase/firestore.rules`](firebase/firestore.rules), lalu **Publish**.
+2. Pertama kali aplikasi dibuka, layar login menampilkan **"Buat akun admin pertama"**.
+   Akun itu menjadi admin utama; staff lain ditambahkan dari menu Admin › Kelola Pengguna.
+3. Login memakai username; di Firebase Authentication akun tercatat sebagai
+   `username@simulasi-cnd.firebaseapp.com`.
+4. Menonaktifkan pengguna di menu Kelola Pengguna langsung memblokir aksesnya ke data.
+   Untuk menghapus akun sepenuhnya atau reset password yang lupa, gunakan Firebase Console › Authentication.
+
+Firebase SDK diunduh otomatis saat build di GitHub Actions. Build lewat Android Studio tetap jalan:
+aplikasi akan mengambil SDK dari internet saat pertama dibuka.
 
 ## Catatan penting
-- Data (simulasi, pengguna, parameter, log) disimpan **di masing-masing HP** (localStorage),
-  belum tersinkron antar perangkat. Untuk dipakai banyak staff dengan data bersama
-  diperlukan server/API — login di versi ini hanya pengaman sederhana, bukan keamanan server.
+- Staff hanya melihat simulasinya sendiri; admin melihat semua simulasi, pengguna, dan log.
+- Simulasi yang dibuat saat sinyal hilang tersimpan sementara di HP dan terkirim otomatis saat online.
 - Parameter produk (rate 10%, biaya 5/5/5/6% atau 5%, usia maks 65, lunas 75, plafon maks 600 jt,
   blokir 2 bln) bisa diubah admin di menu Parameter Produk.
 - Kode aplikasi web ada di `app/src/main/assets/www/index.html`.

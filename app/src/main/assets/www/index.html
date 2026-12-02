@@ -6,6 +6,9 @@
 <meta name="theme-color" content="#031B3F">
 <title>Simulasi CND</title>
 <link rel="icon" href="icon.png">
+<script src="vendor/firebase-app-compat.js"></script>
+<script src="vendor/firebase-auth-compat.js"></script>
+<script src="vendor/firebase-firestore-compat.js"></script>
 <style>
 :root{--navy:#031B3F;--blue:#123E8C;--blue2:#0D2F6B;--red:#E2101A;--bg:#F3F6FA;--line:#E2E9F2;--muted:#4A6283;--field:#CBD6E4;--ok:#0E6B3B;--bad:#B4141C}
 *{box-sizing:border-box}
@@ -91,26 +94,64 @@ tr.gr td{background:#FEF5EB}tr.bl td{background:#EEF3FA}
 <script>
 'use strict';
 /* ---------- storage ---------- */
-const store = {
-  get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} }
+/* ---------- data: Firebase (Auth + Firestore) ---------- */
+const FB_CONFIG = {
+  apiKey: "AIzaSyDE40QrqlOw4M15PFmT3cLJXkQFdW5MQ7c",
+  authDomain: "simulasi-cnd.firebaseapp.com",
+  projectId: "simulasi-cnd",
+  storageBucket: "simulasi-cnd.firebasestorage.app",
+  messagingSenderId: "472789263624",
+  appId: "1:472789263624:web:c273271e1a451b94f1f8bd"
 };
+const EMAIL_DOMAIN = 'simulasi-cnd.firebaseapp.com';
+const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
+const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true };
 const DEF_TPL = { judul: 'SIMULASI KREDIT PENSIUN', label: 'CND', versi: 'Product 5', adminNominal: 250000, showGrace: true, showTmt: true, showFoot: true };
-const DEF_USERS = [
-  { u: 'admin', p: 'admin123', nama: 'Admin CND', role: 'admin', aktif: true },
-  { u: 'ananda.p', p: 'cnd123', nama: 'Ananda Putraramadhan', role: 'staff', aktif: true }
-];
-let P = Object.assign({}, DEF_PARAMS, store.get('params', {}));
-let T = Object.assign({}, DEF_TPL, store.get('tpl', {}));
-let USERS = store.get('users', DEF_USERS);
-let SIMS = store.get('sims', []);
-let LOG = store.get('log', []);
-let SESSION = store.get('session', null);
-let DRAFT = store.get('draft', null);
-const save = () => { store.set('params', P); store.set('tpl', T); store.set('users', USERS); store.set('sims', SIMS); store.set('log', LOG); store.set('session', SESSION); store.set('draft', DRAFT); };
-const me = () => USERS.find(x => SESSION && x.u === SESSION.u);
-function addLog(kind, what, detail) { LOG.unshift({ t: Date.now(), who: me() ? me().nama : '-', kind, what, detail }); LOG = LOG.slice(0, 300); save(); }
+let P = Object.assign({}, DEF_PARAMS), T = Object.assign({}, DEF_TPL);
+let ME = null, USERS = [], SIMS = [], LOG = [], SETUP_DONE = null;
+let READY = { auth: false, sims: false };
+let DRAFT = local.get('draft', null);
+const save = () => local.set('draft', DRAFT);
+const me = () => ME;
+let fb = null, auth = null, db = null, unsub = [];
+function stopListeners() { unsub.forEach(f => { try { f(); } catch (e) {} }); unsub = []; }
+function initFirebase() {
+  fb = firebase.initializeApp(FB_CONFIG);
+  auth = firebase.auth(); db = firebase.firestore();
+  try { db.enablePersistence({ synchronizeTabs: false }).catch(() => {}); } catch (e) {}
+  db.collection('config').doc('setup').onSnapshot(d => { SETUP_DONE = d.exists; if (!ME) render(true); }, () => { SETUP_DONE = true; });
+  auth.onAuthStateChanged(u => {
+    stopListeners(); ME = null; USERS = []; SIMS = []; LOG = []; READY.sims = false;
+    if (!u) { READY.auth = true; return render(); }
+    unsub.push(db.collection('users').doc(u.uid).onSnapshot(d => {
+      const first = !ME;
+      if (!d.exists) { READY.auth = true; LOGIN_MSG = 'Akun ini belum terdaftar di aplikasi. Hubungi admin.'; return auth.signOut(); }
+      const data = d.data();
+      if (!data.aktif) { READY.auth = true; LOGIN_MSG = 'Akun dinonaktifkan. Hubungi admin.'; return auth.signOut(); }
+      ME = Object.assign({ uid: u.uid }, data); READY.auth = true;
+      if (first && PENDING_LOGIN_LOG) { PENDING_LOGIN_LOG = false; addLog('Login', 'Masuk ke aplikasi', data.role === 'admin' ? 'Admin' : 'Staff Mitra'); }
+      if (first) { startListeners(); if (!location.hash || location.hash === '#login') go(ME.role === 'admin' ? 'admin' : 'home'); else render(); }
+    }, err => { READY.auth = true; LOGIN_MSG = 'Gagal memuat akun: ' + err.message; auth.signOut(); }));
+  });
+}
+function startListeners() {
+  const isAdmin = ME.role === 'admin';
+  unsub.push(db.collection('config').doc('params').onSnapshot(d => { P = Object.assign({}, DEF_PARAMS, d.exists ? d.data() : {}); refresh(); }, () => {}));
+  unsub.push(db.collection('config').doc('tpl').onSnapshot(d => { T = Object.assign({}, DEF_TPL, d.exists ? d.data() : {}); refresh(); }, () => {}));
+  const q = isAdmin ? db.collection('sims').orderBy('t', 'desc').limit(1000) : db.collection('sims').where('by', '==', ME.uid);
+  unsub.push(q.onSnapshot(snap => { SIMS = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.t - a.t); READY.sims = true; refresh(); },
+    err => { READY.sims = true; alertBox('Gagal memuat simulasi: ' + err.message); refresh(); }));
+  if (isAdmin) {
+    unsub.push(db.collection('users').onSnapshot(snap => { USERS = snap.docs.map(d => Object.assign({ uid: d.id }, d.data())); refresh(); }, () => {}));
+    unsub.push(db.collection('logs').orderBy('t', 'desc').limit(300).onSnapshot(snap => { LOG = snap.docs.map(d => d.data()); refresh(); }, () => {}));
+  }
+}
+const LIVE = ['home', 'riwayat', 'notif', 'admin', 'a-sim', 'a-lap', 'a-log', 'a-user', 'hasil', 'jadwal', 'cetak'];
+function refresh() { const r = location.hash.replace(/^#\/?/, '').split('/')[0] || 'home'; if (ME && LIVE.includes(r) && !document.querySelector('.sheet')) render(true); }
+const userName = uid => { const u = USERS.find(x => x.uid === uid); return u ? u.nama : null; };
+let LOGIN_MSG = '', PENDING_LOGIN_LOG = false;
+function addLog(kind, what, detail) { if (!db || !auth.currentUser) return; db.collection('logs').doc().set({ t: Date.now(), uid: auth.currentUser.uid, who: ME ? ME.nama : '-', kind, what, detail: detail || '' }).catch(() => {}); }
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -188,47 +229,74 @@ function schedule(c) {
 /* ---------- router ---------- */
 const routes = {};
 function go(h) { location.hash = h; }
-function render() {
+function splash(msg) { app(`<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:var(--navy);color:#fff;min-height:100vh;padding:24px;text-align:center"><img src="icon.png" alt="" style="width:88px;height:88px;border-radius:20px;background:#fff"><b style="font-size:20px">Simulasi CND</b><span class="small" style="color:#C3CEDF">${esc(msg)}</span></div>`); }
+function render(keepScroll) {
+  if (!db) return;
+  if (!READY.auth) return splash('Memuat…');
   const [name, arg] = location.hash.replace(/^#\/?/, '').split('/');
-  if (!SESSION && name !== 'login') { history.replaceState(null, '', '#login'); return routes.login(); }
-  const u = me();
-  if (SESSION && !u) { SESSION = null; save(); return go('login'); }
-  const fn = routes[name || (u && u.role === 'admin' ? 'admin' : 'home')] || routes.home;
-  if (name && name.startsWith('a-') && u.role !== 'admin') return go('home');
+  if (!ME) { if (name !== 'login') history.replaceState(null, '', '#login'); return routes.login(); }
+  if (name === 'login') return go(ME.role === 'admin' ? 'admin' : 'home');
+  const fn = routes[name || (ME.role === 'admin' ? 'admin' : 'home')] || routes.home;
+  if (name && (name === 'admin' || name.startsWith('a-')) && ME.role !== 'admin') return go('home');
+  const y = window.scrollY;
   fn(arg);
-  window.scrollTo(0, 0);
+  window.scrollTo(0, keepScroll === true ? y : 0);
 }
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => render());
 const app = html => { $('#app').innerHTML = html; };
 const hdr = (title, sub, back, right = '') => `<header class="hdr">${back ? `<a class="ibtn" href="#${back}" aria-label="Kembali">${svg('back', 22)}</a>` : ''}<div class="grow"><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div>${right}</header>`;
 function nav(on) {
   const it = [['home', 'Beranda', 'home'], ['input', 'Simulasi', 'calc'], ['riwayat', 'Riwayat', 'clock'], ['profil', 'Profil', 'user']];
   return `<nav class="nav" aria-label="Navigasi utama">${it.map(([h, l, i]) => `<a href="#${h}" class="${on === h ? 'on' : ''}">${svg(i, 22)}${l}</a>`).join('')}</nav>`;
 }
-const mySims = () => { const u = me(); return u.role === 'admin' ? SIMS : SIMS.filter(s => s.by === u.u); };
+const mySims = () => SIMS;
 const problems = () => mySims().filter(s => !s.ok && !s.dismissed);
 
 /* ---------- screens ---------- */
 routes.login = () => {
+  const setup = SETUP_DONE === false;
   app(`<div style="background:var(--navy);color:#fff;padding:56px 24px 72px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;box-shadow:inset 0 -4px 0 var(--red)">
     <img src="icon.png" alt="" style="width:96px;height:96px;border-radius:22px;background:#fff">
     <div><h1 style="margin:0;font-size:24px">Simulasi CND</h1><div class="small" style="color:#C3CEDF;margin-top:4px">Kalkulator Kredit Pensiun · Portal Mitra</div></div></div>
   <main style="margin-top:-44px">
     <form id="lf" class="card" style="box-shadow:0 8px 24px rgba(3,27,63,.14);padding:22px 18px;gap:14px" autocomplete="on">
-      <h2 style="font-size:18px;color:var(--navy);font-weight:700;letter-spacing:0">Masuk</h2>
-      <label class="f">Username<input name="u" autocomplete="username" required></label>
-      <label class="f">Password<input name="p" type="password" autocomplete="current-password" required></label>
-      <div id="lerr" class="warn" style="display:none"></div>
-      <button class="btn" type="submit">Masuk</button>
+      <h2 style="font-size:18px;color:var(--navy);font-weight:700;letter-spacing:0">${setup ? 'Buat akun admin pertama' : 'Masuk'}</h2>
+      ${setup ? '<div class="note">Belum ada admin di server. Akun yang dibuat di sini menjadi admin utama.</div><label class="f">Nama lengkap<input name="nama" required></label>' : ''}
+      <label class="f">Username<input name="u" autocomplete="username" autocapitalize="none" required></label>
+      <label class="f">Password<input name="p" type="password" autocomplete="${setup ? 'new-password' : 'current-password'}" ${setup ? 'minlength="6"' : ''} required></label>
+      <div id="lerr" class="warn" style="display:${LOGIN_MSG ? 'flex' : 'none'}">${esc(LOGIN_MSG)}</div>
+      <button class="btn" type="submit" id="lb">${setup ? 'Buat admin &amp; masuk' : 'Masuk'}</button>
     </form>
-    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.0.0</div>
+    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.1.0 · Butuh internet untuk masuk</div>
   </main>`);
-  $('#lf').onsubmit = e => {
-    e.preventDefault(); const f = e.target;
-    const u = USERS.find(x => x.u === f.u.value.trim() && x.p === f.p.value);
-    if (!u || !u.aktif) { $('#lerr').style.display = 'flex'; $('#lerr').textContent = !u ? 'Username atau password salah.' : 'Akun dinonaktifkan. Hubungi admin.'; return; }
-    SESSION = { u: u.u }; save(); addLog('Login', 'Masuk ke aplikasi', u.role === 'admin' ? 'Admin' : 'Staff Mitra');
-    go(u.role === 'admin' ? 'admin' : 'home');
+  const err = m => { LOGIN_MSG = m; $('#lerr').style.display = 'flex'; $('#lerr').textContent = m; $('#lb').disabled = false; };
+  $('#lf').onsubmit = async e => {
+    e.preventDefault(); const f = e.target; LOGIN_MSG = ''; $('#lb').disabled = true;
+    const uname = f.u.value.trim().toLowerCase();
+    if (!/^[a-z0-9._-]{3,30}$/.test(uname) && !uname.includes('@')) return err('Username 3–30 karakter: huruf kecil, angka, titik, garis bawah atau strip.');
+    try {
+      if (setup) {
+        const cred = await auth.createUserWithEmailAndPassword(toEmail(uname), f.p.value);
+        const uid = cred.user.uid, batch = db.batch();
+        batch.set(db.collection('users').doc(uid), { username: uname, nama: f.nama.value.trim(), role: 'admin', aktif: true, dibuat: Date.now() });
+        batch.set(db.collection('config').doc('setup'), { admin: uid, t: Date.now() });
+        await batch.commit();
+        await db.collection('config').doc('params').set(DEF_PARAMS).catch(() => {});
+        await db.collection('config').doc('tpl').set(DEF_TPL).catch(() => {});
+        addLog('Pengguna', 'Admin pertama dibuat', f.nama.value.trim());
+      } else {
+        PENDING_LOGIN_LOG = true;
+        await auth.signInWithEmailAndPassword(toEmail(uname), f.p.value);
+      }
+    } catch (x) {
+      const c = x && x.code || '';
+      err(/invalid-credential|wrong-password|user-not-found|invalid-email|invalid-login/.test(c) ? 'Username atau password salah.'
+        : /too-many-requests/.test(c) ? 'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.'
+        : /network/.test(c) ? 'Tidak ada koneksi internet.'
+        : /email-already-in-use/.test(c) ? 'Username sudah dipakai.'
+        : /weak-password/.test(c) ? 'Password minimal 6 karakter.'
+        : 'Gagal: ' + (x.message || c));
+    }
   };
 };
 
@@ -329,12 +397,14 @@ function sheet(f) {
   $('#cl').onclick = close;
   const sv = $('#sv');
   if (sv) sv.onclick = () => {
-    const s = { id: Date.now().toString(36), t: Date.now(), by: me().u, inp: Object.assign({}, f), ok, reasons: c.reasons, hint, terima: c.terima };
-    SIMS.unshift(s); DRAFT = null; save(); close();
-    go(ok ? 'hasil/' + s.id : 'notif');
+    const ref = db.collection('sims').doc();
+    const s = { t: Date.now(), by: ME.uid, byNama: ME.nama, inp: Object.assign({}, f), ok, reasons: c.reasons, hint, terima: c.terima === undefined ? null : Math.round(c.terima), dismissed: false };
+    SIMS.unshift(Object.assign({ id: ref.id }, s)); ref.set(s).catch(x => alertBox('Gagal menyimpan: ' + x.message));
+    DRAFT = null; save(); close();
+    go(ok ? 'hasil/' + ref.id : 'notif');
   };
 }
-function getSim(id) { const s = SIMS.find(x => x.id === id); if (!s) { go('riwayat'); return null; } return s; }
+function getSim(id) { const s = SIMS.find(x => x.id === id); if (!s) { if (!READY.sims) splash('Memuat data…'); else go('riwayat'); return null; } return s; }
 routes.hasil = id => {
   const s = getSim(id); if (!s) return;
   const c = calc(s.inp);
@@ -442,7 +512,7 @@ routes.notif = () => {
           <div style="display:flex;gap:8px"><a class="btn sm out" style="height:38px;font-size:13px" href="#input/${s.id}">Ubah data</a><button class="btn sm ghost" style="height:38px;font-size:13px" data-dis="${s.id}">Tandai selesai</button></div>
         </div></div>`;
     }).join('') : '<div class="empty">Tidak ada nasabah yang perlu ditindaklanjuti.</div>';
-    document.querySelectorAll('[data-dis]').forEach(b => b.onclick = () => { const s = SIMS.find(x => x.id === b.dataset.dis); s.dismissed = true; save(); draw(); });
+    document.querySelectorAll('[data-dis]').forEach(b => b.onclick = () => { const s = SIMS.find(x => x.id === b.dataset.dis); s.dismissed = true; db.collection('sims').doc(s.id).update({ dismissed: true }).catch(x => alertBox(x.message)); draw(); });
   };
   app(hdr('Notifikasi', 'Nasabah yang perlu ditindaklanjuti', 'home') + `<main>
     <div class="chips" id="nc">${[['all', 'Semua'], ['minus', 'Masih minus'], ['usia', 'Lewat usia'], ['lain', 'Lainnya']].map(([k, l]) => `<button class="chip" data-k="${k}" data-l="${l}">${l}</button>`).join('')}</div>
@@ -456,16 +526,16 @@ routes.profil = () => {
   app(`<header style="background:var(--navy);color:#fff;padding:16px 16px 52px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;box-shadow:inset 0 -4px 0 var(--red)">
       <h1 style="margin:0;font-size:16px;align-self:flex-start">Profil</h1>
       <span style="width:68px;height:68px;border-radius:999px;background:#fff;color:var(--navy);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700">${esc(ini(u.nama))}</span>
-      <div><div style="font-size:19px;font-weight:700">${esc(u.nama)}</div><div class="small" style="color:#C3CEDF">${u.role === 'admin' ? 'Admin' : 'Staff Mitra'} · @${esc(u.u)}</div></div></header>
+      <div><div style="font-size:19px;font-weight:700">${esc(u.nama)}</div><div class="small" style="color:#C3CEDF">${u.role === 'admin' ? 'Admin' : 'Staff Mitra'} · @${esc(u.username)}</div></div></header>
     <main style="margin-top:-36px">
       <section class="card" style="display:grid;grid-template-columns:repeat(3,1fr);text-align:center;box-shadow:0 4px 14px rgba(3,27,63,.1)">
         <div><b style="font-size:18px">${list.length}</b><div class="xs muted">Simulasi</div></div><div style="border-left:1px solid var(--line);border-right:1px solid var(--line)"><b style="font-size:18px">${list.filter(s => s.ok).length}</b><div class="xs muted">Bisa</div></div><div><b style="font-size:18px">${list.filter(s => !s.ok).length}</b><div class="xs muted">Ditolak</div></div></section>
       <form class="card" id="pw"><h2>UBAH PASSWORD</h2><label class="f">Password lama<input type="password" name="o" autocomplete="current-password"></label><label class="f">Password baru<input type="password" name="n" autocomplete="new-password" minlength="6"></label><button class="btn sm out" type="submit">Simpan password</button></form>
-      <section class="card" style="gap:8px"><h2>TENTANG</h2><div class="row small"><span class="k">Aplikasi</span><b>Simulasi CND v1.0.0</b></div><div class="row small"><span class="k">Rumus</span><span>${esc(T.versi)} · Fronting</span></div><div class="row small"><span class="k">Data</span><span>Tersimpan di perangkat ini</span></div></section>
+      <section class="card" style="gap:8px"><h2>TENTANG</h2><div class="row small"><span class="k">Aplikasi</span><b>Simulasi CND v1.0.0</b></div><div class="row small"><span class="k">Rumus</span><span>${esc(T.versi)} · Fronting</span></div><div class="row small"><span class="k">Data</span><span>Server Firebase (Jakarta)</span></div></section>
       ${u.role === 'admin' ? '<a class="btn out" href="#admin">Panel Admin</a>' : ''}
       <button class="btn danger" id="lo">${svg('out', 18)} Keluar</button></main>${nav('profil')}`);
-  $('#lo').onclick = () => { addLog('Login', 'Keluar dari aplikasi', ''); SESSION = null; save(); go('login'); };
-  $('#pw').onsubmit = e => { e.preventDefault(); const f = e.target; if (f.o.value !== u.p) return alertBox('Password lama salah.'); if (f.n.value.length < 6) return alertBox('Password baru minimal 6 karakter.'); u.p = f.n.value; save(); addLog('Pengguna', 'Password diubah', u.nama); f.reset(); alertBox('Password tersimpan.'); };
+  $('#lo').onclick = async () => { addLog('Login', 'Keluar dari aplikasi', ''); await auth.signOut(); go('login'); };
+  $('#pw').onsubmit = async e => { e.preventDefault(); const f = e.target; if (f.n.value.length < 6) return alertBox('Password baru minimal 6 karakter.'); try { const cu = auth.currentUser; await cu.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(cu.email, f.o.value)); await cu.updatePassword(f.n.value); addLog('Pengguna', 'Password diubah', u.nama); f.reset(); alertBox('Password tersimpan.'); } catch (x) { alertBox(/wrong-password|invalid-credential/.test(x.code || '') ? 'Password lama salah.' : 'Gagal: ' + (x.message || x.code)); } };
 };
 
 /* ---------- admin ---------- */
@@ -477,7 +547,7 @@ routes.admin = () => {
       <div style="display:flex;justify-content:space-between;align-items:center"><a class="ibtn soft" href="#home" aria-label="Beranda">${svg('home')}</a><span class="tag" style="background:var(--red);color:#fff;font-size:11px;padding:5px 10px">ADMIN</span></div>
       <div><h1 style="margin:0;font-size:20px">Panel Admin</h1><div class="small" style="color:#C3CEDF">Kelola produk, pengguna &amp; data simulasi</div></div></header>
     <main style="margin-top:-36px">
-      <div class="g3"><div class="kpi" style="box-shadow:0 4px 14px rgba(3,27,63,.1)"><span class="l">Pengguna aktif</span><span class="v">${USERS.filter(u => u.aktif).length}</span></div><div class="kpi" style="box-shadow:0 4px 14px rgba(3,27,63,.1)"><span class="l">Simulasi</span><span class="v">${SIMS.length}</span></div><div class="kpi" style="box-shadow:0 4px 14px rgba(3,27,63,.1)"><span class="l">Plafon</span><span class="v">${jt(SIMS.reduce((a, s) => a + num(s.inp.plafon), 0))}</span></div></div>
+      <div class="g3"><div class="kpi" style="box-shadow:0 4px 14px rgba(3,27,63,.1)"><span class="l">Pengguna aktif</span><span class="v">${USERS.length ? USERS.filter(u => u.aktif).length : '…'}</span></div><div class="kpi" style="box-shadow:0 4px 14px rgba(3,27,63,.1)"><span class="l">Simulasi</span><span class="v">${SIMS.length}</span></div><div class="kpi" style="box-shadow:0 4px 14px rgba(3,27,63,.1)"><span class="l">Plafon</span><span class="v">${jt(SIMS.reduce((a, s) => a + num(s.inp.plafon), 0))}</span></div></div>
       <div class="sec" style="color:var(--navy);font-size:14px;font-weight:700">Menu Admin</div>
       <nav class="menu" aria-label="Menu admin">${items.map(([h, t, s, i, bg, fg]) => `<a href="#${h}"><span class="mi" style="background:${bg};color:${fg}">${svg(i)}</span><span><b style="display:block;font-size:14px">${t}</b><span class="xs muted">${s}</span></span></a>`).join('')}</nav>
       <div class="note">Perubahan parameter berlaku untuk simulasi baru dan saat simulasi dibuka ulang.</div></main>${nav('')}`);
@@ -494,32 +564,46 @@ routes['a-param'] = () => {
     fields.forEach(([k, l]) => { const v = dec(f[k].value); if (v !== P[k]) ch.push(`${l}: ${old[k]} → ${v}`); P[k] = v; });
     const pm = num(f.plafonMaks.value); if (pm !== P.plafonMaks) ch.push(`Plafon maks: ${nf(old.plafonMaks)} → ${nf(pm)}`); P.plafonMaks = pm;
     if (f.graceOn.checked !== P.graceOn) ch.push('Grace: ' + (f.graceOn.checked ? 'aktif' : 'nonaktif')); P.graceOn = f.graceOn.checked;
-    save(); if (ch.length) addLog('Parameter', 'Parameter produk diubah', ch.join('; ')); alertBox(ch.length ? 'Parameter tersimpan.' : 'Tidak ada perubahan.');
+    if (!ch.length) return alertBox('Tidak ada perubahan.');
+    db.collection('config').doc('params').set(P).then(() => { addLog('Parameter', 'Parameter produk diubah', ch.join('; ')); alertBox('Parameter tersimpan untuk semua pengguna.'); }).catch(x => alertBox('Gagal: ' + x.message));
   };
-  $('#rs').onclick = () => askBox('Kembalikan semua parameter ke nilai default?', 'Kembalikan', () => { P = Object.assign({}, DEF_PARAMS); save(); addLog('Parameter', 'Parameter dikembalikan ke default', ''); routes['a-param'](); });
+  $('#rs').onclick = () => askBox('Kembalikan semua parameter ke nilai default?', 'Kembalikan', () => { P = Object.assign({}, DEF_PARAMS); db.collection('config').doc('params').set(P).then(() => addLog('Parameter', 'Parameter dikembalikan ke default', '')); routes['a-param'](); });
 };
 routes['a-user'] = () => {
-  const draw = () => {
-    $('#ul').innerHTML = USERS.map((u, i) => `<div class="item"><span class="av">${esc(ini(u.nama))}</span><span style="flex:1;min-width:0"><b style="font-size:14px">${esc(u.nama)}</b><div class="xs muted">${u.role === 'admin' ? 'Admin' : 'Staff Mitra'} · @${esc(u.u)} · ${SIMS.filter(s => s.by === u.u).length} simulasi</div></span>
-      ${u.u === SESSION.u ? '<span class="tag t-ok">ANDA</span>' : `<button class="chip ${u.aktif ? '' : 'on'}" data-i="${i}">${u.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button>`}</div>`).join('');
-    document.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const u = USERS[+b.dataset.i]; u.aktif = !u.aktif; save(); addLog('Pengguna', 'Pengguna ' + (u.aktif ? 'diaktifkan' : 'dinonaktifkan'), u.nama); draw(); });
+  if (document.querySelector('#nu')) { drawUsers(); return; }
+  app(hdr('Kelola Pengguna', 'Akun staff mitra & admin', 'admin') + `<main><div id="ul" style="display:flex;flex-direction:column;gap:8px"></div>
+    <form class="card" id="nu"><h2>TAMBAH PENGGUNA</h2><label class="f">Nama lengkap<input name="nama" required></label><div class="g2"><label class="f">Username<input name="u" required autocomplete="off" autocapitalize="none" pattern="[a-z0-9._\\-]{3,30}" title="3–30 huruf kecil, angka, titik, garis bawah atau strip"></label><label class="f">Password awal<input name="p" required minlength="6" autocomplete="new-password"></label></div>
+      <label class="f">Peran<select name="role"><option value="staff">Staff Mitra</option><option value="admin">Admin</option></select></label><button class="btn sm" type="submit" id="nub">${svg('plus', 18)} Tambah</button></form></main>`);
+  $('#nu').onsubmit = async e => {
+    e.preventDefault(); const f = e.target, uname = f.u.value.trim().toLowerCase(); $('#nub').disabled = true;
+    try {
+      // akun dibuat lewat instance kedua agar admin tidak ikut ter-logout
+      const sec = firebase.apps.find(x => x.name === 'sec') || firebase.initializeApp(FB_CONFIG, 'sec');
+      const cred = await sec.auth().createUserWithEmailAndPassword(toEmail(uname), f.p.value);
+      await db.collection('users').doc(cred.user.uid).set({ username: uname, nama: f.nama.value.trim(), role: f.role.value, aktif: true, dibuat: Date.now() });
+      await sec.auth().signOut();
+      addLog('Pengguna', 'Pengguna ditambahkan', f.nama.value.trim() + ' (@' + uname + ')'); f.reset(); alertBox('Pengguna ditambahkan.');
+    } catch (x) { alertBox(/email-already-in-use/.test(x.code || '') ? 'Username sudah dipakai.' : 'Gagal: ' + (x.message || x.code)); }
+    $('#nub').disabled = false;
   };
-  app(hdr('Kelola Pengguna', USERS.length + ' pengguna', 'admin') + `<main><div id="ul" style="display:flex;flex-direction:column;gap:8px"></div>
-    <form class="card" id="nu"><h2>TAMBAH PENGGUNA</h2><label class="f">Nama lengkap<input name="nama" required></label><div class="g2"><label class="f">Username<input name="u" required autocomplete="off"></label><label class="f">Password awal<input name="p" required minlength="6" autocomplete="new-password"></label></div>
-      <label class="f">Peran<select name="role"><option value="staff">Staff Mitra</option><option value="admin">Admin</option></select></label><button class="btn sm" type="submit">${svg('plus', 18)} Tambah</button></form></main>`);
-  $('#nu').onsubmit = e => { e.preventDefault(); const f = e.target; const u = f.u.value.trim(); if (USERS.some(x => x.u === u)) return alertBox('Username sudah dipakai.'); USERS.push({ u, p: f.p.value, nama: f.nama.value.trim(), role: f.role.value, aktif: true }); save(); addLog('Pengguna', 'Pengguna ditambahkan', f.nama.value + ' (@' + u + ')'); f.reset(); draw(); };
-  draw();
+  drawUsers();
 };
+function drawUsers() {
+  const el = $('#ul'); if (!el) return;
+  el.innerHTML = USERS.length ? USERS.slice().sort((a, b) => (a.nama || '').localeCompare(b.nama || '')).map(u => `<div class="item"><span class="av">${esc(ini(u.nama))}</span><span style="flex:1;min-width:0"><b style="font-size:14px">${esc(u.nama)}</b><div class="xs muted">${u.role === 'admin' ? 'Admin' : 'Staff Mitra'} · @${esc(u.username)} · ${SIMS.filter(s => s.by === u.uid).length} simulasi</div></span>
+    ${u.uid === ME.uid ? '<span class="tag t-ok">ANDA</span>' : `<button class="chip ${u.aktif ? '' : 'on'}" data-uid="${esc(u.uid)}">${u.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button>`}</div>`).join('') : '<div class="empty">Memuat pengguna…</div>';
+  document.querySelectorAll('[data-uid]').forEach(b => b.onclick = () => { const u = USERS.find(x => x.uid === b.dataset.uid); db.collection('users').doc(u.uid).update({ aktif: !u.aktif }).then(() => addLog('Pengguna', 'Pengguna ' + (!u.aktif ? 'diaktifkan' : 'dinonaktifkan'), u.nama)).catch(x => alertBox(x.message)); });
+}
 routes['a-sim'] = () => {
   let tab = 'all';
   const draw = () => { const list = SIMS.filter(s => tab === 'all' || (tab === 'ok' ? s.ok : !s.ok));
     document.querySelectorAll('#ac .chip').forEach(b => b.classList.toggle('on', b.dataset.k === tab));
-    $('#al').innerHTML = list.length ? list.map(s => { const u = USERS.find(x => x.u === s.by); return `<a class="item" href="#hasil/${s.id}" style="flex-direction:column;align-items:stretch;gap:6px"><span class="row"><b style="font-size:14px">${esc(s.inp.nama || '(tanpa nama)')}</b><span class="tag ${s.ok ? 't-ok' : 't-bad'}">${s.ok ? 'BISA' : 'DITOLAK'}</span></span><span class="row small"><span class="muted">${esc(u ? u.nama : s.by)} · ${s.inp.tipe === 'pra' ? 'Pra Pensiun' : 'Pensiun'}</span><b>Rp ${jt(num(s.inp.plafon))}</b></span><span class="xs muted">${dShort(new Date(s.t))}</span></a>`; }).join('') : '<div class="empty">Belum ada simulasi.</div>'; };
+    $('#al').innerHTML = list.length ? list.map(s => { return `<a class="item" href="#hasil/${s.id}" style="flex-direction:column;align-items:stretch;gap:6px"><span class="row"><b style="font-size:14px">${esc(s.inp.nama || '(tanpa nama)')}</b><span class="tag ${s.ok ? 't-ok' : 't-bad'}">${s.ok ? 'BISA' : 'DITOLAK'}</span></span><span class="row small"><span class="muted">${esc(userName(s.by) || s.byNama || '-')} · ${s.inp.tipe === 'pra' ? 'Pra Pensiun' : 'Pensiun'}</span><b>Rp ${jt(num(s.inp.plafon))}</b></span><span class="xs muted">${dShort(new Date(s.t))}</span></a>`; }).join('') : '<div class="empty">Belum ada simulasi.</div>'; };
   app(hdr('Data Simulasi', SIMS.length + ' simulasi', 'admin', `<button class="ibtn soft" id="ex" aria-label="Ekspor CSV">${svg('table')}</button>`) + `<main><div class="chips" id="ac">${[['all', 'Semua'], ['ok', 'Bisa'], ['bad', 'Ditolak']].map(([k, l]) => `<button class="chip" data-k="${k}">${l}</button>`).join('')}</div><div id="al" style="display:flex;flex-direction:column;gap:8px"></div></main>`);
   document.querySelectorAll('#ac .chip').forEach(b => b.onclick = () => { tab = b.dataset.k; draw(); });
   $('#ex').onclick = () => {
     const head = ['Tanggal', 'Staff', 'Nama', 'Tipe', 'Gaji', 'Plafon', 'Tenor', 'Grace', 'Angsuran', 'Dana Blokir', 'Terima Bersih', 'Status'];
-    const rows = SIMS.map(s => { const c = calc(s.inp); return [dShort(new Date(s.t)), s.by, s.inp.nama, s.inp.tipe === 'pra' ? 'Pra Pensiun' : 'Pensiun', num(s.inp.gaji), num(s.inp.plafon), num(s.inp.tenor), c.grace || 0, Math.round(c.pmt || 0), Math.round(c.blokir || 0), Math.round(c.terima || 0), s.ok ? 'Bisa' : 'Ditolak']; });
+    const rows = SIMS.map(s => { const c = calc(s.inp); return [dShort(new Date(s.t)), userName(s.by) || s.byNama || '', s.inp.nama, s.inp.tipe === 'pra' ? 'Pra Pensiun' : 'Pensiun', num(s.inp.gaji), num(s.inp.plafon), num(s.inp.tenor), c.grace || 0, Math.round(c.pmt || 0), Math.round(c.blokir || 0), Math.round(c.terima || 0), s.ok ? 'Bisa' : 'Ditolak']; });
     const csv = [head, ...rows].map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(';')).join('\n');
     if (window.Android && Android.saveText) Android.saveText('data-simulasi-cnd.csv', csv);
     else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })); a.download = 'data-simulasi-cnd.csv'; a.click(); }
@@ -538,7 +622,7 @@ routes['a-lap'] = () => {
     <section class="card"><b>Simulasi per bulan</b><div class="xs muted" style="display:flex;gap:14px"><span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--blue)"></span> Pra Pensiun</span><span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--red)"></span> Pensiun</span></div>
       <div role="img" aria-label="Grafik simulasi per bulan" style="height:150px;display:grid;grid-template-columns:repeat(6,1fr);gap:8px;align-items:end;border-bottom:1px solid var(--line)">${data.map(([a, b]) => `<div style="display:flex;align-items:flex-end;justify-content:center;gap:3px;height:100%"><span title="${a}" style="width:14px;border-radius:4px 4px 0 0;background:var(--blue);height:${Math.max(2, a / max * 100)}%"></span><span title="${b}" style="width:14px;border-radius:4px 4px 0 0;background:var(--red);height:${Math.max(2, b / max * 100)}%"></span></div>`).join('')}</div>
       <div class="xs muted" style="display:grid;grid-template-columns:repeat(6,1fr);text-align:center;gap:8px">${months.map(m => `<span>${BLN[m.getMonth()]}</span>`).join('')}</div></section>
-    <section class="card" style="gap:6px"><b>Top staff</b>${top.length ? top.map(([u, n], i) => { const x = USERS.find(y => y.u === u); return `<div class="row small" style="border-top:1px solid #EEF2F7;padding-top:6px"><span><b>${i + 1}</b> &nbsp;${esc(x ? x.nama : u)}</span><span class="muted">${n} simulasi</span></div>`; }).join('') : '<div class="empty">Belum ada data.</div>'}</section></main>`);
+    <section class="card" style="gap:6px"><b>Top staff</b>${top.length ? top.map(([u, n], i) => { const x = USERS.find(y => y.uid === u); return `<div class="row small" style="border-top:1px solid #EEF2F7;padding-top:6px"><span><b>${i + 1}</b> &nbsp;${esc(x ? x.nama : u)}</span><span class="muted">${n} simulasi</span></div>`; }).join('') : '<div class="empty">Belum ada data.</div>'}</section></main>`);
 };
 routes['a-tpl'] = () => {
   app(hdr('Template Cetak', 'Lembar simulasi untuk nasabah', 'admin') + `<main><form id="tf" style="display:flex;flex-direction:column;gap:12px">
@@ -546,7 +630,7 @@ routes['a-tpl'] = () => {
     <section class="card"><h2>RINCIAN BIAYA</h2><label class="f">Administrasi (nominal tetap)<input name="adminNominal" inputmode="numeric" value="Rp ${nf(T.adminNominal)}"></label><div class="note">"Biaya asuransi dll" = total biaya − administrasi</div></section>
     <section class="card" style="gap:4px"><h2>TAMPILKAN</h2>${[['showGrace', 'Grace periode'], ['showTmt', 'TMT pensiun'], ['showFoot', 'Catatan kaki']].map(([k, l]) => `<label style="display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:14px">${l}<input type="checkbox" name="${k}" ${T[k] ? 'checked' : ''} style="width:22px;height:22px;accent-color:var(--blue)"></label>`).join('')}</section>
     <button class="btn" type="submit">Simpan Template</button></form></main>`);
-  $('#tf').onsubmit = e => { e.preventDefault(); const f = e.target; T.judul = f.judul.value; T.label = f.label.value; T.versi = f.versi.value; T.adminNominal = num(f.adminNominal.value); ['showGrace', 'showTmt', 'showFoot'].forEach(k => T[k] = f[k].checked); save(); addLog('Template', 'Template cetak diperbarui', `${T.judul} · ${T.label} · admin ${nf(T.adminNominal)}`); alertBox('Template tersimpan.'); };
+  $('#tf').onsubmit = e => { e.preventDefault(); const f = e.target; T.judul = f.judul.value; T.label = f.label.value; T.versi = f.versi.value; T.adminNominal = num(f.adminNominal.value); ['showGrace', 'showTmt', 'showFoot'].forEach(k => T[k] = f[k].checked); db.collection('config').doc('tpl').set(T).then(() => { addLog('Template', 'Template cetak diperbarui', `${T.judul} · ${T.label} · admin ${nf(T.adminNominal)}`); alertBox('Template tersimpan.'); }).catch(x => alertBox('Gagal: ' + x.message)); };
 };
 routes['a-log'] = () => {
   let tab = 'all';
@@ -560,7 +644,16 @@ routes['a-log'] = () => {
   draw();
 };
 
-render();
+function boot(tries) {
+  if (window.firebase && firebase.auth && firebase.firestore) { initFirebase(); return render(); }
+  if (tries === 0) { // salinan lokal tidak ada: ambil dari CDN
+    const v = '10.12.2', list = ['app', 'auth', 'firestore'];
+    let n = 0; const next = () => { if (n >= list.length) return boot(1); const sc = document.createElement('script'); sc.src = `https://cdn.jsdelivr.net/npm/firebase@${v}/firebase-${list[n++]}-compat.js`; sc.onload = next; sc.onerror = () => boot(2); document.head.appendChild(sc); };
+    splash('Memuat…'); return next();
+  }
+  splash('Tidak dapat terhubung ke server. Periksa koneksi internet lalu buka ulang aplikasi.');
+}
+boot(0);
 </script>
 </body>
 </html>

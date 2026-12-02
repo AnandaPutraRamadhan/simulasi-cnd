@@ -13,6 +13,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Unduh Firebase SDK ke dalam aplikasi
+        run: |
+          mkdir -p app/src/main/assets/www/vendor
+          for m in app auth firestore; do
+            curl -fsSL "https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-$m-compat.js" -o "app/src/main/assets/www/vendor/firebase-$m-compat.js"
+          done
+          ls -la app/src/main/assets/www/vendor
       # Runner ubuntu-latest sudah berisi Android SDK (ANDROID_HOME)
       - name: Build debug APK
         run: |
