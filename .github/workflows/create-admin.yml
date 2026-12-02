@@ -45,6 +45,12 @@ jobs:
               r = post(idt + 'signInWithPassword?key=' + K, {'email': email, 'password': pw, 'returnSecureToken': True})
               if r.get('_error'): print('Gagal masuk:', r['_body'].get('error', {}).get('message', '')); sys.exit(1)
           tok, uid = r['idToken'], r['localId']
+          # Diagnosa: config/setup boleh dibaca siapa saja bila aturan keamanan sudah dipasang
+          try:
+              with urllib.request.urlopen(f'https://firestore.googleapis.com/v1/projects/{PJ}/databases/(default)/documents/config/setup') as x:
+                  print('DIAGNOSA: admin pertama SUDAH pernah dibuat sebelumnya.')
+          except urllib.error.HTTPError as e:
+              print('DIAGNOSA:', {403: 'aturan keamanan BELUM dipasang/di-Publish (akses ditolak).', 404: 'aturan keamanan sudah terpasang, admin belum ada.'}.get(e.code, 'HTTP %s' % e.code))
           base = f'projects/{PJ}/databases/(default)/documents'
           commit = f'https://firestore.googleapis.com/v1/{base}:commit'
           now = str(int(time.time() * 1000))
