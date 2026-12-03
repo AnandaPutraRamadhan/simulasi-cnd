@@ -30,6 +30,7 @@ main{flex:1;padding:14px 16px 20px;display:flex;flex-direction:column;gap:12px}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
 label.f input,label.f select{height:44px;border:1px solid var(--field);border-radius:10px;padding:0 12px;font-size:15px;color:var(--navy);background:#fff;min-width:0;width:100%}
 label.f input:focus{outline:2px solid var(--blue);outline-offset:0}
+label.f input.ro{background:#EEF1F5;color:#4A5A70;border-style:dashed;pointer-events:none}
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .btn{height:52px;border-radius:14px;border:0;background:var(--blue);color:#fff;font-size:16px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;text-decoration:none;width:100%}
@@ -106,7 +107,7 @@ const FB_CONFIG = {
 const EMAIL_DOMAIN = 'simulasi-cnd.firebaseapp.com';
 const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
 const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
-const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true };
+const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true, graceMaks: 48 };
 const DEF_TPL = { judul: 'SIMULASI KREDIT PENSIUN', label: 'CND', versi: 'Product 5', adminNominal: 250000, showGrace: true, showTmt: true, showFoot: true };
 let P = Object.assign({}, DEF_PARAMS), T = Object.assign({}, DEF_TPL);
 let ME = null, USERS = [], SIMS = [], LOG = [], TIFS = [], SETUP_DONE = null;
@@ -214,6 +215,7 @@ function calc(inp, reqOverride) {
   if (pra && (!tmt || tmt <= req)) o.reasons.push('TMT pensiun wajib diisi dan harus setelah tanggal pengajuan.');
   if (age > P.usiaMaks) o.reasons.push(`Usia saat pengajuan ${age} tahun, melebihi batas ${P.usiaMaks} tahun.`);
   if (tenor > tenorMax) o.reasons.push(`Tenor ${tenor} bln melebihi tenor maksimum ${tenorMax} bln.`);
+  if (g > (P.graceMaks || 48)) o.reasons.push(`Grace ${g} bln melebihi grace maksimal ${P.graceMaks || 48} bln.`);
   if (plafon > P.plafonMaks) o.reasons.push(`Plafon melebihi plafon maksimal ${rp(P.plafonMaks)}.`);
   if (pmt > maxAng) o.reasons.push(`Angsuran ${rp(pmt)} melebihi ${P.alokasi}% gaji (maks ${rp(maxAng)}).`);
   if (o.terima < 0) o.reasons.push(`Terima bersih minus: dana blokir ${tot} bln melebihi plafon.`);
@@ -274,7 +276,7 @@ routes.login = () => {
       <div id="lerr" class="warn" style="display:${LOGIN_MSG ? 'flex' : 'none'}">${esc(LOGIN_MSG)}</div>
       <button class="btn" type="submit" id="lb">${setup ? 'Buat admin &amp; masuk' : 'Masuk'}</button>
     </form>
-    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.2.2 · Butuh internet untuk masuk</div>
+    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.2.3 · Butuh internet untuk masuk</div>
   </main>`);
   const err = m => { LOGIN_MSG = m; $('#lerr').style.display = 'flex'; $('#lerr').textContent = m; $('#lb').disabled = false; };
   $('#lf').onsubmit = async e => {
@@ -365,7 +367,7 @@ routes.input = arg => {
       <section class="card"><h2>PINJAMAN</h2>
         <label class="f">Gaji per bulan${money('gaji')}</label>
         <label class="f">Plafon yang diajukan${money('plafon')}</label>
-        <div class="${f.tipe === 'pra' && P.graceOn ? 'g3' : 'g2'}"><label class="f">Tenor (bln)<input name="tenor" inputmode="numeric" value="${esc(f.tenor)}"></label><label class="f">Blokir (bln)<input name="blokir" inputmode="numeric" value="${esc(f.blokir)}"></label>${f.tipe === 'pra' && P.graceOn ? `<label class="f">Grace (bln)<input name="grace" inputmode="numeric" value="${esc(f.grace)}"></label>` : ''}</div>
+        <div class="${f.tipe === 'pra' && P.graceOn ? 'g3' : 'g2'}"><label class="f">Tenor (bln)<input name="tenor" inputmode="numeric" value="${esc(f.tenor)}"></label><label class="f">Blokir (bln)<input name="blokir" value="${esc(f.blokir)}" readonly tabindex="-1" class="ro" aria-readonly="true"></label>${f.tipe === 'pra' && P.graceOn ? `<label class="f">Grace (bln)<input name="grace" value="${esc(f.grace)}" readonly tabindex="-1" class="ro" aria-readonly="true"></label>` : ''}</div>
         <label class="f">Pelunasan di bank lain${money('pelunasan')}</label>
         <div class="note" id="live"></div>
       </section></form></main>
@@ -377,10 +379,21 @@ routes.input = arg => {
       f[t.name] = t.dataset.money !== undefined ? String(num(t.value)) : t.value; DRAFT = f; save(); live();
     });
     const live = () => {
-      const lahir = pd(f.tglLahir), req = pd(f.tglAju), gaji = num(f.gaji); const bits = [];
+      const lahir = pd(f.tglLahir), req = pd(f.tglAju), gaji = num(f.gaji), tenor = num(f.tenor); const bits = [];
+      // Blokir terkunci (parameter admin); grace otomatis = bulan s.d. TMT pensiun, maks graceMaks dan < tenor
+      f.blokir = String(P.blokirDefault);
+      const tmt = pd(f.tmt), gMaks = P.graceMaks || 48;
+      let g = 0;
+      if (f.tipe === 'pra' && P.graceOn && req && tmt && tmt > req) { g = Math.min(md(req, tmt), gMaks); if (tenor) g = Math.max(0, Math.min(g, tenor - 1)); }
+      f.grace = String(g);
+      if (form.blokir) form.blokir.value = f.blokir;
+      if (form.grace) form.grace.value = f.grace;
       if (lahir && req) { const tm = md(req, new Date(lahir.getFullYear() + P.usiaLunas, lahir.getMonth(), lahir.getDate())) - 1; bits.push('Tenor maksimum ' + tm + ' bln'); }
       if (gaji) bits.push(`Angsuran maks ${rp(gaji * P.alokasi / 100)} (${P.alokasi}% gaji)`);
-      $('#live').textContent = bits.length ? bits.join(' · ') : 'Isi tanggal lahir dan gaji untuk melihat batas tenor & angsuran.';
+      if (gaji && tenor > g) { const r = P.rate / 100 / 12, n = tenor - g, pvMax = gaji * P.alokasi / 100 * (1 - Math.pow(1 + r, -n)) / r; bits.push(`Plafon maksimal ${rp(Math.min(pvMax, P.plafonMaks))}`); }
+      else bits.push(`Plafon maksimal ${rp(P.plafonMaks)}`);
+      if (f.tipe === 'pra' && P.graceOn) bits.push(tmt && req && tmt > req ? `Grace otomatis ${g} bln (maks ${gMaks} bln)` : `Grace terisi otomatis dari TMT pensiun (maks ${gMaks} bln)`);
+      $('#live').textContent = bits.join(' · ');
     };
     live();
     $('#hit').onclick = () => sheet(f);
@@ -567,7 +580,7 @@ routes.admin = () => {
       <div class="note">Perubahan parameter berlaku untuk simulasi baru dan saat simulasi dibuka ulang.</div></main>${nav('')}`);
 };
 routes['a-param'] = () => {
-  const fields = [['rate', 'Rate per tahun (%)'], ['alokasi', 'Alokasi gaji (%)'], ['dimuka', 'Biaya dimuka (%)'], ['admin', 'Biaya administrasi (%)'], ['koord', 'Biaya koordinasi (%)'], ['lainPen', 'Lain-lain Pensiun (%)'], ['lainPra', 'Lain-lain Pra Pensiun (%)'], ['usiaMaks', 'Usia maks pengajuan'], ['usiaLunas', 'Usia maks lunas'], ['blokirDefault', 'Blokir default (bln)']];
+  const fields = [['rate', 'Rate per tahun (%)'], ['alokasi', 'Alokasi gaji (%)'], ['dimuka', 'Biaya dimuka (%)'], ['admin', 'Biaya administrasi (%)'], ['koord', 'Biaya koordinasi (%)'], ['lainPen', 'Lain-lain Pensiun (%)'], ['lainPra', 'Lain-lain Pra Pensiun (%)'], ['usiaMaks', 'Usia maks pengajuan'], ['usiaLunas', 'Usia maks lunas'], ['blokirDefault', 'Blokir default (bln)'], ['graceMaks', 'Grace maksimal (bln)']];
   app(hdr('Parameter Produk', T.versi + ' · Fronting', 'admin') + `<main><form id="pf" style="display:flex;flex-direction:column;gap:12px">
     <section class="card"><div class="g2">${fields.map(([k, l]) => `<label class="f">${l}<input name="${k}" inputmode="decimal" value="${String(P[k]).replace('.', ',')}"></label>`).join('')}</div>
       <label class="f">Plafon maksimal<input name="plafonMaks" inputmode="numeric" value="Rp ${nf(P.plafonMaks)}"></label>
