@@ -270,7 +270,7 @@ routes.login = () => {
       <div id="lerr" class="warn" style="display:${LOGIN_MSG ? 'flex' : 'none'}">${esc(LOGIN_MSG)}</div>
       <button class="btn" type="submit" id="lb">${setup ? 'Buat admin &amp; masuk' : 'Masuk'}</button>
     </form>
-    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.2.0 · Butuh internet untuk masuk</div>
+    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.2.1 · Butuh internet untuk masuk</div>
   </main>`);
   const err = m => { LOGIN_MSG = m; $('#lerr').style.display = 'flex'; $('#lerr').textContent = m; $('#lb').disabled = false; };
   $('#lf').onsubmit = async e => {
@@ -346,6 +346,8 @@ function simRow(s) {
 routes.input = arg => {
   const base = { tipe: 'pra', nama: '', tglAju: iso(today()), tglLahir: '', tmt: '', gaji: '', plafon: '', tenor: '', blokir: String(P.blokirDefault), grace: '0', pelunasan: '0' };
   let f = arg && SIMS.find(s => s.id === arg) ? Object.assign({}, SIMS.find(s => s.id === arg).inp) : Object.assign(base, DRAFT || {});
+  // Tanggal pengajuan selalu hari ini: draf atau simulasi lama tidak membawa tanggal kemarin
+  if (!pd(f.tglAju) || pd(f.tglAju) < today()) f.tglAju = iso(today());
   const money = k => `<input name="${k}" inputmode="numeric" value="${f[k] ? 'Rp ' + nf(num(f[k])) : ''}" placeholder="Rp 0" data-money>`;
   const draw = () => {
     app(hdr('Simulasi Kredit Pensiun', T.versi + ' · Fronting', 'home') + `<main>
@@ -353,7 +355,7 @@ routes.input = arg => {
       <form id="inf" style="display:flex;flex-direction:column;gap:12px">
       <section class="card"><h2>DATA NASABAH</h2>
         <label class="f">Nama debitur<input name="nama" value="${esc(f.nama)}" autocomplete="off"></label>
-        <div class="g2"><label class="f">Tgl pengajuan<input type="date" name="tglAju" value="${esc(f.tglAju)}"></label><label class="f">Tgl lahir<input type="date" name="tglLahir" value="${esc(f.tglLahir)}"></label></div>
+        <div class="g2"><label class="f">Tgl pengajuan<input type="date" name="tglAju" min="${iso(today())}" value="${esc(f.tglAju)}"></label><label class="f">Tgl lahir<input type="date" name="tglLahir" value="${esc(f.tglLahir)}"></label></div>
         ${f.tipe === 'pra' ? `<label class="f">TMT pensiun<input type="date" name="tmt" value="${esc(f.tmt)}"></label>` : ''}
       </section>
       <section class="card"><h2>PINJAMAN</h2>
@@ -421,6 +423,7 @@ routes.hasil = id => {
       <a class="btn" href="#input/${s.id}">Ubah data &amp; hitung ulang</a></main>`); return;
   }
   app(hdr('Hasil Simulasi', (s.inp.nama || '-') + ' · ' + (c.pra ? 'PRAPEN' : 'PENSIUN'), 'riwayat') + `<main>
+    ${pd(s.inp.tglAju) < today() ? `<div class="note" style="color:var(--navy)">Dihitung per tanggal pengajuan <b>${dShort(pd(s.inp.tglAju))}</b>. Hasil bisa berbeda bila dihitung hari ini. <a href="#input/${s.id}" class="b">Hitung ulang dengan tanggal hari ini</a></div>` : ''}
     <section class="hero"><div class="small" style="color:#D6E4F7">TERIMA BERSIH</div><div style="font-size:30px;font-weight:700">${rp(c.terima)}</div><span class="pill">${svg('check', 14, 2.5)} Pengajuan memenuhi syarat</span></section>
     <div class="g2">
       <div class="kpi"><span class="l">Angsuran / bulan</span><span class="v">${rp(c.pmt)}</span><span class="s">Maks ${rp(c.maxAng)}</span></div>
