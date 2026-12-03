@@ -30,6 +30,13 @@ main{flex:1;padding:14px 16px 20px;display:flex;flex-direction:column;gap:12px}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
 label.f input,label.f select{height:44px;border:1px solid var(--field);border-radius:10px;padding:0 12px;font-size:15px;color:var(--navy);background:#fff;min-width:0;width:100%}
 label.f input:focus{outline:2px solid var(--blue);outline-offset:0}
+.pmx{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted)}
+.pmx .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pmx .top b{color:var(--navy);font-size:13px}
+.pmx .bar{height:6px;border-radius:3px;background:#E3E9F2;overflow:hidden}
+.pmx .bar i{display:block;height:100%;border-radius:3px;background:var(--blue)}
+.pmx.over .bar i{background:var(--bad)} .pmx.over .st{color:var(--bad);font-weight:600}
+.pmx button{border:1px solid var(--blue);color:var(--blue);background:#fff;border-radius:14px;font-size:12px;font-weight:600;padding:0 12px;min-height:30px;flex:none}
 label.f input.ro{background:#EEF1F5;color:#4A5A70;border-style:dashed;pointer-events:none}
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -276,7 +283,7 @@ routes.login = () => {
       <div id="lerr" class="warn" style="display:${LOGIN_MSG ? 'flex' : 'none'}">${esc(LOGIN_MSG)}</div>
       <button class="btn" type="submit" id="lb">${setup ? 'Buat admin &amp; masuk' : 'Masuk'}</button>
     </form>
-    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.2.3 · Butuh internet untuk masuk</div>
+    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.2.4 · Butuh internet untuk masuk</div>
   </main>`);
   const err = m => { LOGIN_MSG = m; $('#lerr').style.display = 'flex'; $('#lerr').textContent = m; $('#lb').disabled = false; };
   $('#lf').onsubmit = async e => {
@@ -366,7 +373,7 @@ routes.input = arg => {
       </section>
       <section class="card"><h2>PINJAMAN</h2>
         <label class="f">Gaji per bulan${money('gaji')}</label>
-        <label class="f">Plafon yang diajukan${money('plafon')}</label>
+        <div style="display:flex;flex-direction:column;gap:6px"><label class="f">Plafon yang diajukan${money('plafon')}</label><div class="pmx" id="pmx" aria-live="polite"></div></div>
         <div class="${f.tipe === 'pra' && P.graceOn ? 'g3' : 'g2'}"><label class="f">Tenor (bln)<input name="tenor" inputmode="numeric" value="${esc(f.tenor)}"></label><label class="f">Blokir (bln)<input name="blokir" value="${esc(f.blokir)}" readonly tabindex="-1" class="ro" aria-readonly="true"></label>${f.tipe === 'pra' && P.graceOn ? `<label class="f">Grace (bln)<input name="grace" value="${esc(f.grace)}" readonly tabindex="-1" class="ro" aria-readonly="true"></label>` : ''}</div>
         <label class="f">Pelunasan di bank lain${money('pelunasan')}</label>
         <div class="note" id="live"></div>
@@ -390,8 +397,23 @@ routes.input = arg => {
       if (form.grace) form.grace.value = f.grace;
       if (lahir && req) { const tm = md(req, new Date(lahir.getFullYear() + P.usiaLunas, lahir.getMonth(), lahir.getDate())) - 1; bits.push('Tenor maksimum ' + tm + ' bln'); }
       if (gaji) bits.push(`Angsuran maks ${rp(gaji * P.alokasi / 100)} (${P.alokasi}% gaji)`);
-      if (gaji && tenor > g) { const r = P.rate / 100 / 12, n = tenor - g, pvMax = gaji * P.alokasi / 100 * (1 - Math.pow(1 + r, -n)) / r; bits.push(`Plafon maksimal ${rp(Math.min(pvMax, P.plafonMaks))}`); }
-      else bits.push(`Plafon maksimal ${rp(P.plafonMaks)}`);
+      // Plafon maksimal = PV dari angsuran maks (alokasi gaji) selama (tenor − grace), dibatasi plafon maks produk.
+      // Bila tenor belum diisi, dipakai tenor maksimum.
+      const tmMax = lahir && req ? md(req, new Date(lahir.getFullYear() + P.usiaLunas, lahir.getMonth(), lahir.getDate())) - 1 : 0;
+      const tUse = tenor || tmMax, r = P.rate / 100 / 12;
+      let gUse = g; if (!tenor && f.tipe === 'pra' && P.graceOn && req && tmt && tmt > req) gUse = Math.min(md(req, tmt), gMaks, Math.max(0, tUse - 1));
+      const pMax = gaji && tUse > gUse ? Math.min(gaji * P.alokasi / 100 * (1 - Math.pow(1 + r, -(tUse - gUse))) / r, P.plafonMaks) : 0;
+      bits.push(`Plafon maksimal ${rp(pMax || P.plafonMaks)}`);
+      const box = $('#pmx'), plaf = num(f.plafon);
+      if (!pMax) { box.className = 'pmx'; box.innerHTML = `<div class="top"><span>Plafon maksimal produk <b>${rp(P.plafonMaks)}</b></span></div><span>Isi tanggal lahir dan gaji untuk melihat plafon maksimal nasabah.</span>`; }
+      else {
+        const over = plaf > pMax + 0.5, pct = Math.min(100, plaf / pMax * 100);
+        box.className = 'pmx' + (over ? ' over' : '');
+        box.innerHTML = `<div class="top"><span>Plafon maksimal <b>${rp(pMax)}</b></span><button type="button" id="pakai">Pakai maksimal</button></div>
+          <div class="bar" role="img" aria-label="Plafon diajukan ${Math.round(plaf / pMax * 100)}% dari maksimal"><i style="width:${pct}%"></i></div>
+          <span class="st">${plaf ? (over ? `Melebihi maksimal ${rp(plaf - pMax)}` : `Terpakai ${Math.round(plaf / pMax * 100)}% · sisa ${rp(pMax - plaf)}`) : 'Belum diisi'} · tenor ${tUse} bln${gUse ? ', grace ' + gUse + ' bln' : ''}${tenor ? '' : ' (tenor maks)'}${pMax >= P.plafonMaks ? ' · batas produk' : ''}</span>`;
+        $('#pakai').onclick = () => { const v = Math.floor(pMax / 1000) * 1000; f.plafon = String(v); form.plafon.value = 'Rp ' + nf(v); if (!tenor && tUse) { f.tenor = String(tUse); form.tenor.value = f.tenor; } DRAFT = f; save(); live(); };
+      }
       if (f.tipe === 'pra' && P.graceOn) bits.push(tmt && req && tmt > req ? `Grace otomatis ${g} bln (maks ${gMaks} bln)` : `Grace terisi otomatis dari TMT pensiun (maks ${gMaks} bln)`);
       $('#live').textContent = bits.join(' · ');
     };
