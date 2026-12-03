@@ -109,8 +109,8 @@ const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); re
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true };
 const DEF_TPL = { judul: 'SIMULASI KREDIT PENSIUN', label: 'CND', versi: 'Product 5', adminNominal: 250000, showGrace: true, showTmt: true, showFoot: true };
 let P = Object.assign({}, DEF_PARAMS), T = Object.assign({}, DEF_TPL);
-let ME = null, USERS = [], SIMS = [], LOG = [], SETUP_DONE = null;
-let READY = { auth: false, sims: false };
+let ME = null, USERS = [], SIMS = [], LOG = [], TIFS = [], SETUP_DONE = null;
+let READY = { auth: false, sims: false, tif: false };
 let DRAFT = local.get('draft', null);
 const save = () => local.set('draft', DRAFT);
 const me = () => ME;
@@ -122,7 +122,7 @@ function initFirebase() {
   try { db.enablePersistence({ synchronizeTabs: false }).catch(() => {}); } catch (e) {}
   db.collection('config').doc('setup').onSnapshot(d => { SETUP_DONE = d.exists; if (!ME) render(true); }, () => { SETUP_DONE = true; });
   auth.onAuthStateChanged(u => {
-    stopListeners(); ME = null; USERS = []; SIMS = []; LOG = []; READY.sims = false;
+    stopListeners(); ME = null; USERS = []; SIMS = []; LOG = []; TIFS = []; READY.sims = false; READY.tif = false;
     if (!u) { READY.auth = true; return render(); }
     unsub.push(db.collection('users').doc(u.uid).onSnapshot(d => {
       const first = !ME;
@@ -142,12 +142,15 @@ function startListeners() {
   const q = isAdmin ? db.collection('sims').orderBy('t', 'desc').limit(1000) : db.collection('sims').where('by', '==', ME.uid);
   unsub.push(q.onSnapshot(snap => { SIMS = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.t - a.t); READY.sims = true; refresh(); },
     err => { READY.sims = true; alertBox('Gagal memuat simulasi: ' + err.message); refresh(); }));
+  const tq = isAdmin ? db.collection('tif').orderBy('t', 'desc').limit(500) : db.collection('tif').where('by', '==', ME.uid);
+  unsub.push(tq.onSnapshot(snap => { TIFS = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.t - a.t); READY.tif = true; refresh(); },
+    err => { READY.tif = true; refresh(); }));
   if (isAdmin) {
     unsub.push(db.collection('users').onSnapshot(snap => { USERS = snap.docs.map(d => Object.assign({ uid: d.id }, d.data())); refresh(); }, () => {}));
     unsub.push(db.collection('logs').orderBy('t', 'desc').limit(300).onSnapshot(snap => { LOG = snap.docs.map(d => d.data()); refresh(); }, () => {}));
   }
 }
-const LIVE = ['home', 'riwayat', 'notif', 'admin', 'a-sim', 'a-lap', 'a-log', 'a-user', 'hasil', 'jadwal', 'cetak'];
+const LIVE = ['home', 'riwayat', 'notif', 'admin', 'a-sim', 'a-lap', 'a-log', 'a-user', 'hasil', 'jadwal', 'cetak', 'tif', 'tifd'];
 function refresh() { const r = location.hash.replace(/^#\/?/, '').split('/')[0] || 'home'; if (ME && LIVE.includes(r) && !document.querySelector('.sheet')) render(true); }
 const userName = uid => { const u = USERS.find(x => x.uid === uid); return u ? u.nama : null; };
 let LOGIN_MSG = '', PENDING_LOGIN_LOG = false;
@@ -267,7 +270,7 @@ routes.login = () => {
       <div id="lerr" class="warn" style="display:${LOGIN_MSG ? 'flex' : 'none'}">${esc(LOGIN_MSG)}</div>
       <button class="btn" type="submit" id="lb">${setup ? 'Buat admin &amp; masuk' : 'Masuk'}</button>
     </form>
-    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.1.1 · Butuh internet untuk masuk</div>
+    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.2.0 · Butuh internet untuk masuk</div>
   </main>`);
   const err = m => { LOGIN_MSG = m; $('#lerr').style.display = 'flex'; $('#lerr').textContent = m; $('#lb').disabled = false; };
   $('#lf').onsubmit = async e => {
@@ -303,7 +306,7 @@ routes.login = () => {
 routes.home = () => {
   const u = me(), list = mySims(), now = today();
   const thisMonth = list.filter(s => { const d = new Date(s.t); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
-  const okN = list.filter(s => s.ok).length, badN = list.length - okN, pc = problems().length;
+  const okN = list.filter(s => s.ok).length, badN = list.length - okN, pc = problems().length + tifReady().length, tifWait = TIFS.filter(t => t.status === 'Diproses').length;
   app(`<header style="background:var(--navy);color:#fff;padding:14px 16px 56px;display:flex;flex-direction:column;gap:14px;box-shadow:inset 0 -4px 0 var(--red)">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <div style="display:flex;align-items:center;gap:10px"><img src="icon.png" alt="" style="width:36px;height:36px;border-radius:9px;background:#fff"><b>Simulasi CND</b></div>
@@ -316,6 +319,9 @@ routes.home = () => {
         <span class="av" style="background:rgba(255,255,255,.18);color:#fff;width:48px;height:48px">${svg('calc', 24)}</span>
         <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b style="font-size:16px">Simulasi Baru</b><span class="small" style="color:#D6E4F7">Hitung angsuran, blokir &amp; terima bersih</span></span>${svg('back', 20).replace('M15 18l-6-6 6-6', 'M9 18l6-6-6-6')}
       </a>
+      <a href="#tif" class="item" style="padding:12px 14px"><span class="av" style="background:#FDEBD7;color:#8A4A0B">${svg('table', 20)}</span>
+        <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">Pengajuan TIF</b><span class="small muted">${u.role === 'admin' ? (tifWait ? tifWait + ' pengajuan menunggu diproses' : 'Tidak ada yang menunggu') : 'Ajukan & lihat hasil TIF nasabah'}</span></span>
+        ${tifReady().length ? `<span class="tag t-ok">${tifReady().length} HASIL BARU</span>` : (u.role === 'admin' && tifWait ? `<span class="tag t-pen">${tifWait}</span>` : '')}</a>
       <div class="g2">
         <div class="kpi"><span class="l">Simulasi bulan ini</span><span class="v">${thisMonth.length}</span><span class="s">Total ${list.length} simulasi</span></div>
         <div class="kpi"><span class="l">Plafon bulan ini</span><span class="v">Rp ${jt(thisMonth.reduce((a, s) => a + num(s.inp.plafon), 0))}</span><span class="s">dari simulasi tersimpan</span></div>
@@ -473,7 +479,7 @@ routes.cetak = id => {
   };
 };
 function askBox(msg, okLabel, onOk) { const el = document.createElement('div'); el.className = 'sheet'; el.innerHTML = `<div role="dialog" aria-modal="true"><b style="font-size:16px">${esc(msg)}</b><button class="btn" id="ak">${esc(okLabel)}</button><button class="btn ghost sm" id="ac2">Batal</button></div>`; document.body.appendChild(el); $('#ak').onclick = () => { el.remove(); onOk(); }; $('#ac2').onclick = () => el.remove(); }
-function alertBox(msg) { const d = document.createElement('div'); d.textContent = msg; d.setAttribute('role', 'status'); d.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#031B3F;color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;z-index:60'; document.body.appendChild(d); setTimeout(() => d.remove(), 2200); }
+function alertBox(msg) { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; d.setAttribute('role', 'status'); d.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#031B3F;color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;z-index:60'; document.body.appendChild(d); setTimeout(() => d.remove(), 2200); }
 
 routes.riwayat = () => {
   let tab = 'all', q = '';
@@ -515,6 +521,7 @@ routes.notif = () => {
     document.querySelectorAll('[data-dis]').forEach(b => b.onclick = () => { const s = SIMS.find(x => x.id === b.dataset.dis); s.dismissed = true; db.collection('sims').doc(s.id).update({ dismissed: true }).catch(x => alertBox(x.message)); draw(); });
   };
   app(hdr('Notifikasi', 'Nasabah yang perlu ditindaklanjuti', 'home') + `<main>
+    ${tifReady().length ? `<section style="display:flex;flex-direction:column;gap:8px"><div class="sec">HASIL TIF TERSEDIA</div>${tifReady().map(t => `<a class="item" href="#tifd/${t.id}"><span class="circle" style="width:38px;height:38px;border-radius:10px;background:${t.status === 'Selesai' ? '#DDF3E6' : '#FCE4E2'};color:${t.status === 'Selesai' ? 'var(--ok)' : 'var(--bad)'}">${svg(t.status === 'Selesai' ? 'check' : 'x', 20)}</span><span style="flex:1;min-width:0"><b style="font-size:14px">${esc(t.nama)}</b><div class="xs muted">Pengajuan TIF ${t.status === 'Selesai' ? 'selesai — capture siap dilihat' : 'ditolak' + (t.catatan ? ': ' + esc(t.catatan) : '')}</div></span>${tifTag(t.status)}</a>`).join('')}</section><div class="sec">SIMULASI</div>` : ''}
     <div class="chips" id="nc">${[['all', 'Semua'], ['minus', 'Masih minus'], ['usia', 'Lewat usia'], ['lain', 'Lainnya']].map(([k, l]) => `<button class="chip" data-k="${k}" data-l="${l}">${l}</button>`).join('')}</div>
     <div id="nl" style="display:flex;flex-direction:column;gap:10px"></div></main>`);
   document.querySelectorAll('#nc .chip').forEach(b => b.onclick = () => { tab = b.dataset.k; draw(); });
@@ -540,7 +547,7 @@ routes.profil = () => {
 
 /* ---------- admin ---------- */
 routes.admin = () => {
-  const items = [['a-param', 'Parameter Produk', 'Rate, biaya, batas usia', 'sliders', '#DCE8F8', 'var(--blue)'], ['a-user', 'Kelola Pengguna', 'Staff mitra & akses', 'users', '#DDF3E6', 'var(--ok)'],
+  const items = [['tif', 'Pengajuan TIF', 'Unggah capture hasil', 'table', '#FDEBD7', '#8A4A0B'], ['a-param', 'Parameter Produk', 'Rate, biaya, batas usia', 'sliders', '#DCE8F8', 'var(--blue)'], ['a-user', 'Kelola Pengguna', 'Staff mitra & akses', 'users', '#DDF3E6', 'var(--ok)'],
     ['a-sim', 'Data Simulasi', 'Semua simulasi', 'table', '#FDEBD7', '#8A4A0B'], ['a-lap', 'Laporan', 'Rekap per bulan', 'chart', '#EDE6F8', '#5B3A99'],
     ['a-tpl', 'Template Cetak', 'Judul, label, biaya', 'print', '#E2E9F2', 'var(--navy)'], ['a-log', 'Log Aktivitas', 'Riwayat perubahan', 'clock', '#FCE4E2', 'var(--bad)']];
   app(`<header style="background:var(--navy);color:#fff;padding:14px 16px 52px;display:flex;flex-direction:column;gap:12px;box-shadow:inset 0 -4px 0 var(--red)">
@@ -634,15 +641,197 @@ routes['a-tpl'] = () => {
 };
 routes['a-log'] = () => {
   let tab = 'all';
-  const col = { Parameter: ['#DCE8F8', 'var(--blue)', 'sliders'], Pengguna: ['#DDF3E6', 'var(--ok)', 'users'], Template: ['#EDE6F8', '#5B3A99', 'print'], Login: ['#E2E9F2', 'var(--navy)', 'out'] };
+  const col = { TIF: ['#FDEBD7', '#8A4A0B', 'table'], Parameter: ['#DCE8F8', 'var(--blue)', 'sliders'], Pengguna: ['#DDF3E6', 'var(--ok)', 'users'], Template: ['#EDE6F8', '#5B3A99', 'print'], Login: ['#E2E9F2', 'var(--navy)', 'out'] };
   const draw = () => { const list = LOG.filter(l => tab === 'all' || l.kind === tab); let last = '';
     document.querySelectorAll('#lc .chip').forEach(b => b.classList.toggle('on', b.dataset.k === tab));
     $('#ll').innerHTML = list.length ? list.map(l => { const d = new Date(l.t), ds = dShort(d), h = ds !== last ? `<div class="small b muted" style="padding:8px 2px 4px">${ds}</div>` : ''; last = ds; const c = col[l.kind] || col.Login;
       return h + `<div style="display:flex;gap:12px;margin-bottom:8px"><span class="circle" style="width:34px;height:34px;border-radius:10px;background:${c[0]};color:${c[1]}">${svg(c[2], 16)}</span><div style="flex:1;background:#fff;border-radius:12px;padding:10px 12px;min-width:0"><b style="font-size:13px">${esc(l.what)}</b>${l.detail ? `<div class="small muted" style="word-break:break-word">${esc(l.detail)}</div>` : ''}<div class="xs muted">${esc(l.who)} · ${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}</div></div></div>`; }).join('') : '<div class="empty">Belum ada aktivitas.</div>'; };
-  app(hdr('Log Aktivitas', 'Riwayat perubahan & akses', 'admin') + `<main><div class="chips" id="lc">${['all', 'Parameter', 'Pengguna', 'Template', 'Login'].map(k => `<button class="chip" data-k="${k}">${k === 'all' ? 'Semua' : k}</button>`).join('')}</div><div id="ll"></div></main>`);
+  app(hdr('Log Aktivitas', 'Riwayat perubahan & akses', 'admin') + `<main><div class="chips" id="lc">${['all', 'TIF', 'Parameter', 'Pengguna', 'Template', 'Login'].map(k => `<button class="chip" data-k="${k}">${k === 'all' ? 'Semua' : k}</button>`).join('')}</div><div id="ll"></div></main>`);
   document.querySelectorAll('#lc .chip').forEach(b => b.onclick = () => { tab = b.dataset.k; draw(); });
   draw();
 };
+
+/* ---------- Pengajuan & Hasil TIF ---------- */
+const TIF_FILES = [['flagging', 'Flagging'], ['estimasi', 'Estimasi Manfaat']];
+const TIF_ST = { Diproses: ['t-pen', 'DIPROSES'], Selesai: ['t-ok', 'SELESAI'], Ditolak: ['t-bad', 'DITOLAK'] };
+const tifTag = s => { const x = TIF_ST[s] || TIF_ST.Diproses; return `<span class="tag ${x[0]}">${x[1]}</span>`; };
+const tifReady = () => ME && ME.role !== 'admin' ? TIFS.filter(t => t.by === ME.uid && t.status !== 'Diproses' && !t.seen) : [];
+const stamp = d => d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0') + String(d.getSeconds()).padStart(2, '0');
+const hm = d => String(d.getHours()).padStart(2, '0') + '.' + String(d.getMinutes()).padStart(2, '0');
+
+function tifRow(t) {
+  return `<a class="item" href="#tifd/${t.id}" style="flex-direction:column;align-items:stretch;gap:6px">
+    <span class="row"><b style="font-size:14px">${esc(t.nama)}</b>${tifTag(t.status)}</span>
+    <span class="row small"><span class="muted">NIP ${esc(t.nip)}</span><span class="muted">${dShort(new Date(t.t))}</span></span>
+    ${ME.role === 'admin' ? `<span class="xs muted">Diajukan oleh ${esc(userName(t.by) || t.byNama || '-')}</span>` : ''}</a>`;
+}
+
+routes.tif = () => {
+  let tab = 'all';
+  const draw = () => {
+    const list = TIFS.filter(t => tab === 'all' || t.status === tab);
+    document.querySelectorAll('#tc .chip').forEach(b => { b.classList.toggle('on', b.dataset.k === tab); const n = b.dataset.k === 'all' ? TIFS.length : TIFS.filter(t => t.status === b.dataset.k).length; b.textContent = b.dataset.l + ' (' + n + ')'; });
+    $('#tl').innerHTML = !READY.tif ? '<div class="empty">Memuat…</div>' : list.length ? list.map(tifRow).join('') : `<div class="empty">${ME.role === 'admin' ? 'Belum ada pengajuan TIF.' : 'Belum ada pengajuan TIF. Ketuk "Ajukan TIF" untuk memulai.'}</div>`;
+  };
+  app(hdr('Pengajuan TIF', ME.role === 'admin' ? 'Semua pengajuan dari staff' : 'Pengajuan Anda', ME.role === 'admin' ? 'admin' : 'home') + `<main>
+    ${ME.role === 'admin' ? '<div class="note">Buka pengajuan berstatus Diproses, unggah capture Flagging &amp; Estimasi Manfaat dari portal capbnk, lalu tandai Selesai.</div>' : ''}
+    <div class="chips" id="tc">${[['all', 'Semua'], ['Diproses', 'Diproses'], ['Selesai', 'Selesai'], ['Ditolak', 'Ditolak']].map(([k, l]) => `<button class="chip" data-k="${k}" data-l="${l}">${l}</button>`).join('')}</div>
+    <div id="tl" style="display:flex;flex-direction:column;gap:8px"></div></main>
+    ${ME.role === 'admin' ? '' : '<div class="foot"><a class="btn" href="#tif-baru">Ajukan TIF</a></div>'}`);
+  document.querySelectorAll('#tc .chip').forEach(b => b.onclick = () => { tab = b.dataset.k; draw(); });
+  draw();
+};
+
+routes['tif-baru'] = () => {
+  const f = { nama: '', nip: '', nik: '' };
+  app(hdr('Pengajuan TIF', 'Isi data nasabah untuk diajukan', 'tif') + `<main><form id="tf2" class="card" novalidate style="gap:12px"><h2>DATA NASABAH</h2>
+      <label class="f">Nama nasabah<input name="nama" placeholder="Sesuai KTP" autocomplete="off"></label>
+      <label class="f">NIP / No. Taspen<input name="nip" inputmode="numeric" placeholder="Hanya angka" autocomplete="off"></label>
+      <label class="f"><span class="row" style="font-size:12px"><span>NIK</span><span id="nc16">0/16</span></span><input name="nik" inputmode="numeric" maxlength="16" placeholder="16 digit sesuai KTP" autocomplete="off" style="letter-spacing:.04em"></label>
+      <div id="terr" style="display:flex;flex-direction:column;gap:6px"></div></form>
+      <div class="note">Pastikan nama, NIP/No. Taspen dan NIK sama persis dengan dokumen nasabah.</div></main>
+    <div class="foot"><button class="btn" id="tsend">Ajukan TIF</button></div>`);
+  const form = $('#tf2');
+  form.addEventListener('input', e => {
+    const t = e.target; if (t.name !== 'nama') t.value = t.value.replace(/\D/g, '').slice(0, t.name === 'nik' ? 16 : 20);
+    f[t.name] = t.value; const c = $('#nc16'); c.textContent = f.nik.length + '/16'; c.style.color = f.nik.length === 16 ? 'var(--ok)' : '';
+  });
+  $('#tsend').onclick = async () => {
+    const e = [];
+    if (f.nama.trim().length < 3) e.push('Nama nasabah wajib diisi.');
+    if (!/^\d{8,20}$/.test(f.nip)) e.push('NIP / No. Taspen wajib diisi (8–20 angka).');
+    if (!/^\d{16}$/.test(f.nik)) e.push('NIK harus 16 digit angka.');
+    ['nama', 'nip', 'nik'].forEach(k => form[k].style.borderColor = e.some(x => x.toLowerCase().includes(k === 'nama' ? 'nama' : k)) ? 'var(--bad)' : '');
+    $('#terr').innerHTML = e.map(x => `<div class="warn">${svg('x', 16, 2.4)}<span>${esc(x)}</span></div>`).join('');
+    if (e.length) return;
+    $('#tsend').disabled = true;
+    const ref = db.collection('tif').doc();
+    const d = { t: Date.now(), by: ME.uid, byNama: ME.nama, nama: f.nama.trim().toUpperCase(), nip: f.nip, nik: f.nik, status: 'Diproses', seen: false, catatan: '', files: {} };
+    TIFS.unshift(Object.assign({ id: ref.id }, d));
+    ref.set(d).catch(x => alertBox('Gagal mengirim: ' + x.message));
+    addLog('TIF', 'Pengajuan TIF dibuat', d.nama + ' · NIP ' + d.nip);
+    app(hdr('Pengajuan TIF', '', 'tif') + `<main><section class="card" style="align-items:center;text-align:center;padding:22px 16px">
+        <span class="circle" style="width:56px;height:56px;background:#DDF3E6;color:var(--ok)">${svg('check', 28, 2.5)}</span>
+        <b style="font-size:18px">Pengajuan TIF terkirim</b><span class="small muted">Status: <b style="color:var(--blue2)">Diproses</b> · Anda akan mendapat notifikasi saat hasil tersedia.</span></section>
+      <section class="card" style="gap:8px"><div class="row"><span class="k">Nama nasabah</span><b>${esc(d.nama)}</b></div><div class="hr"></div><div class="row"><span class="k">NIP / No. Taspen</span><b>${esc(d.nip)}</b></div><div class="hr"></div><div class="row"><span class="k">NIK</span><b>${esc(d.nik)}</b></div></section></main>
+      <div class="foot"><a class="btn" href="#tifd/${ref.id}">Lihat Status &amp; Hasil TIF</a><a class="btn out sm" href="#tif-baru" onclick="setTimeout(()=>routes['tif-baru'](),0)">Pengajuan TIF Baru</a></div>`);
+  };
+};
+
+let TIF_FILE_UNSUB = null, TIF_FILE_DATA = {}, TIF_FILE_FOR = null;
+routes.tifd = id => {
+  const t = TIFS.find(x => x.id === id);
+  if (!t) { if (!READY.tif) return splash('Memuat data…'); return go('tif'); }
+  const admin = ME.role === 'admin';
+  if (TIF_FILE_FOR !== id) {
+    if (TIF_FILE_UNSUB) TIF_FILE_UNSUB();
+    TIF_FILE_FOR = id; TIF_FILE_DATA = {};
+    TIF_FILE_UNSUB = db.collection('tif').doc(id).collection('files').onSnapshot(snap => {
+      TIF_FILE_DATA = {}; snap.docs.forEach(d => TIF_FILE_DATA[d.id] = d.data());
+      if (location.hash === '#tifd/' + id && !document.querySelector('.sheet')) routes.tifd(id);
+    }, () => {});
+  }
+  if (!admin && t.status !== 'Diproses' && !t.seen) { t.seen = true; db.collection('tif').doc(id).update({ seen: true }).catch(() => {}); }
+  const files = TIF_FILES.map(([k, label]) => ({ k, label, f: TIF_FILE_DATA[k], meta: (t.files || {})[k] }));
+  const have = files.filter(x => x.f);
+  const card = x => {
+    const name = x.f ? x.f.name : (x.meta ? x.meta.name : '');
+    if (!x.f && !(x.meta && !admin)) {
+      return admin ? `<article class="card" style="gap:10px"><b style="font-size:14px">${x.label}</b>
+        <label class="btn out sm" style="cursor:pointer">${svg('plus', 18)} Unggah capture ${x.label}<input type="file" accept="image/*" data-up="${x.k}" style="display:none"></label>
+        <span class="xs muted">Screenshot dari portal capbnk (PNG/JPG). Gambar dikompres otomatis.</span></article>`
+        : `<article class="card" style="gap:6px"><b style="font-size:14px">${x.label}</b><span class="small muted">Belum tersedia.</span></article>`;
+    }
+    if (!x.f) return `<article class="card"><b style="font-size:14px">${esc(name)}</b><span class="small muted">Memuat gambar…</span></article>`;
+    return `<article class="card" style="gap:10px"><div class="row"><b style="font-size:14px;word-break:break-all">${esc(x.f.name)}</b><span class="xs muted" style="flex-shrink:0">${hm(new Date(x.f.t))}</span></div>
+      <button data-view="${x.k}" aria-label="Perbesar ${x.label}" style="padding:0;width:100%;border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden;cursor:zoom-in;display:block"><img src="${x.f.data}" alt="Capture ${x.label}" style="display:block;width:100%;height:auto"></button>
+      <div class="g2"><button class="btn ghost sm" data-view="${x.k}">Lihat</button><button class="btn out sm" data-save="${x.k}">Unduh</button></div>
+      ${admin ? `<label class="small b" style="color:var(--blue);cursor:pointer;text-align:center;min-height:32px;display:flex;align-items:center;justify-content:center">Ganti gambar<input type="file" accept="image/*" data-up="${x.k}" style="display:none"></label>` : ''}</article>`;
+  };
+  app(hdr('Hasil TIF', admin ? 'Unggah capture & atur status' : 'Capture flagging & estimasi manfaat', 'tif') + `<main>
+    <section class="card" style="gap:8px">
+      <div class="row"><span class="k">Nama nasabah</span><b>${esc(t.nama)}</b></div><div class="hr"></div>
+      <div class="row"><span class="k">NIP / No. Taspen</span><b>${esc(t.nip)}</b></div><div class="hr"></div>
+      <div class="row"><span class="k">NIK</span><b>${esc(t.nik)}</b></div><div class="hr"></div>
+      <div class="row" style="align-items:center"><span class="k">Status</span>${tifTag(t.status)}</div>
+      ${admin ? `<div class="hr"></div><div class="row small"><span class="k">Diajukan oleh</span><span>${esc(userName(t.by) || t.byNama || '-')} · ${dShort(new Date(t.t))}</span></div>` : ''}
+      ${t.catatan ? `<div class="note" style="color:var(--navy)">Catatan admin: ${esc(t.catatan)}</div>` : ''}
+    </section>
+    ${t.status === 'Diproses' && !admin ? '<div class="note">Pengajuan sedang diproses admin. Anda akan mendapat notifikasi saat hasil tersedia.</div>' : ''}
+    ${files.map(card).join('')}
+    ${have.length === 2 ? `<button class="btn" id="shall">${svg('share', 18)} Bagikan Kedua Capture</button>` : ''}
+    ${admin ? `<section class="card" style="gap:10px"><h2>STATUS PENGAJUAN</h2>
+      <label class="f">Catatan untuk staff (opsional)<input id="tnote" value="${esc(t.catatan || '')}" placeholder="Contoh: NIP tidak ditemukan"></label>
+      <div class="g3"><button class="btn sm ghost" data-st="Diproses">Diproses</button><button class="btn sm" data-st="Selesai" style="background:var(--ok)">Selesai</button><button class="btn sm danger" data-st="Ditolak">Ditolak</button></div></section>` : ''}
+  </main>`);
+  document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => viewImage(TIF_FILE_DATA[b.dataset.view]));
+  document.querySelectorAll('[data-save]').forEach(b => b.onclick = () => saveImage(TIF_FILE_DATA[b.dataset.save]));
+  const sh = $('#shall'); if (sh) sh.onclick = () => shareImages(have.map(x => x.f), t);
+  document.querySelectorAll('[data-up]').forEach(inp => inp.onchange = () => uploadTif(t, inp.dataset.up, inp.files[0]));
+  document.querySelectorAll('[data-st]').forEach(b => b.onclick = () => {
+    const st = b.dataset.st, note = $('#tnote').value.trim();
+    if (st === 'Selesai' && have.length < 2) return alertBox('Unggah kedua capture dulu sebelum menandai Selesai.');
+    db.collection('tif').doc(t.id).update({ status: st, catatan: note, seen: false, tSelesai: Date.now() })
+      .then(() => { addLog('TIF', 'Status TIF: ' + st, t.nama + (note ? ' · ' + note : '')); alertBox('Status diperbarui: ' + st); })
+      .catch(x => alertBox('Gagal: ' + x.message));
+  });
+};
+
+function compressImage(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let w = img.naturalWidth, h = img.naturalHeight, max = 1600;
+      for (let tries = 0; tries < 6; tries++) {
+        const sc = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
+        c.width = Math.round(w * sc); c.height = Math.round(h * sc);
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+        for (const q of [0.85, 0.75, 0.65]) { const d = c.toDataURL('image/jpeg', q); if (d.length < 900000) return res(d); }
+        max = Math.round(max * 0.8);
+      }
+      rej(new Error('Gambar terlalu besar.'));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('File bukan gambar yang valid.')); };
+    img.src = url;
+  });
+}
+async function uploadTif(t, key, file) {
+  if (!file) return;
+  const label = (TIF_FILES.find(x => x[0] === key) || [])[1];
+  alertBox('Mengunggah ' + label + '…');
+  try {
+    const data = await compressImage(file), now = new Date();
+    const name = (key === 'flagging' ? 'Flagging_' : 'Estimasi_Manfaat_') + stamp(now);
+    await db.collection('tif').doc(t.id).collection('files').doc(key).set({ name, data, t: now.getTime() });
+    await db.collection('tif').doc(t.id).update({ ['files.' + key]: { name, t: now.getTime() } });
+    addLog('TIF', 'Capture ' + label + ' diunggah', t.nama);
+    alertBox(label + ' tersimpan.');
+  } catch (x) { alertBox('Gagal mengunggah: ' + (x.message || x)); }
+}
+function viewImage(f) {
+  if (!f) return;
+  const el = document.createElement('div'); el.className = 'sheet'; el.style.alignItems = 'stretch'; el.style.background = 'rgba(3,27,63,.94)';
+  el.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${esc(f.name)}" style="background:transparent;max-width:none;border-radius:0;padding:16px;gap:12px;max-height:none;height:100%;color:#fff">
+    <div class="row" style="align-items:center"><b style="font-size:14px;word-break:break-all">${esc(f.name)}</b><button class="ibtn soft" id="vx" aria-label="Tutup">${svg('x', 20, 2.4)}</button></div>
+    <div id="vz" style="flex:1;overflow:auto;display:flex;align-items:center;border-radius:8px"><img src="${f.data}" alt="" id="vi" style="display:block;width:100%;height:auto;cursor:zoom-in;background:#fff;border-radius:8px"></div>
+    <span class="small" style="color:#C3CEDF;text-align:center">Ketuk gambar untuk memperbesar</span>
+    <button class="btn" id="vs" style="background:#fff;color:var(--navy)">Unduh gambar</button></div>`;
+  document.body.appendChild(el);
+  $('#vx').onclick = () => el.remove();
+  $('#vs').onclick = () => saveImage(f);
+  $('#vi').onclick = e => { const i = e.target, big = i.style.width === '250%'; i.style.width = big ? '100%' : '250%'; i.style.cursor = big ? 'zoom-in' : 'zoom-out'; $('#vz').style.alignItems = big ? 'center' : 'flex-start'; };
+}
+function saveImage(f) {
+  if (!f) return;
+  const b64 = f.data.split(',')[1];
+  if (window.Android && Android.saveImage) return Android.saveImage(f.name + '.jpg', b64);
+  const a = document.createElement('a'); a.href = f.data; a.download = f.name + '.jpg'; a.click();
+}
+function shareImages(list, t) {
+  if (window.Android && Android.shareImages) return Android.shareImages(JSON.stringify(list.map(f => ({ name: f.name + '.jpg', data: f.data.split(',')[1] }))), 'Hasil TIF ' + t.nama);
+  list.forEach(saveImage);
+}
 
 function boot(tries) {
   if (window.firebase && firebase.auth && firebase.firestore) { initFirebase(); return render(); }

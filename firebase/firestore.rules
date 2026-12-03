@@ -57,5 +57,25 @@ service cloud.firestore {
       allow create: if isActive() && request.resource.data.uid == request.auth.uid;
       allow update, delete: if false;
     }
+
+    // Pengajuan TIF: staff membuat dan melihat miliknya; admin melihat semua,
+    // mengunggah capture dan mengubah status.
+    match /tif/{id} {
+      allow read: if isActive() && (resource.data.by == request.auth.uid || isAdmin());
+      allow create: if isActive() && request.resource.data.by == request.auth.uid
+        && request.resource.data.status == 'Diproses'
+        && request.resource.data.nik is string && request.resource.data.nik.size() == 16;
+      allow update: if isAdmin()
+        || (isActive() && resource.data.by == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']));
+      allow delete: if isAdmin();
+
+      match /files/{file} {
+        allow read: if isActive()
+          && (get(/databases/$(database)/documents/tif/$(id)).data.by == request.auth.uid || isAdmin());
+        allow write: if isAdmin() && file in ['flagging', 'estimasi']
+          && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
+      }
+    }
   }
 }
