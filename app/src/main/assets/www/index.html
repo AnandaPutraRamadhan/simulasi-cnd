@@ -204,8 +204,12 @@ function calc(inp, reqOverride) {
   const biaya = bDimuka + bAdmin + bKoord + bLain;
   const sdPensiun = pra && tmt && tmt > req ? md(req, tmt) : 0, tot = sdPensiun + blok;
   const bunga = g > 0 ? plafon * r : 0;
-  const blokir = Math.min(g, tot) * bunga + Math.max(0, tot - g) * pmt;
-  Object.assign(o, { req, age, ageM, tenorMax, gaji, plafon, tenor, pel, grace: g, blok, r, n, pmt, maxAng, plafonMaxCicil: pv(maxAng), bunga,
+  // Bunga grace bulan pertama dihitung harian (basis 30 hari) dari tanggal pengajuan s.d. tanggal 1 bulan berikutnya.
+  // Tgl 1: jumlah hari bulan itu + 1; tgl 2–31: 32 − min(tgl, 30). Dicocokkan dengan calc.capbnk.net.
+  const hariPertama = req.getDate() === 1 ? new Date(req.getFullYear(), req.getMonth() + 1, 0).getDate() + 1 : 32 - Math.min(req.getDate(), 30);
+  const bulanGrace = g > 0 ? Math.min(g, tot) - 1 + hariPertama / 30 : 0;
+  const blokir = bulanGrace * bunga + Math.max(0, tot - g) * pmt;
+  Object.assign(o, { req, age, ageM, tenorMax, gaji, plafon, tenor, pel, grace: g, blok, r, n, pmt, maxAng, plafonMaxCicil: pv(maxAng), bunga, hariPertama, bulanGrace,
     bDimuka, bAdmin, bKoord, bLain, biaya, sdPensiun, tot, blokir, terima: plafon - biaya - pel - blokir, sisaGaji: gaji - pmt });
   if (pra && (!tmt || tmt <= req)) o.reasons.push('TMT pensiun wajib diisi dan harus setelah tanggal pengajuan.');
   if (age > P.usiaMaks) o.reasons.push(`Usia saat pengajuan ${age} tahun, melebihi batas ${P.usiaMaks} tahun.`);
@@ -270,7 +274,7 @@ routes.login = () => {
       <div id="lerr" class="warn" style="display:${LOGIN_MSG ? 'flex' : 'none'}">${esc(LOGIN_MSG)}</div>
       <button class="btn" type="submit" id="lb">${setup ? 'Buat admin &amp; masuk' : 'Masuk'}</button>
     </form>
-    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.2.1 · Butuh internet untuk masuk</div>
+    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.2.2 · Butuh internet untuk masuk</div>
   </main>`);
   const err = m => { LOGIN_MSG = m; $('#lerr').style.display = 'flex'; $('#lerr').textContent = m; $('#lb').disabled = false; };
   $('#lf').onsubmit = async e => {
@@ -441,7 +445,7 @@ routes.hasil = id => {
       <div class="row small"><span class="k">Pelunasan bank lain</span><span>${c.pel ? '− ' : ''}${rp(c.pel)}</span></div><div class="hr"></div>
       <div class="row b" style="color:var(--ok)"><span>Terima bersih</span><span>${rp(c.terima)}</span></div>
     </section>
-    <div class="note">${c.grace ? `Dana blokir = ${Math.min(c.grace, c.tot)} bln grace × bunga ${rp(c.bunga)} + ${Math.max(0, c.tot - c.grace)} bln × angsuran ${rp(c.pmt)}` : `Dana blokir = ${c.tot} bln × angsuran ${rp(c.pmt)}`}</div>
+    <div class="note">${c.grace ? `Dana blokir = bunga grace ${String(Math.round(c.bulanGrace * 30))} hari (${Math.min(c.grace, c.tot) - 1} bln + ${c.hariPertama} hari pertama) × ${rp(c.bunga / 30)}/hari + ${Math.max(0, c.tot - c.grace)} bln × angsuran ${rp(c.pmt)}` : `Dana blokir = ${c.tot} bln × angsuran ${rp(c.pmt)}`}</div>
     </main><div class="foot"><div class="g2"><a class="btn out" href="#jadwal/${s.id}">Jadwal Angsuran</a><a class="btn" href="#cetak/${s.id}">Cetak / Bagikan</a></div></div>`);
 };
 routes.jadwal = id => {
