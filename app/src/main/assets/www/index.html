@@ -143,6 +143,13 @@ function initFirebase() {
     }, err => { READY.auth = true; LOGIN_MSG = 'Gagal memuat akun: ' + err.message; auth.signOut(); }));
   });
 }
+let TIF_ERR = '';
+function errText(err) {
+  const c = (err && err.code) || '';
+  if (c.includes('permission-denied')) return 'Server menolak akses data TIF. Aturan keamanan (Rules) Firestore belum diperbarui: buka Firebase Console › Firestore Database › Rules, tempel isi file firebase/firestore.rules terbaru dari GitHub, lalu klik Publish.';
+  if (c.includes('unavailable') || c === 'timeout') return 'Tidak tersambung ke server. Periksa koneksi internet lalu coba lagi.';
+  return 'Gagal: ' + ((err && err.message) || err);
+}
 function startListeners() {
   const isAdmin = ME.role === 'admin';
   unsub.push(db.collection('config').doc('params').onSnapshot(d => { P = Object.assign({}, DEF_PARAMS, d.exists ? d.data() : {}); refresh(); }, () => {}));
@@ -150,9 +157,10 @@ function startListeners() {
   const q = isAdmin ? db.collection('sims').orderBy('t', 'desc').limit(1000) : db.collection('sims').where('by', '==', ME.uid);
   unsub.push(q.onSnapshot(snap => { SIMS = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.t - a.t); READY.sims = true; refresh(); },
     err => { READY.sims = true; alertBox('Gagal memuat simulasi: ' + err.message); refresh(); }));
+  TIF_ERR = '';
   const tq = isAdmin ? db.collection('tif').orderBy('t', 'desc').limit(500) : db.collection('tif').where('by', '==', ME.uid);
-  unsub.push(tq.onSnapshot(snap => { TIFS = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.t - a.t); READY.tif = true; refresh(); },
-    err => { READY.tif = true; refresh(); }));
+  unsub.push(tq.onSnapshot(snap => { TIF_ERR = ''; TIFS = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.t - a.t); READY.tif = true; refresh(); },
+    err => { READY.tif = true; TIF_ERR = errText(err); refresh(); }));
   if (isAdmin) {
     unsub.push(db.collection('users').onSnapshot(snap => { USERS = snap.docs.map(d => Object.assign({ uid: d.id }, d.data())); refresh(); }, () => {}));
     unsub.push(db.collection('logs').orderBy('t', 'desc').limit(300).onSnapshot(snap => { LOG = snap.docs.map(d => d.data()); refresh(); }, () => {}));
@@ -283,7 +291,7 @@ routes.login = () => {
       <div id="lerr" class="warn" style="display:${LOGIN_MSG ? 'flex' : 'none'}">${esc(LOGIN_MSG)}</div>
       <button class="btn" type="submit" id="lb">${setup ? 'Buat admin &amp; masuk' : 'Masuk'}</button>
     </form>
-    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.2.4 · Butuh internet untuk masuk</div>
+    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.2.5 · Butuh internet untuk masuk</div>
   </main>`);
   const err = m => { LOGIN_MSG = m; $('#lerr').style.display = 'flex'; $('#lerr').textContent = m; $('#lb').disabled = false; };
   $('#lf').onsubmit = async e => {
@@ -713,7 +721,7 @@ routes.tif = () => {
   const draw = () => {
     const list = TIFS.filter(t => tab === 'all' || t.status === tab);
     document.querySelectorAll('#tc .chip').forEach(b => { b.classList.toggle('on', b.dataset.k === tab); const n = b.dataset.k === 'all' ? TIFS.length : TIFS.filter(t => t.status === b.dataset.k).length; b.textContent = b.dataset.l + ' (' + n + ')'; });
-    $('#tl').innerHTML = !READY.tif ? '<div class="empty">Memuat…</div>' : list.length ? list.map(tifRow).join('') : `<div class="empty">${ME.role === 'admin' ? 'Belum ada pengajuan TIF.' : 'Belum ada pengajuan TIF. Ketuk "Ajukan TIF" untuk memulai.'}</div>`;
+    $('#tl').innerHTML = TIF_ERR ? `<div class="warn">${svg('x', 16, 2.4)}<span>${esc(TIF_ERR)}</span></div>` : !READY.tif ? '<div class="empty">Memuat…</div>' : list.length ? list.map(tifRow).join('') : `<div class="empty">${ME.role === 'admin' ? 'Belum ada pengajuan TIF.' : 'Belum ada pengajuan TIF. Ketuk "Ajukan TIF" untuk memulai.'}</div>`;
   };
   app(hdr('Pengajuan TIF', ME.role === 'admin' ? 'Semua pengajuan dari staff' : 'Pengajuan Anda', ME.role === 'admin' ? 'admin' : 'home') + `<main>
     ${ME.role === 'admin' ? '<div class="note">Buka pengajuan berstatus Diproses, unggah capture Flagging &amp; Estimasi Manfaat dari portal capbnk, lalu tandai Selesai.</div>' : ''}
@@ -746,11 +754,18 @@ routes['tif-baru'] = () => {
     ['nama', 'nip', 'nik'].forEach(k => form[k].style.borderColor = e.some(x => x.toLowerCase().includes(k === 'nama' ? 'nama' : k)) ? 'var(--bad)' : '');
     $('#terr').innerHTML = e.map(x => `<div class="warn">${svg('x', 16, 2.4)}<span>${esc(x)}</span></div>`).join('');
     if (e.length) return;
-    $('#tsend').disabled = true;
+    const btn = $('#tsend'); btn.disabled = true; btn.textContent = 'Mengirim ke server…';
     const ref = db.collection('tif').doc();
     const d = { t: Date.now(), by: ME.uid, byNama: ME.nama, nama: f.nama.trim().toUpperCase(), nip: f.nip, nik: f.nik, status: 'Diproses', seen: false, catatan: '', files: {} };
-    TIFS.unshift(Object.assign({ id: ref.id }, d));
-    ref.set(d).catch(x => alertBox('Gagal mengirim: ' + x.message));
+    // Baru dinyatakan terkirim setelah server menerima (bukan hanya tersimpan di HP)
+    try {
+      await Promise.race([ref.set(d), new Promise((_, rej) => setTimeout(() => rej({ code: 'timeout' }), 20000))]);
+    } catch (x) {
+      btn.disabled = false; btn.textContent = 'Ajukan TIF';
+      $('#terr').innerHTML = `<div class="warn">${svg('x', 16, 2.4)}<span>Pengajuan BELUM terkirim. ${esc(errText(x))}</span></div>`;
+      return;
+    }
+    if (!TIFS.some(x => x.id === ref.id)) TIFS.unshift(Object.assign({ id: ref.id }, d));
     addLog('TIF', 'Pengajuan TIF dibuat', d.nama + ' · NIP ' + d.nip);
     app(hdr('Pengajuan TIF', '', 'tif') + `<main><section class="card" style="align-items:center;text-align:center;padding:22px 16px">
         <span class="circle" style="width:56px;height:56px;background:#DDF3E6;color:var(--ok)">${svg('check', 28, 2.5)}</span>
@@ -849,7 +864,7 @@ async function uploadTif(t, key, file) {
     await db.collection('tif').doc(t.id).update({ ['files.' + key]: { name, t: now.getTime() } });
     addLog('TIF', 'Capture ' + label + ' diunggah', t.nama);
     alertBox(label + ' tersimpan.');
-  } catch (x) { alertBox('Gagal mengunggah: ' + (x.message || x)); }
+  } catch (x) { alertBox('Gagal mengunggah. ' + errText(x)); }
 }
 function viewImage(f) {
   if (!f) return;
