@@ -43,6 +43,14 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Email login aktif per username. Dipakai saat admin mengganti password staff:
+    // akun login dipindah ke email baru. Dibaca per username saat login (tanpa daftar), ditulis admin.
+    match /logins/{username} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isAdmin();
+    }
+
     match /sims/{id} {
       allow read: if isActive() && (resource.data.by == request.auth.uid || isAdmin());
       allow create: if isActive() && request.resource.data.by == request.auth.uid;

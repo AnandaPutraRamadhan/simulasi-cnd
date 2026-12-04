@@ -112,6 +112,13 @@ const FB_CONFIG = {
   appId: "1:472789263624:web:c273271e1a451b94f1f8bd"
 };
 const EMAIL_DOMAIN = 'simulasi-cnd.firebaseapp.com';
+// Bila admin pernah mengganti password staff, akun login staff itu pindah ke email baru; logins/{username} menyimpan email aktifnya.
+async function loginEmail(uname) {
+  if (uname.includes('@')) return toEmail(uname);
+  try { const d = await db.collection('logins').doc(uname).get({ source: 'server' }); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
+  return toEmail(uname);
+}
+const APP_VERSION = '1.2.6';
 const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
 const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true, graceMaks: 48 };
@@ -136,7 +143,7 @@ function initFirebase() {
       const first = !ME;
       if (!d.exists) { READY.auth = true; LOGIN_MSG = 'Akun ini belum terdaftar di aplikasi. Hubungi admin.'; return auth.signOut(); }
       const data = d.data();
-      if (!data.aktif) { READY.auth = true; LOGIN_MSG = 'Akun dinonaktifkan. Hubungi admin.'; return auth.signOut(); }
+      if (!data.aktif) { READY.auth = true; LOGIN_MSG = data.movedTo ? 'Password akun Anda sudah diubah oleh admin. Silakan masuk dengan password baru.' : 'Akun dinonaktifkan. Hubungi admin.'; return auth.signOut(); }
       ME = Object.assign({ uid: u.uid }, data); READY.auth = true;
       if (first && PENDING_LOGIN_LOG) { PENDING_LOGIN_LOG = false; addLog('Login', 'Masuk ke aplikasi', data.role === 'admin' ? 'Admin' : 'Staff Mitra'); }
       if (first) { startListeners(); if (!location.hash || location.hash === '#login') go(ME.role === 'admin' ? 'admin' : 'home'); else render(); }
@@ -146,7 +153,7 @@ function initFirebase() {
 let TIF_ERR = '';
 function errText(err) {
   const c = (err && err.code) || '';
-  if (c.includes('permission-denied')) return 'Server menolak akses data TIF. Aturan keamanan (Rules) Firestore belum diperbarui: buka Firebase Console › Firestore Database › Rules, tempel isi file firebase/firestore.rules terbaru dari GitHub, lalu klik Publish.';
+  if (c.includes('permission-denied')) return 'Server menolak akses data. Aturan keamanan (Rules) Firestore belum diperbarui: buka Firebase Console › Firestore Database › Rules, tempel isi file firebase/firestore.rules terbaru dari GitHub, lalu klik Publish.';
   if (c.includes('unavailable') || c === 'timeout') return 'Tidak tersambung ke server. Periksa koneksi internet lalu coba lagi.';
   return 'Gagal: ' + ((err && err.message) || err);
 }
@@ -291,7 +298,7 @@ routes.login = () => {
       <div id="lerr" class="warn" style="display:${LOGIN_MSG ? 'flex' : 'none'}">${esc(LOGIN_MSG)}</div>
       <button class="btn" type="submit" id="lb">${setup ? 'Buat admin &amp; masuk' : 'Masuk'}</button>
     </form>
-    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.2.5 · Butuh internet untuk masuk</div>
+    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.2.6 · Butuh internet untuk masuk</div>
   </main>`);
   const err = m => { LOGIN_MSG = m; $('#lerr').style.display = 'flex'; $('#lerr').textContent = m; $('#lb').disabled = false; };
   $('#lf').onsubmit = async e => {
@@ -310,7 +317,7 @@ routes.login = () => {
         addLog('Pengguna', 'Admin pertama dibuat', f.nama.value.trim());
       } else {
         PENDING_LOGIN_LOG = true;
-        await auth.signInWithEmailAndPassword(toEmail(uname), f.p.value);
+        await auth.signInWithEmailAndPassword(await loginEmail(uname), f.p.value);
       }
     } catch (x) {
       const c = x && x.code || '';
@@ -365,10 +372,11 @@ function simRow(s) {
 }
 
 routes.input = arg => {
-  const base = { tipe: 'pra', nama: '', tglAju: iso(today()), tglLahir: '', tmt: '', gaji: '', plafon: '', tenor: '', blokir: String(P.blokirDefault), grace: '0', pelunasan: '0' };
+  const base = { tipe: 'pra', nama: '', tglAju: iso(today()), tglLahir: '', tmt: '', gaji: '', plafon: '', tenor: '', blokir: String(P.blokirDefault), grace: '0', graceMode: 'auto', pelunasan: '0' };
   let f = arg && SIMS.find(s => s.id === arg) ? Object.assign({}, SIMS.find(s => s.id === arg).inp) : Object.assign(base, DRAFT || {});
   // Tanggal pengajuan selalu hari ini: draf atau simulasi lama tidak membawa tanggal kemarin
   if (!pd(f.tglAju) || pd(f.tglAju) < today()) f.tglAju = iso(today());
+  if (!f.graceMode) f.graceMode = f.tipe === 'pra' && arg && num(f.grace) === 0 ? 'nol' : 'auto';
   const money = k => `<input name="${k}" inputmode="numeric" value="${f[k] ? 'Rp ' + nf(num(f[k])) : ''}" placeholder="Rp 0" data-money>`;
   const draw = () => {
     app(hdr('Simulasi Kredit Pensiun', T.versi + ' · Fronting', 'home') + `<main>
@@ -383,11 +391,13 @@ routes.input = arg => {
         <label class="f">Gaji per bulan${money('gaji')}</label>
         <div style="display:flex;flex-direction:column;gap:6px"><label class="f">Plafon yang diajukan${money('plafon')}</label><div class="pmx" id="pmx" aria-live="polite"></div></div>
         <div class="${f.tipe === 'pra' && P.graceOn ? 'g3' : 'g2'}"><label class="f">Tenor (bln)<input name="tenor" inputmode="numeric" value="${esc(f.tenor)}"></label><label class="f">Blokir (bln)<input name="blokir" value="${esc(f.blokir)}" readonly tabindex="-1" class="ro" aria-readonly="true"></label>${f.tipe === 'pra' && P.graceOn ? `<label class="f">Grace (bln)<input name="grace" value="${esc(f.grace)}" readonly tabindex="-1" class="ro" aria-readonly="true"></label>` : ''}</div>
+        ${f.tipe === 'pra' && P.graceOn ? `<div style="display:flex;flex-direction:column;gap:6px"><span class="xs muted" style="font-weight:600">Pilihan grace</span><div class="seg" role="radiogroup" aria-label="Pilihan grace"><button type="button" role="radio" data-gm="auto" class="${f.graceMode !== 'nol' ? 'on' : ''}" aria-checked="${f.graceMode !== 'nol'}">Otomatis (s.d. TMT)</button><button type="button" role="radio" data-gm="nol" class="${f.graceMode === 'nol' ? 'on' : ''}" aria-checked="${f.graceMode === 'nol'}">Tanpa grace (0)</button></div></div>` : ''}
         <label class="f">Pelunasan di bank lain${money('pelunasan')}</label>
         <div class="note" id="live"></div>
       </section></form></main>
       <div class="foot"><button class="btn" id="hit">Hitung Simulasi</button></div>`);
-    document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { f.tipe = b.dataset.t; DRAFT = f; save(); draw(); });
+    document.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { f.tipe = b.dataset.t; DRAFT = f; save(); draw(); });
+    document.querySelectorAll('.seg button[data-gm]').forEach(b => b.onclick = () => { f.graceMode = b.dataset.gm; DRAFT = f; save(); draw(); });
     const form = $('#inf');
     form.addEventListener('input', e => {
       const t = e.target; if (t.dataset.money !== undefined) { const v = num(t.value); t.value = v ? 'Rp ' + nf(v) : ''; }
@@ -399,7 +409,8 @@ routes.input = arg => {
       f.blokir = String(P.blokirDefault);
       const tmt = pd(f.tmt), gMaks = P.graceMaks || 48;
       let g = 0;
-      if (f.tipe === 'pra' && P.graceOn && req && tmt && tmt > req) { g = Math.min(md(req, tmt), gMaks); if (tenor) g = Math.max(0, Math.min(g, tenor - 1)); }
+      const gAuto = f.tipe === 'pra' && P.graceOn && f.graceMode !== 'nol';
+      if (gAuto && req && tmt && tmt > req) { g = Math.min(md(req, tmt), gMaks); if (tenor) g = Math.max(0, Math.min(g, tenor - 1)); }
       f.grace = String(g);
       if (form.blokir) form.blokir.value = f.blokir;
       if (form.grace) form.grace.value = f.grace;
@@ -409,7 +420,7 @@ routes.input = arg => {
       // Bila tenor belum diisi, dipakai tenor maksimum.
       const tmMax = lahir && req ? md(req, new Date(lahir.getFullYear() + P.usiaLunas, lahir.getMonth(), lahir.getDate())) - 1 : 0;
       const tUse = tenor || tmMax, r = P.rate / 100 / 12;
-      let gUse = g; if (!tenor && f.tipe === 'pra' && P.graceOn && req && tmt && tmt > req) gUse = Math.min(md(req, tmt), gMaks, Math.max(0, tUse - 1));
+      let gUse = g; if (!tenor && gAuto && req && tmt && tmt > req) gUse = Math.min(md(req, tmt), gMaks, Math.max(0, tUse - 1));
       const pMax = gaji && tUse > gUse ? Math.min(gaji * P.alokasi / 100 * (1 - Math.pow(1 + r, -(tUse - gUse))) / r, P.plafonMaks) : 0;
       bits.push(`Plafon maksimal ${rp(pMax || P.plafonMaks)}`);
       const box = $('#pmx'), plaf = num(f.plafon);
@@ -422,7 +433,7 @@ routes.input = arg => {
           <span class="st">${plaf ? (over ? `Melebihi maksimal ${rp(plaf - pMax)}` : `Terpakai ${Math.round(plaf / pMax * 100)}% · sisa ${rp(pMax - plaf)}`) : 'Belum diisi'} · tenor ${tUse} bln${gUse ? ', grace ' + gUse + ' bln' : ''}${tenor ? '' : ' (tenor maks)'}${pMax >= P.plafonMaks ? ' · batas produk' : ''}</span>`;
         $('#pakai').onclick = () => { const v = Math.floor(pMax / 1000) * 1000; f.plafon = String(v); form.plafon.value = 'Rp ' + nf(v); if (!tenor && tUse) { f.tenor = String(tUse); form.tenor.value = f.tenor; } DRAFT = f; save(); live(); };
       }
-      if (f.tipe === 'pra' && P.graceOn) bits.push(tmt && req && tmt > req ? `Grace otomatis ${g} bln (maks ${gMaks} bln)` : `Grace terisi otomatis dari TMT pensiun (maks ${gMaks} bln)`);
+      if (f.tipe === 'pra' && P.graceOn) bits.push(f.graceMode === 'nol' ? 'Tanpa grace (0 bln): angsuran penuh sejak bulan pertama' : tmt && req && tmt > req ? `Grace otomatis ${g} bln (maks ${gMaks} bln)` : `Grace terisi otomatis dari TMT pensiun (maks ${gMaks} bln)`);
       $('#live').textContent = bits.join(' · ');
     };
     live();
@@ -587,12 +598,12 @@ routes.profil = () => {
     <main style="margin-top:-36px">
       <section class="card" style="display:grid;grid-template-columns:repeat(3,1fr);text-align:center;box-shadow:0 4px 14px rgba(3,27,63,.1)">
         <div><b style="font-size:18px">${list.length}</b><div class="xs muted">Simulasi</div></div><div style="border-left:1px solid var(--line);border-right:1px solid var(--line)"><b style="font-size:18px">${list.filter(s => s.ok).length}</b><div class="xs muted">Bisa</div></div><div><b style="font-size:18px">${list.filter(s => !s.ok).length}</b><div class="xs muted">Ditolak</div></div></section>
-      <form class="card" id="pw"><h2>UBAH PASSWORD</h2><label class="f">Password lama<input type="password" name="o" autocomplete="current-password"></label><label class="f">Password baru<input type="password" name="n" autocomplete="new-password" minlength="6"></label><button class="btn sm out" type="submit">Simpan password</button></form>
-      <section class="card" style="gap:8px"><h2>TENTANG</h2><div class="row small"><span class="k">Aplikasi</span><b>Simulasi CND v1.0.0</b></div><div class="row small"><span class="k">Rumus</span><span>${esc(T.versi)} · Fronting</span></div><div class="row small"><span class="k">Data</span><span>Server Firebase (Jakarta)</span></div></section>
+      ${u.role === 'admin' ? `<form class="card" id="pw"><h2>UBAH PASSWORD</h2><label class="f">Password lama<input type="password" name="o" autocomplete="current-password"></label><label class="f">Password baru<input type="password" name="n" autocomplete="new-password" minlength="6"></label><button class="btn sm out" type="submit">Simpan password</button></form>` : '<section class="card" style="gap:6px"><h2>PASSWORD</h2><p class="small muted" style="margin:0">Lupa atau ingin mengganti password? Hubungi admin; admin bisa mengubahnya dari menu Kelola Pengguna.</p></section>'}
+      <section class="card" style="gap:8px"><h2>TENTANG</h2><div class="row small"><span class="k">Aplikasi</span><b>Simulasi CND v${APP_VERSION}</b></div><div class="row small"><span class="k">Rumus</span><span>${esc(T.versi)} · Fronting</span></div><div class="row small"><span class="k">Data</span><span>Server Firebase (Jakarta)</span></div></section>
       ${u.role === 'admin' ? '<a class="btn out" href="#admin">Panel Admin</a>' : ''}
       <button class="btn danger" id="lo">${svg('out', 18)} Keluar</button></main>${nav('profil')}`);
   $('#lo').onclick = async () => { addLog('Login', 'Keluar dari aplikasi', ''); await auth.signOut(); go('login'); };
-  $('#pw').onsubmit = async e => { e.preventDefault(); const f = e.target; if (f.n.value.length < 6) return alertBox('Password baru minimal 6 karakter.'); try { const cu = auth.currentUser; await cu.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(cu.email, f.o.value)); await cu.updatePassword(f.n.value); addLog('Pengguna', 'Password diubah', u.nama); f.reset(); alertBox('Password tersimpan.'); } catch (x) { alertBox(/wrong-password|invalid-credential/.test(x.code || '') ? 'Password lama salah.' : 'Gagal: ' + (x.message || x.code)); } };
+  if ($('#pw')) $('#pw').onsubmit = async e => { e.preventDefault(); const f = e.target; if (f.n.value.length < 6) return alertBox('Password baru minimal 6 karakter.'); try { const cu = auth.currentUser; await cu.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(cu.email, f.o.value)); await cu.updatePassword(f.n.value); addLog('Pengguna', 'Password diubah', u.nama); f.reset(); alertBox('Password tersimpan.'); } catch (x) { alertBox(/wrong-password|invalid-credential/.test(x.code || '') ? 'Password lama salah.' : 'Gagal: ' + (x.message || x.code)); } };
 };
 
 /* ---------- admin ---------- */
@@ -647,9 +658,60 @@ routes['a-user'] = () => {
 };
 function drawUsers() {
   const el = $('#ul'); if (!el) return;
-  el.innerHTML = USERS.length ? USERS.slice().sort((a, b) => (a.nama || '').localeCompare(b.nama || '')).map(u => `<div class="item"><span class="av">${esc(ini(u.nama))}</span><span style="flex:1;min-width:0"><b style="font-size:14px">${esc(u.nama)}</b><div class="xs muted">${u.role === 'admin' ? 'Admin' : 'Staff Mitra'} · @${esc(u.username)} · ${SIMS.filter(s => s.by === u.uid).length} simulasi</div></span>
-    ${u.uid === ME.uid ? '<span class="tag t-ok">ANDA</span>' : `<button class="chip ${u.aktif ? '' : 'on'}" data-uid="${esc(u.uid)}">${u.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button>`}</div>`).join('') : '<div class="empty">Memuat pengguna…</div>';
+  const list = USERS.filter(u => !u.movedTo);
+  el.innerHTML = list.length ? list.sort((a, b) => (a.nama || '').localeCompare(b.nama || '')).map(u => `<div class="item"><span class="av">${esc(ini(u.nama))}</span><span style="flex:1;min-width:0"><b style="font-size:14px">${esc(u.nama)}</b><div class="xs muted">${u.role === 'admin' ? 'Admin' : 'Staff Mitra'} · @${esc(u.username)} · ${SIMS.filter(s => s.by === u.uid).length} simulasi</div></span>
+    ${u.uid === ME.uid ? '<span class="tag t-ok">ANDA</span>' : `<span style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">${u.role === 'staff' ? `<button class="chip" data-pw="${esc(u.uid)}">Ubah password</button>` : ''}<button class="chip ${u.aktif ? '' : 'on'}" data-uid="${esc(u.uid)}">${u.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button></span>`}</div>`).join('') : '<div class="empty">Memuat pengguna…</div>';
+  document.querySelectorAll('[data-pw]').forEach(b => b.onclick = () => resetPassword(USERS.find(x => x.uid === b.dataset.pw)));
   document.querySelectorAll('[data-uid]').forEach(b => b.onclick = () => { const u = USERS.find(x => x.uid === b.dataset.uid); db.collection('users').doc(u.uid).update({ aktif: !u.aktif }).then(() => addLog('Pengguna', 'Pengguna ' + (!u.aktif ? 'diaktifkan' : 'dinonaktifkan'), u.nama)).catch(x => alertBox(x.message)); });
+}
+/* Admin mengganti password staff.
+   Firebase (paket gratis, tanpa server) tidak mengizinkan admin mengganti password akun lain secara langsung.
+   Jadi: dibuat akun login baru dengan password baru untuk username yang sama, riwayat simulasi & TIF dipindah
+   ke akun baru, akun lama dinonaktifkan, dan logins/{username} menunjuk ke email login yang baru. */
+function resetPassword(u) {
+  if (!u) return;
+  const sh = document.createElement('div'); sh.className = 'sheet';
+  sh.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="rpt"><h2 id="rpt" style="margin:0;font-size:17px">Ubah password staff</h2>
+    <p class="small muted" style="margin:0">${esc(u.nama)} · @${esc(u.username)}</p>
+    <form id="rpf" style="display:flex;flex-direction:column;gap:10px"><label class="f">Password baru<input name="a" type="password" minlength="6" required autocomplete="new-password"></label>
+    <label class="f">Ulangi password baru<input name="b" type="password" minlength="6" required autocomplete="new-password"></label>
+    <div class="note">Username tetap sama. Riwayat simulasi dan TIF ikut dipindah. Jika staff sedang masuk di HP-nya, ia akan diminta masuk lagi dengan password baru.</div>
+    <div id="rpe"></div>
+    <button class="btn" type="submit" id="rpb">Simpan password baru</button><button class="btn out" type="button" id="rpc">Batal</button></form></div>`;
+  document.body.appendChild(sh);
+  const close = () => sh.remove();
+  sh.querySelector('#rpc').onclick = close; sh.onclick = e => { if (e.target === sh) close(); };
+  sh.querySelector('[name=a]').focus();
+  sh.querySelector('#rpf').onsubmit = async e => {
+    e.preventDefault(); const f = e.target, btn = sh.querySelector('#rpb'), out = sh.querySelector('#rpe');
+    const fail = m => { out.innerHTML = `<div class="warn">${svg('x', 16, 2.4)}<span>${esc(m)}</span></div>`; btn.disabled = false; btn.textContent = 'Simpan password baru'; };
+    if (f.a.value.length < 6) return fail('Password minimal 6 karakter.');
+    if (f.a.value !== f.b.value) return fail('Kedua password tidak sama.');
+    btn.disabled = true; btn.textContent = 'Menyimpan…';
+    const uname = u.username, email = `${uname}.p${Date.now().toString(36)}@${EMAIL_DOMAIN}`;
+    const sec = firebase.apps.find(x => x.name === 'sec') || firebase.initializeApp(FB_CONFIG, 'sec');
+    let nu;
+    try {
+      nu = (await sec.auth().createUserWithEmailAndPassword(email, f.a.value)).user.uid;
+      await sec.auth().signOut();
+    } catch (x) { return fail(/weak-password/.test(x.code || '') ? 'Password terlalu lemah (minimal 6 karakter).' : errText(x)); }
+    try {
+      const b = db.batch(), now = Date.now();
+      b.set(db.collection('users').doc(nu), { username: uname, nama: u.nama, role: u.role, aktif: true, dibuat: u.dibuat || now, prev: u.uid, pwDiubah: now });
+      b.update(db.collection('users').doc(u.uid), { aktif: false, movedTo: nu });
+      b.set(db.collection('logins').doc(uname), { email, uid: nu, t: now });
+      await b.commit();
+      // pindahkan riwayat simulasi dan TIF ke akun baru
+      for (const col of ['sims', 'tif']) {
+        const snap = await db.collection(col).where('by', '==', u.uid).get();
+        for (let i = 0; i < snap.docs.length; i += 400) {
+          const bb = db.batch(); snap.docs.slice(i, i + 400).forEach(d => bb.update(d.ref, { by: nu })); await bb.commit();
+        }
+      }
+    } catch (x) { return fail('Akun login baru sudah dibuat, tetapi data belum dipindah. ' + errText(x)); }
+    addLog('Pengguna', 'Password staff diubah admin', u.nama + ' (@' + uname + ')');
+    close(); alertBox('Password ' + u.nama + ' sudah diubah. Beri tahu staff password barunya.');
+  };
 }
 routes['a-sim'] = () => {
   let tab = 'all';
