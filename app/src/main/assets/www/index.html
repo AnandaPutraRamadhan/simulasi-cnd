@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#031B3F">
-<title>Simulasi CND</title>
+<title>Simulasi CND x Capital</title>
 <link rel="icon" href="icon.png">
 <script src="vendor/firebase-app-compat.js"></script>
 <script src="vendor/firebase-auth-compat.js"></script>
@@ -85,7 +85,7 @@ tr.gr td{background:#FEF5EB}tr.bl td{background:#EEF3FA}
 .logo-pill{background:#fff;border-radius:10px;padding:5px 10px;height:36px;display:flex;align-items:center}
 .logo-pill img{height:26px}
 /* print sheet */
-.paper{background:#fff;border-radius:6px;box-shadow:0 2px 10px rgba(3,27,63,.15);overflow:hidden;font-size:12px;color:#031B3F}
+.paper{background:#fff;border:2px solid #000;border-radius:6px;box-shadow:0 2px 10px rgba(3,27,63,.15);overflow:hidden;font-size:12px;color:#031B3F}
 .paper .top{display:flex;border-bottom:1px solid var(--navy)}
 .paper .lg{width:120px;height:58px;border-right:1px solid var(--navy);display:flex;align-items:center;justify-content:center;padding:6px}
 .paper .lg img{max-width:100%;max-height:100%}
@@ -95,6 +95,60 @@ tr.gr td{background:#FEF5EB}tr.bl td{background:#EEF3FA}
 .paper .tr{display:grid;grid-template-columns:44% 56%;border:1px solid var(--navy);margin-top:-1px}
 .paper .tr span{padding:4px 6px}.paper .tr span:first-child{border-right:1px solid var(--navy)}.paper .tr span:last-child{text-align:right}
 @media print{body{background:#fff}#app>*:not(.printzone){display:none!important}.printzone{display:block!important;padding:0}.paper{box-shadow:none}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* ===== Animasi (v1.2.7) ===== */
+@keyframes pgIn{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
+@keyframes pgBack{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes scrimIn{from{background:rgba(3,27,63,0)}}
+@keyframes sheetUp{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes pop{0%{transform:scale(.3);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes shimmer{from{background-position:-200px 0}to{background-position:calc(200px + 100%) 0}}
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,14px)}to{opacity:1;transform:translate(-50%,0)}}
+#app.enter main,#app.enter .foot{animation:pgIn .26s cubic-bezier(.2,.7,.2,1) backwards}
+#app.enter.back main,#app.enter.back .foot{animation-name:pgBack}
+#app.enter main .item,#app.enter main .kpi,#app.enter main>.card,#app.enter main>section{animation:fadeUp .32s cubic-bezier(.2,.7,.2,1) backwards;animation-delay:calc(var(--i,0) * 40ms + 60ms)}
+.sheet{animation:scrimIn .22s ease-out backwards}
+.sheet>div{animation:sheetUp .3s cubic-bezier(.2,.8,.2,1) backwards}
+.sheet .circle{animation:pop .45s cubic-bezier(.3,1.3,.5,1) .08s backwards}
+.sheet .circle svg *{stroke-dasharray:40;stroke-dashoffset:40;animation:draw .38s ease-out .3s forwards}
+.toast{animation:toastIn .25s ease-out backwards}
+.btn,.item,.chip,.ibtn,.nav a,.seg button,.opt{transition:transform .12s ease,box-shadow .12s ease,background-color .15s ease}
+.btn:active,.chip:active,.ibtn:active,.seg button:active,.opt:active{transform:scale(.96)}
+a.item:active,button.item:active{transform:scale(.98)}
+.nav a:active{transform:scale(.92)}
+.pfoto{position:relative;cursor:pointer;display:block;border-radius:999px}
+.pcam{position:absolute;right:-2px;bottom:-2px;width:28px;height:28px;border-radius:999px;background:var(--blue);color:#fff;border:2px solid #fff;display:flex;align-items:center;justify-content:center}
+.avimg{border-radius:999px;object-fit:cover;flex:none;background:#E7EEF9;display:block}
+.nextrow{display:flex;align-items:center;justify-content:center;gap:4px;margin:4px 0 8px}
+.nextrow a{display:flex;align-items:center;gap:6px;padding:10px 16px;border-radius:12px;color:var(--blue);font-weight:600;font-size:14px;text-decoration:none}
+.nextrow a:active{background:#E7EEF9}
+.nextrow span{width:1px;height:20px;background:var(--line)}
+.hero2{padding:18px 18px 14px;gap:8px}
+.hstats{display:grid;grid-template-columns:1.4fr 1fr 1fr;margin-top:8px;padding-top:12px;border-top:1px solid rgba(255,255,255,.16)}
+.hstats div{display:flex;flex-direction:column;gap:2px}.hstats div+div{padding-left:12px;border-left:1px solid rgba(255,255,255,.16)}
+.hstats span{font-size:11px;color:#B9CAE3}.hstats b{font-size:15px}
+.rinci,.info{gap:0;padding:4px 16px}
+.rinci .row,.info .row{padding:12px 0;font-size:14px;align-items:center}
+.rinci>.row+details,.rinci details+details,.rinci details+.row,.rinci>.row+.row,.info .row+.row{border-top:1px solid #EEF2F7}
+.rinci summary{list-style:none;cursor:pointer}.rinci summary::-webkit-details-marker{display:none}
+.rinci summary .sm{display:flex;align-items:center;gap:6px}
+.rinci .chev{transform:rotate(-90deg);color:var(--muted);transition:transform .2s}
+.rinci details[open] .chev{transform:rotate(90deg)}
+.rinci .sub{background:var(--bg);border-radius:10px;padding:6px 12px;margin:0 0 12px;font-size:13px;color:var(--muted)}
+.rinci .sub .row{padding:6px 0;font-size:13px}
+.rinci .tot{border-top:1.5px solid var(--line)!important;color:var(--ok);font-size:15px}
+.info .row span:first-child{color:var(--muted)}.info i{font-style:normal;color:var(--muted);font-size:12px}
+.del-b{border:0;background:#FDECEC;color:var(--bad);width:48px;flex:none;border-radius:0 14px 14px 0;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.edit-b{color:var(--blue);background:#E7EEF9;width:38px;height:38px;flex:none}
+.opt{display:flex;align-items:center;gap:12px;background:var(--bg);border-radius:14px;padding:12px}
+.pmx .bar i{transition:width .5s cubic-bezier(.2,.7,.2,1)}
+.skel{background:#fff;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.skel span{display:block;height:12px;border-radius:6px;background:linear-gradient(90deg,#EEF2F7 0,#F7F9FC 50%,#EEF2F7 100%) #EEF2F7;background-size:200px 100%;background-repeat:no-repeat;animation:shimmer 1.2s linear infinite}
+.skel span:first-child{width:55%;height:14px}
+.skel span:last-child{width:80%}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -118,7 +172,7 @@ async function loginEmail(uname) {
   try { const d = await db.collection('logins').doc(uname).get({ source: 'server' }); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
   return toEmail(uname);
 }
-const APP_VERSION = '1.2.6';
+const APP_VERSION = '1.2.7';
 const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
 const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true, graceMaks: 48 };
@@ -196,9 +250,14 @@ const dShort = d => String(d.getDate()).padStart(2, '0') + ' ' + BLN[d.getMonth(
 const dLong = d => String(d.getDate()).padStart(2, '0') + ' ' + BLNL[d.getMonth()] + ' ' + d.getFullYear();
 const md = (a, b) => (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth() - (b.getDate() < a.getDate() ? 1 : 0);
 const addM = (d, k) => new Date(d.getFullYear(), d.getMonth() + k, d.getDate());
+/* Avatar: foto profil bila ada, selain itu inisial. */
+const avatar = (u, size = 40, extra = '') => u && u.foto
+  ? `<img class="avimg" src="${u.foto}" alt="Foto ${esc(u.nama || '')}" style="width:${size}px;height:${size}px;${extra}">`
+  : `<span class="av" style="width:${size}px;height:${size}px;${extra}">${esc(ini(u ? u.nama : '?'))}</span>`;
 const ini = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 const today = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
 const ic = {
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
   back: '<path d="M15 18l-6-6 6-6"/>', bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
   home: '<path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>', calc: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 12h6M9 16h3"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
@@ -260,7 +319,7 @@ function schedule(c) {
 /* ---------- router ---------- */
 const routes = {};
 function go(h) { location.hash = h; }
-function splash(msg) { app(`<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:var(--navy);color:#fff;min-height:100vh;padding:24px;text-align:center"><img src="icon.png" alt="" style="width:88px;height:88px;border-radius:20px;background:#fff"><b style="font-size:20px">Simulasi CND</b><span class="small" style="color:#C3CEDF">${esc(msg)}</span></div>`); }
+function splash(msg) { app(`<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:var(--navy);color:#fff;min-height:100vh;padding:24px;text-align:center"><img src="icon.png" alt="" style="width:88px;height:88px;border-radius:20px;background:#fff"><b style="font-size:20px">Simulasi CND x Capital</b><span class="small" style="color:#C3CEDF">${esc(msg)}</span></div>`); }
 function render(keepScroll) {
   if (!db) return;
   if (!READY.auth) return splash('Memuat…');
@@ -269,10 +328,54 @@ function render(keepScroll) {
   if (name === 'login') return go(ME.role === 'admin' ? 'admin' : 'home');
   const fn = routes[name || (ME.role === 'admin' ? 'admin' : 'home')] || routes.home;
   if (name && (name === 'admin' || name.startsWith('a-')) && ME.role !== 'admin') return go('home');
+  if (keepScroll !== true && location.hash !== CUR_HASH) { PREV_HASH = CUR_HASH; CUR_HASH = location.hash; }
   const y = window.scrollY;
   fn(arg);
   window.scrollTo(0, keepScroll === true ? y : 0);
+  if (keepScroll !== true) animateEnter(location.hash);
 }
+/* ===== Navigasi kembali (v1.2.7) =====
+   Panah kembali di layar dan tombol back HP selalu menuju tujuan yang sama: tujuan panah di header layar itu.
+   Layar Hasil kembali ke asalnya (Beranda bila baru dibuat, Riwayat/Data Simulasi/Notifikasi bila dibuka dari sana). */
+let CUR_HASH = '', PREV_HASH = '', BACK_NAV = false;
+const HASIL_RET = {};
+function rootRoute() { return ME && ME.role === 'admin' ? 'admin' : 'home'; }
+function navBack(target) { BACK_NAV = true; location.replace('#' + target); }
+document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('header a.ibtn[aria-label="Kembali"]'); if (a) { e.preventDefault(); navBack(a.getAttribute('href').slice(1)); } });
+window.appBack = () => {
+  const sh = document.querySelectorAll('.sheet'); if (sh.length) { sh[sh.length - 1].remove(); return 'ok'; }
+  if (!ME) return 'exit';
+  const a = document.querySelector('header a.ibtn[aria-label="Kembali"]');
+  if (a) { navBack(a.getAttribute('href').slice(1)); return 'ok'; }
+  const name = location.hash.replace(/^#\/?/, '').split('/')[0] || rootRoute();
+  if (name !== rootRoute()) { navBack(rootRoute()); return 'ok'; }
+  askBox('Keluar dari aplikasi?', 'Keluar', () => { if (window.Android && Android.exitApp) Android.exitApp(); });
+  return 'ok';
+};
+/* Animasi saat pindah layar: arah mundur bila kembali ke layar sebelumnya. */
+const NAV_STACK = [];
+const REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function animateEnter(h) {
+  let back = BACK_NAV; BACK_NAV = false;
+  if (NAV_STACK.length > 1 && NAV_STACK[NAV_STACK.length - 2] === h) { NAV_STACK.pop(); back = true; }
+  else if (NAV_STACK[NAV_STACK.length - 1] !== h) { NAV_STACK.push(h); if (NAV_STACK.length > 30) NAV_STACK.shift(); }
+  const a = $('#app'); if (!a) return;
+  a.classList.remove('enter', 'back'); void a.offsetWidth; a.classList.add('enter'); if (back) a.classList.add('back');
+  a.querySelectorAll('main .item, main .kpi, main > .card, main > section').forEach((el, i) => el.style.setProperty('--i', Math.min(i, 10)));
+  countUp(a);
+}
+/* Angka rupiah bertanda .cu menghitung naik dari 0. */
+function countUp(root) {
+  if (REDUCED) return;
+  root.querySelectorAll('.cu').forEach(el => {
+    const m = el.textContent.match(/^(.*?)(-?[\d.]+)(.*)$/); if (!m) return;
+    const target = Number(m[2].replace(/\./g, '')); if (!isFinite(target) || Math.abs(target) < 1000) return;
+    const t0 = performance.now(), dur = 800;
+    const step = t => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = m[1] + nf(Math.round(target * e)) + m[3]; if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  });
+}
+const skel = (n = 3) => Array.from({ length: n }, () => '<div class="skel" aria-hidden="true"><span></span><span></span></div>').join('') + '<span class="sr">Memuat…</span>';
 window.addEventListener('hashchange', () => render());
 const app = html => { $('#app').innerHTML = html; };
 const hdr = (title, sub, back, right = '') => `<header class="hdr">${back ? `<a class="ibtn" href="#${back}" aria-label="Kembali">${svg('back', 22)}</a>` : ''}<div class="grow"><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div>${right}</header>`;
@@ -288,7 +391,7 @@ routes.login = () => {
   const setup = SETUP_DONE === false;
   app(`<div style="background:var(--navy);color:#fff;padding:56px 24px 72px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;box-shadow:inset 0 -4px 0 var(--red)">
     <img src="icon.png" alt="" style="width:96px;height:96px;border-radius:22px;background:#fff">
-    <div><h1 style="margin:0;font-size:24px">Simulasi CND</h1><div class="small" style="color:#C3CEDF;margin-top:4px">Kalkulator Kredit Pensiun · Portal Mitra</div></div></div>
+    <div><h1 style="margin:0;font-size:24px">Simulasi CND x Capital</h1><div class="small" style="color:#C3CEDF;margin-top:4px">Kalkulator Kredit Pensiun · Portal Mitra</div></div></div>
   <main style="margin-top:-44px">
     <form id="lf" class="card" style="box-shadow:0 8px 24px rgba(3,27,63,.14);padding:22px 18px;gap:14px" autocomplete="on">
       <h2 style="font-size:18px;color:var(--navy);font-weight:700;letter-spacing:0">${setup ? 'Buat akun admin pertama' : 'Masuk'}</h2>
@@ -298,7 +401,7 @@ routes.login = () => {
       <div id="lerr" class="warn" style="display:${LOGIN_MSG ? 'flex' : 'none'}">${esc(LOGIN_MSG)}</div>
       <button class="btn" type="submit" id="lb">${setup ? 'Buat admin &amp; masuk' : 'Masuk'}</button>
     </form>
-    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.2.6 · Butuh internet untuk masuk</div>
+    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.2.7 · Butuh internet untuk masuk</div>
   </main>`);
   const err = m => { LOGIN_MSG = m; $('#lerr').style.display = 'flex'; $('#lerr').textContent = m; $('#lb').disabled = false; };
   $('#lf').onsubmit = async e => {
@@ -337,10 +440,10 @@ routes.home = () => {
   const okN = list.filter(s => s.ok).length, badN = list.length - okN, pc = problems().length + tifReady().length, tifWait = TIFS.filter(t => t.status === 'Diproses').length;
   app(`<header style="background:var(--navy);color:#fff;padding:14px 16px 56px;display:flex;flex-direction:column;gap:14px;box-shadow:inset 0 -4px 0 var(--red)">
       <div style="display:flex;justify-content:space-between;align-items:center">
-        <div style="display:flex;align-items:center;gap:10px"><img src="icon.png" alt="" style="width:36px;height:36px;border-radius:9px;background:#fff"><b>Simulasi CND</b></div>
+        <div style="display:flex;flex-direction:column;gap:1px"><b style="font-size:15px;letter-spacing:.2px">Simulasi CND <span style="color:#FF8A8A">x</span> Capital</b><span class="xs" style="color:#9FB2CC">Portal Mitra Bank Capital</span></div>
         <a class="ibtn soft" href="#notif" aria-label="Notifikasi, ${pc} perlu ditindaklanjuti">${svg('bell')}${pc ? `<span class="badge" aria-hidden="true">${pc}</span>` : ''}</a>
       </div>
-      <div><div style="font-size:20px;font-weight:700">Halo, ${esc(u.nama.split(' ')[0])}</div><div class="small" style="color:#C3CEDF">${u.role === 'admin' ? 'Admin' : 'Staff Mitra'}</div></div>
+      <div style="display:flex;align-items:center;gap:12px"><a href="#profil" aria-label="Profil" style="text-decoration:none">${avatar(u, 46, 'border:2px solid rgba(255,255,255,.7);background:rgba(255,255,255,.15);color:#fff')}</a><div><div style="font-size:20px;font-weight:700">Halo, ${esc(u.nama.split(' ')[0])}</div><div class="small" style="color:#C3CEDF">${u.role === 'admin' ? 'Admin' : 'Staff Mitra'}</div></div></div>
     </header>
     <main style="margin-top:-40px">
       <a href="#input" class="item" style="background:var(--blue);color:#fff;box-shadow:0 6px 18px rgba(3,27,63,.22);padding:16px">
@@ -359,7 +462,7 @@ routes.home = () => {
         <a class="kpi" href="#notif" style="background:#FCE4E2;text-decoration:none"><span class="l" style="color:var(--bad)">Belum bisa diajukan</span><span class="v" style="color:var(--bad)">${badN}</span></a>
       </div>
       <section class="card" style="gap:4px"><div class="row" style="padding-bottom:4px"><b>Simulasi terakhir</b><a href="#riwayat" class="small b" style="text-decoration:none">Lihat semua</a></div>
-        ${list.length ? list.slice(0, 3).map(simRow).join('') : '<div class="empty">Belum ada simulasi. Mulai dengan Simulasi Baru.</div>'}</section>
+        ${list.length ? list.slice(0, 3).map(simRow).join('') : !READY.sims ? skel(2) : '<div class="empty">Belum ada simulasi. Mulai dengan Simulasi Baru.</div>'}</section>
       ${u.role === 'admin' ? '<a class="btn out" href="#admin">Buka Panel Admin</a>' : ''}
     </main>${nav('home')}`);
 };
@@ -367,19 +470,25 @@ function simRow(s) {
   return `<a href="#hasil/${s.id}" class="item" style="padding:10px 0;border-top:1px solid #EEF2F7;border-radius:0">
     <span class="av">${esc(ini(s.inp.nama))}</span>
     <span style="flex:1;display:flex;flex-direction:column;gap:3px;min-width:0"><b style="font-size:14px">${esc(s.inp.nama || '(tanpa nama)')}</b>
-      <span class="xs muted" style="display:flex;gap:6px;align-items:center"><span class="tag ${s.inp.tipe === 'pra' ? 't-pra' : 't-pen'}">${s.inp.tipe === 'pra' ? 'PRA PENSIUN' : 'PENSIUN'}</span>${jt(num(s.inp.plafon))} · ${num(s.inp.tenor)} bln</span></span>
+      <span class="xs muted" style="display:flex;gap:6px;align-items:center"><span class="tag ${s.inp.tipe === 'pra' ? 't-pra' : 't-pen'}">${s.inp.tipe === 'pra' ? 'PRA PENSIUN' : 'PENSIUN'}</span>${jt(num(s.inp.plafon))} · ${num(s.inp.tenor)} bln${s.diubah ? ' · <i>diedit</i>' : ''}</span></span>
     <span style="display:flex;flex-direction:column;align-items:flex-end;gap:3px"><b style="font-size:13px;color:${s.ok ? 'var(--navy)' : 'var(--bad)'}">${s.terima == null ? '-' : 'Rp ' + jt(s.terima)}</b><span class="tag ${s.ok ? 't-ok' : 't-bad'}">${s.ok ? 'BISA' : 'DITOLAK'}</span></span></a>`;
 }
 
 routes.input = arg => {
   const base = { tipe: 'pra', nama: '', tglAju: iso(today()), tglLahir: '', tmt: '', gaji: '', plafon: '', tenor: '', blokir: String(P.blokirDefault), grace: '0', graceMode: 'auto', pelunasan: '0' };
-  let f = arg && SIMS.find(s => s.id === arg) ? Object.assign({}, SIMS.find(s => s.id === arg).inp) : Object.assign(base, DRAFT || {});
+  // Mode edit: #input/<id> membuka simulasi tersimpan; menyimpan akan MENGGANTI simulasi itu (bukan membuat baru).
+  const src = arg ? SIMS.find(s => s.id === arg) : null;
+  if (arg && !src && !READY.sims) return splash('Memuat data…');
+  const editId = src && (src.by === ME.uid || ME.role === 'admin') ? src.id : null;
+  let f = editId ? (DRAFT && DRAFT._edit === editId ? Object.assign({}, DRAFT) : Object.assign({}, src.inp, { _edit: editId }))
+    : Object.assign(base, DRAFT && !DRAFT._edit ? DRAFT : {});
   // Tanggal pengajuan selalu hari ini: draf atau simulasi lama tidak membawa tanggal kemarin
   if (!pd(f.tglAju) || pd(f.tglAju) < today()) f.tglAju = iso(today());
   if (!f.graceMode) f.graceMode = f.tipe === 'pra' && arg && num(f.grace) === 0 ? 'nol' : 'auto';
   const money = k => `<input name="${k}" inputmode="numeric" value="${f[k] ? 'Rp ' + nf(num(f[k])) : ''}" placeholder="Rp 0" data-money>`;
   const draw = () => {
-    app(hdr('Simulasi Kredit Pensiun', T.versi + ' · Fronting', 'home') + `<main>
+    app(hdr(editId ? 'Edit Simulasi' : 'Simulasi Kredit Pensiun', editId ? (src.inp.nama || '-') : T.versi + ' · Fronting', editId ? 'hasil/' + editId : 'home') + `<main>
+      ${editId ? `<div class="note" style="color:var(--navy);display:flex;gap:8px;align-items:center">${svg('edit', 16)}<span>Mengedit simulasi tersimpan. Menyimpan akan <b>mengganti</b> data lama di Riwayat. Tanggal pengajuan memakai hari ini.</span></div>` : ''}
       <div class="seg" role="radiogroup" aria-label="Tipe pensiun"><button type="button" role="radio" data-t="pen" class="${f.tipe === 'pen' ? 'on' : ''}" aria-checked="${f.tipe === 'pen'}">Pensiun</button><button type="button" role="radio" data-t="pra" class="${f.tipe === 'pra' ? 'on' : ''}" aria-checked="${f.tipe === 'pra'}">Pra Pensiun</button></div>
       <form id="inf" style="display:flex;flex-direction:column;gap:12px">
       <section class="card"><h2>DATA NASABAH</h2>
@@ -450,57 +559,80 @@ function sheet(f) {
     <div style="display:flex;align-items:center;gap:12px"><span class="circle" style="background:${ok ? '#DDF3E6' : '#FCE4E2'};color:${ok ? 'var(--ok)' : 'var(--bad)'}">${svg(ok ? 'check' : 'x', 24, 2.4)}</span>
       <div><h2 id="dt" style="margin:0;font-size:18px">${ok ? 'Pengajuan bisa diproses' : 'Pengajuan belum bisa diproses'}</h2><div class="small muted">${ok ? 'Semua syarat terpenuhi' : 'Hasil simulasi tidak dapat dibuka'}</div></div></div>
     ${c.terima !== undefined ? `<div style="background:var(--bg);border-radius:12px;padding:4px 12px">
-      <div class="row" style="padding:7px 0;font-size:13px"><span class="k">Angsuran / bulan</span><b style="color:${c.pmt > c.maxAng ? 'var(--bad)' : 'inherit'}">${rp(c.pmt)}</b></div>
-      <div class="row" style="padding:7px 0;font-size:13px;border-top:1px solid var(--line)"><span class="k">Dana blokir (${c.tot} bln)</span><b>${rp(c.blokir)}</b></div>
-      <div class="row" style="padding:7px 0;font-size:13px;border-top:1px solid var(--line)"><span class="k">Terima bersih</span><b style="color:${c.terima < 0 ? 'var(--bad)' : 'var(--ok)'}">${rp(c.terima)}</b></div></div>` : ''}
+      <div class="row" style="padding:7px 0;font-size:13px"><span class="k">Angsuran / bulan</span><b class="cu" style="color:${c.pmt > c.maxAng ? 'var(--bad)' : 'inherit'}">${rp(c.pmt)}</b></div>
+      <div class="row" style="padding:7px 0;font-size:13px;border-top:1px solid var(--line)"><span class="k">Dana blokir (${c.tot} bln)</span><b class="cu">${rp(c.blokir)}</b></div>
+      <div class="row" style="padding:7px 0;font-size:13px;border-top:1px solid var(--line)"><span class="k">Terima bersih</span><b class="cu" style="color:${c.terima < 0 ? 'var(--bad)' : 'var(--ok)'}">${rp(c.terima)}</b></div></div>` : ''}
     ${c.reasons.map(x => `<div class="warn">${svg('x', 16, 2.4)}<span>${esc(x)}</span></div>`).join('')}
     ${hint ? `<div class="note" style="color:var(--navy);font-size:13px">${esc(hint)}</div>` : ''}
-    ${ok ? '<button class="btn" id="sv">Lihat Hasil Simulasi</button>' : (c.terima !== undefined ? '<button class="btn out sm" id="sv">Simpan sebagai catatan</button>' : '')}
+    ${f._edit ? (c.terima !== undefined ? `<button class="btn${ok ? '' : ' out sm'}" id="sv">Simpan perubahan</button>` : '') : ok ? '<button class="btn" id="sv">Lihat Hasil Simulasi</button>' : (c.terima !== undefined ? '<button class="btn out sm" id="sv">Simpan sebagai catatan</button>' : '')}
     <button class="btn ghost sm" id="cl">${ok ? 'Kembali ke input' : 'Ubah Data'}</button></div>`;
-  document.body.appendChild(el);
+  document.body.appendChild(el); countUp(el);
   const close = () => el.remove();
   el.addEventListener('click', e => { if (e.target === el) close(); });
   $('#cl').onclick = close;
   const sv = $('#sv');
-  if (sv) sv.onclick = () => {
+  if (sv && f._edit) sv.onclick = async () => {
+    const id = f._edit, inp = Object.assign({}, f); delete inp._edit;
+    const upd = { inp, ok, reasons: c.reasons, hint, terima: c.terima === undefined ? null : Math.round(c.terima), dismissed: false, diubah: Date.now(), diubahOleh: ME.nama };
+    sv.disabled = true; sv.textContent = 'Menyimpan…';
+    try { await Promise.race([db.collection('sims').doc(id).update(upd), new Promise((_, rej) => setTimeout(() => rej({ code: 'timeout' }), 20000))]); }
+    catch (x) { sv.disabled = false; sv.textContent = 'Simpan perubahan'; return alertBox('Perubahan belum tersimpan. ' + errText(x)); }
+    const loc = SIMS.find(x => x.id === id); if (loc) Object.assign(loc, upd);
+    addLog('Simulasi', 'Edit simulasi', (inp.nama || '-') + ' · terima ' + (upd.terima == null ? '-' : rp(upd.terima)));
+    DRAFT = null; save(); close(); alertBox('Perubahan simulasi tersimpan.');
+    location.replace('#' + (ok ? 'hasil/' + id : 'notif'));
+  };
+  else if (sv) sv.onclick = () => {
     const ref = db.collection('sims').doc();
     const s = { t: Date.now(), by: ME.uid, byNama: ME.nama, inp: Object.assign({}, f), ok, reasons: c.reasons, hint, terima: c.terima === undefined ? null : Math.round(c.terima), dismissed: false };
     SIMS.unshift(Object.assign({ id: ref.id }, s)); ref.set(s).catch(x => alertBox('Gagal menyimpan: ' + x.message));
     DRAFT = null; save(); close();
-    go(ok ? 'hasil/' + ref.id : 'notif');
+    HASIL_RET[ref.id] = rootRoute();
+    location.replace('#' + (ok ? 'hasil/' + ref.id : 'notif'));
   };
 }
 function getSim(id) { const s = SIMS.find(x => x.id === id); if (!s) { if (!READY.sims) splash('Memuat data…'); else go('riwayat'); return null; } return s; }
 routes.hasil = id => {
+  const prev = PREV_HASH.replace(/^#\/?/, '');
+  if (prev && !/^(hasil|cetak|jadwal|input)(\/|$)/.test(prev)) HASIL_RET[id] = prev;
+  const ret = HASIL_RET[id] || (ME.role === 'admin' ? 'a-sim' : 'riwayat');
   const s = getSim(id); if (!s) return;
   const c = calc(s.inp);
   if (!s.ok) {
-    app(hdr('Hasil Simulasi', s.inp.nama, 'riwayat') + `<main><div class="hero bad"><div class="small">PENGAJUAN BELUM BISA DIPROSES</div><div style="font-size:22px;font-weight:700">${esc(s.inp.nama || '-')}</div></div>
+    app(hdr('Hasil Simulasi', s.inp.nama, ret) + `<main><div class="hero bad"><div class="small">PENGAJUAN BELUM BISA DIPROSES</div><div style="font-size:22px;font-weight:700">${esc(s.inp.nama || '-')}</div></div>
       ${(c.reasons.length ? c.reasons : s.reasons).map(x => `<div class="warn">${svg('x', 16, 2.4)}<span>${esc(x)}</span></div>`).join('')}
       ${s.hint ? `<div class="note" style="color:var(--navy)">${esc(s.hint)}</div>` : ''}
-      <a class="btn" href="#input/${s.id}">Ubah data &amp; hitung ulang</a></main>`); return;
+      ${s.by === ME.uid || ME.role === 'admin' ? `<a class="btn" href="#input/${s.id}">${svg('edit', 18)} Edit data &amp; hitung ulang</a>` : ''}</main>`); return;
   }
-  app(hdr('Hasil Simulasi', (s.inp.nama || '-') + ' · ' + (c.pra ? 'PRAPEN' : 'PENSIUN'), 'riwayat') + `<main>
+  const canEdit = s.by === ME.uid || ME.role === 'admin';
+  app(hdr('Hasil Simulasi', (s.inp.nama || '-') + ' · ' + (c.pra ? 'PRAPEN' : 'PENSIUN'), ret, canEdit ? `<a class="ibtn" href="#input/${s.id}" aria-label="Edit simulasi">${svg('edit', 20)}</a>` : '') + `<main>
+    ${s.diubah ? `<div class="xs muted" style="display:flex;gap:6px;align-items:center">${svg('edit', 13)} Diedit ${dShort(new Date(s.diubah))}${s.diubahOleh ? ' oleh ' + esc(s.diubahOleh) : ''}</div>` : ''}
     ${pd(s.inp.tglAju) < today() ? `<div class="note" style="color:var(--navy)">Dihitung per tanggal pengajuan <b>${dShort(pd(s.inp.tglAju))}</b>. Hasil bisa berbeda bila dihitung hari ini. <a href="#input/${s.id}" class="b">Hitung ulang dengan tanggal hari ini</a></div>` : ''}
-    <section class="hero"><div class="small" style="color:#D6E4F7">TERIMA BERSIH</div><div style="font-size:30px;font-weight:700">${rp(c.terima)}</div><span class="pill">${svg('check', 14, 2.5)} Pengajuan memenuhi syarat</span></section>
-    <div class="g2">
-      <div class="kpi"><span class="l">Angsuran / bulan</span><span class="v">${rp(c.pmt)}</span><span class="s">Maks ${rp(c.maxAng)}</span></div>
-      <div class="kpi"><span class="l">Sisa gaji</span><span class="v">${rp(c.sisaGaji)}</span><span class="s">Gaji ${rp(c.gaji)}</span></div>
-      <div class="kpi"><span class="l">Bunga · Tenor</span><span class="v">${P.rate}% · ${c.tenor} bln</span><span class="s">${c.grace ? 'Grace ' + c.grace + ' bln' : 'Tanpa grace'}</span></div>
-      <div class="kpi"><span class="l">Plafon maks cicil</span><span class="v">${rp(c.plafonMaxCicil)}</span><span class="s">Tenor maks ${c.tenorMax} bln</span></div>
-    </div>
-    <section class="card" style="gap:8px">
-      <div class="row b"><span>Plafond kredit</span><span>${rp(c.plafon)}</span></div><div class="hr"></div>
-      <div class="row small"><span class="k">Biaya dimuka (${P.dimuka}%)</span><span>− ${rp(c.bDimuka)}</span></div>
-      <div class="row small"><span class="k">Biaya administrasi (${P.admin}%)</span><span>− ${rp(c.bAdmin)}</span></div>
-      <div class="row small"><span class="k">Biaya koordinasi (${P.koord}%)</span><span>− ${rp(c.bKoord)}</span></div>
-      <div class="row small"><span class="k">Biaya lain-lain (${c.pra ? P.lainPra : P.lainPen}%)</span><span>− ${rp(c.bLain)}</span></div>
-      <div class="row small"><span class="k">Dana blokir (${c.tot} bln)</span><span>− ${rp(c.blokir)}</span></div>
-      <div class="row small"><span class="k">Pelunasan bank lain</span><span>${c.pel ? '− ' : ''}${rp(c.pel)}</span></div><div class="hr"></div>
-      <div class="row b" style="color:var(--ok)"><span>Terima bersih</span><span>${rp(c.terima)}</span></div>
+    <section class="hero hero2">
+      <div class="small" style="color:#C9D8EE;letter-spacing:.4px">TERIMA BERSIH</div>
+      <div class="cu" style="font-size:32px;font-weight:800;line-height:1.1">${rp(c.terima)}</div>
+      <span class="pill">${svg('check', 14, 2.5)} Memenuhi syarat</span>
+      <div class="hstats"><div><span>Angsuran / bln</span><b class="cu">${rp(c.pmt)}</b></div><div><span>Tenor</span><b>${c.tenor} bln</b></div><div><span>Grace</span><b>${c.grace ? c.grace + ' bln' : '—'}</b></div></div>
     </section>
-    <div class="note">${c.grace ? `Dana blokir = bunga grace ${String(Math.round(c.bulanGrace * 30))} hari (${Math.min(c.grace, c.tot) - 1} bln + ${c.hariPertama} hari pertama) × ${rp(c.bunga / 30)}/hari + ${Math.max(0, c.tot - c.grace)} bln × angsuran ${rp(c.pmt)}` : `Dana blokir = ${c.tot} bln × angsuran ${rp(c.pmt)}`}</div>
+    <section class="card rinci">
+      <div class="row"><span>Plafon kredit</span><b>${rp(c.plafon)}</b></div>
+      <details><summary class="row"><span>Total biaya (${Math.round(c.biaya / c.plafon * 1000) / 10}%)</span><span class="sm">− ${rp(c.biaya)}${svg('back', 14).replace('<svg ', '<svg class="chev" ')}</span></summary>
+        <div class="sub"><div class="row"><span>Dimuka ${P.dimuka}%</span><span>${rp(c.bDimuka)}</span></div><div class="row"><span>Administrasi ${P.admin}%</span><span>${rp(c.bAdmin)}</span></div><div class="row"><span>Koordinasi ${P.koord}%</span><span>${rp(c.bKoord)}</span></div><div class="row"><span>Lain-lain ${c.pra ? P.lainPra : P.lainPen}%</span><span>${rp(c.bLain)}</span></div></div></details>
+      <details><summary class="row"><span>Dana blokir (${c.tot} bln)</span><span class="sm">− ${rp(c.blokir)}${svg('back', 14).replace('<svg ', '<svg class="chev" ')}</span></summary>
+        <div class="sub"><p style="margin:0">${c.grace ? `Bunga grace ${String(Math.round(c.bulanGrace * 30))} hari (${Math.min(c.grace, c.tot) - 1} bln + ${c.hariPertama} hari pertama) × ${rp(c.bunga / 30)}/hari${c.tot > c.grace ? ` + ${c.tot - c.grace} bln × angsuran ${rp(c.pmt)}` : ''}` : `${c.tot} bln × angsuran ${rp(c.pmt)}`}</p></div></details>
+      ${c.pel ? `<div class="row"><span>Pelunasan bank lain</span><span>− ${rp(c.pel)}</span></div>` : ''}
+      <div class="row tot"><span>Terima bersih</span><b>${rp(c.terima)}</b></div>
+    </section>
+    <section class="card info">
+      <div class="row"><span>Sisa gaji</span><span>${rp(c.sisaGaji)} <i>dari ${rp(c.gaji)}</i></span></div>
+      <div class="row"><span>Bunga</span><span>${P.rate}% per tahun</span></div>
+      <div class="row"><span>Plafon maks cicil</span><span>${rp(c.plafonMaxCicil)}</span></div>
+      <div class="row"><span>Tenor maksimal</span><span>${c.tenorMax} bln</span></div>
+    </section>
+    <nav class="nextrow" aria-label="Langkah berikutnya"><a href="#input" id="nsim">${svg('plus', 17)} Simulasi baru</a><span aria-hidden="true"></span><a href="#${rootRoute()}" id="done">${svg('check', 17)} Selesai</a></nav>
     </main><div class="foot"><div class="g2"><a class="btn out" href="#jadwal/${s.id}">Jadwal Angsuran</a><a class="btn" href="#cetak/${s.id}">Cetak / Bagikan</a></div></div>`);
+  $('#nsim').onclick = e => { e.preventDefault(); DRAFT = null; save(); location.replace('#input'); };
+  $('#done').onclick = e => { e.preventDefault(); navBack(rootRoute()); };
 };
 routes.jadwal = id => {
   const s = getSim(id); if (!s) return; const c = calc(s.inp); if (c.terima === undefined) return go('hasil/' + id);
@@ -532,14 +664,103 @@ routes.cetak = id => {
     </article></main>
     <div class="foot" style="background:#fff"><div class="g2"><button class="btn out sm" id="pr">${svg('print', 18)} Cetak / PDF</button><button class="btn sm" id="sh">${svg('share', 18)} Bagikan</button></div></div>`);
   $('#pr').onclick = () => { if (window.Android && Android.print) Android.print('Simulasi ' + (s.inp.nama || '')); else window.print(); };
-  $('#sh').onclick = async () => {
+  $('#sh').onclick = () => shareSheet(s, c);
+  const shareText = async () => {
     const text = `${T.judul}\n${s.inp.nama || '-'} (${c.pra ? 'Pra Pensiun' : 'Pensiun'})\nPlafond: ${rp(c.plafon)}\nTenor: ${c.tenor} bln${c.grace ? ' (grace ' + c.grace + ' bln)' : ''}\nAngsuran: ${rp(c.pmt)}/bln\nTotal biaya: ${rp(c.biaya)}\nDana blokir: ${rp(c.blokir)}\nTERIMA BERSIH: ${rp(c.terima)}\n\nSimulasi bersifat perkiraan.`;
     if (window.Android && Android.share) Android.share(text);
-    else if (navigator.share) { try { await navigator.share({ title: 'Simulasi CND', text }); } catch (e) {} }
+    else if (navigator.share) { try { await navigator.share({ title: 'Simulasi CND x Capital', text }); } catch (e) {} }
     else { try { await navigator.clipboard.writeText(text); alertBox('Ringkasan simulasi disalin.'); } catch (e) {} }
   };
+  CETAK_TEXT = shareText;
 };
-function askBox(msg, okLabel, onOk) { const el = document.createElement('div'); el.className = 'sheet'; el.innerHTML = `<div role="dialog" aria-modal="true"><b style="font-size:16px">${esc(msg)}</b><button class="btn" id="ak">${esc(okLabel)}</button><button class="btn ghost sm" id="ac2">Batal</button></div>`; document.body.appendChild(el); $('#ak').onclick = () => { el.remove(); onOk(); }; $('#ac2').onclick = () => el.remove(); }
+let CETAK_TEXT = null;
+
+/* ===== Bagikan hasil cetak sebagai gambar / PDF / teks (v1.2.7) ===== */
+function shareSheet(s, c) {
+  const el = document.createElement('div'); el.className = 'sheet';
+  const opt = (k, ic, t, d, save) => `<div class="opt"><span class="av" style="background:#E7EEF9;color:var(--blue)">${svg(ic, 20)}</span><span style="flex:1;min-width:0"><b style="display:block;font-size:15px">${t}</b><span class="xs muted">${d}</span></span>
+    <span style="display:flex;flex-direction:column;gap:6px">${save ? `<button class="chip" data-save="${k}">Simpan</button>` : ''}<button class="chip on" data-share="${k}">Bagikan</button></span></div>`;
+  el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="sht"><h2 id="sht" style="margin:0;font-size:17px">Bagikan hasil simulasi</h2>
+    <div class="small muted" style="margin-top:-6px">${esc(s.inp.nama || '-')} · terima bersih ${rp(c.terima)}</div>
+    ${opt('jpg', 'table', 'Gambar (JPG)', 'Lembar simulasi lengkap dengan logo, cocok untuk WhatsApp', true)}
+    ${opt('pdf', 'print', 'PDF', 'Satu halaman A4, rapi untuk dikirim atau dicetak', true)}
+    ${opt('txt', 'share', 'Teks', 'Ringkasan singkat untuk pesan cepat', false)}
+    <div id="shs" class="xs muted" role="status" style="min-height:16px;text-align:center"></div>
+    <button class="btn ghost sm" id="shc">Tutup</button></div>`;
+  document.body.appendChild(el);
+  const close = () => el.remove();
+  el.addEventListener('click', e => { if (e.target === el) close(); });
+  $('#shc').onclick = close;
+  const busy = on => { el.querySelectorAll('[data-share],[data-save]').forEach(b => b.disabled = on); $('#shs').textContent = on ? 'Menyiapkan file…' : ''; };
+  const run = async (k, mode) => {
+    if (k === 'txt') { close(); return CETAK_TEXT && CETAK_TEXT(); }
+    busy(true);
+    try {
+      const base = fileBase(s), img = await paperToJpeg($('#paper'), 3);
+      const file = k === 'jpg' ? { name: base + '.jpg', mime: 'image/jpeg', b64: img.b64 } : { name: base + '.pdf', mime: 'application/pdf', b64: jpegToPdf(img, 'Simulasi ' + (s.inp.nama || '')) };
+      if (mode === 'save') saveFile(file); else shareFile(file, `Simulasi kredit ${s.inp.nama || ''} · terima bersih ${rp(c.terima)}`);
+      addLog('Simulasi', (mode === 'save' ? 'Simpan ' : 'Bagikan ') + (k === 'jpg' ? 'gambar' : 'PDF'), s.inp.nama || '-');
+      close();
+    } catch (e) { busy(false); $('#shs').textContent = 'Gagal membuat file: ' + (e.message || e); }
+  };
+  el.querySelectorAll('[data-share]').forEach(b => b.onclick = () => run(b.dataset.share, 'share'));
+  el.querySelectorAll('[data-save]').forEach(b => b.onclick = () => run(b.dataset.save, 'save'));
+}
+function fileBase(s) {
+  const d = new Date(), p2 = n => String(n).padStart(2, '0');
+  const nm = (s.inp.nama || 'Nasabah').trim().replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'Nasabah';
+  return `Simulasi_${nm}_${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}`;
+}
+/* Lembar cetak → JPEG di HP: salin elemen beserta gayanya ke SVG foreignObject, gambar ke canvas. Tanpa internet. */
+async function paperToJpeg(el, scale) {
+  const pad = 16, w = el.offsetWidth, h = el.offsetHeight;
+  const clone = el.cloneNode(true), src = [el, ...el.querySelectorAll('*')], dst = [clone, ...clone.querySelectorAll('*')];
+  src.forEach((n, i) => { const cs = getComputedStyle(n), d = dst[i]; for (const k of cs) d.style.setProperty(k, cs.getPropertyValue(k)); d.removeAttribute('class'); d.removeAttribute('id'); });
+  for (const [i, n] of src.entries()) if (n.tagName === 'IMG' && n.naturalWidth) {
+    const cv = document.createElement('canvas'); cv.width = n.naturalWidth; cv.height = n.naturalHeight; cv.getContext('2d').drawImage(n, 0, 0); dst[i].setAttribute('src', cv.toDataURL('image/png'));
+  }
+  clone.style.margin = '0'; clone.style.animation = 'none'; clone.style.transform = 'none';
+  const svgTxt = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(clone)}</foreignObject></svg>`;
+  const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgTxt); await im.decode();
+  const cw = Math.round((w + pad * 2) * scale), ch = Math.round((h + pad * 2) * scale), cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+  const g = cv.getContext('2d'); g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, cw, ch); g.scale(scale, scale); g.drawImage(im, pad, pad, w, h);
+  return { b64: cv.toDataURL('image/jpeg', 0.92).split(',')[1], w: cw, h: ch };
+}
+/* JPEG → PDF satu halaman A4 (gambar di tengah, margin 36 pt). */
+function jpegToPdf(img, title) {
+  const bin = atob(img.b64), jpg = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) jpg[i] = bin.charCodeAt(i);
+  const PW = 595.28, PH = 841.89, M = 36, k = Math.min((PW - M * 2) / img.w, (PH - M * 2) / img.h), dw = img.w * k, dh = img.h * k, x = (PW - dw) / 2, y = PH - M - dh;
+  const enc = t => new TextEncoder().encode(t), parts = [], offs = []; let len = 0;
+  const push = b => { parts.push(b); len += b.length; };
+  const obj = (n, body) => { offs[n] = len; push(enc(`${n} 0 obj\n`)); body.forEach(push); push(enc('\nendobj\n')); };
+  const content = `q ${dw.toFixed(2)} 0 0 ${dh.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /Im0 Do Q`;
+  const safe = String(title).replace(/[^\x20-\x7E]/g, '').replace(/[()\\]/g, '');
+  push(enc('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n'));
+  obj(1, [enc('<< /Type /Catalog /Pages 2 0 R >>')]);
+  obj(2, [enc('<< /Type /Pages /Kids [3 0 R] /Count 1 >>')]);
+  obj(3, [enc(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`)]);
+  obj(4, [enc(`<< /Type /XObject /Subtype /Image /Width ${img.w} /Height ${img.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`), jpg, enc('\nendstream')]);
+  obj(5, [enc(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`)]);
+  obj(6, [enc(`<< /Title (${safe}) /Producer (Simulasi CND x Capital) >>`)]);
+  const xref = len;
+  push(enc(`xref\n0 7\n0000000000 65535 f \n${offs.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size 7 /Root 1 0 R /Info 6 0 R >>\nstartxref\n${xref}\n%%EOF`));
+  const out = new Uint8Array(len); let p = 0; parts.forEach(b => { out.set(b, p); p += b.length; });
+  let s2 = ''; for (let i = 0; i < out.length; i += 0x8000) s2 += String.fromCharCode.apply(null, out.subarray(i, i + 0x8000));
+  return btoa(s2);
+}
+function shareFile(f, text) {
+  if (window.Android && Android.shareFile) return Android.shareFile(f.name, f.mime, f.b64, text);
+  const blob = b64Blob(f), file = new File([blob], f.name, { type: f.mime });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], text }).catch(() => {});
+  downloadBlob(blob, f.name);
+}
+function saveFile(f) {
+  if (window.Android && Android.saveFile) return Android.saveFile(f.name, f.mime, f.b64);
+  downloadBlob(b64Blob(f), f.name);
+}
+function b64Blob(f) { const b = atob(f.b64), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Blob([u], { type: f.mime }); }
+function downloadBlob(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); alertBox('File diunduh: ' + name); }
+function askBox(msg, okLabel, onOk, danger) { const el = document.createElement('div'); el.className = 'sheet'; el.innerHTML = `<div role="dialog" aria-modal="true"><b style="font-size:16px">${esc(msg)}</b><button class="btn" id="ak"${danger ? ' style="background:var(--bad)"' : ''}>${esc(okLabel)}</button><button class="btn ghost sm" id="ac2">Batal</button></div>`; document.body.appendChild(el); $('#ak').onclick = () => { el.remove(); onOk(); }; $('#ac2').onclick = () => el.remove(); }
 function alertBox(msg) { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; d.setAttribute('role', 'status'); d.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#031B3F;color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;z-index:60'; document.body.appendChild(d); setTimeout(() => d.remove(), 2200); }
 
 routes.riwayat = () => {
@@ -547,7 +768,7 @@ routes.riwayat = () => {
   const draw = () => {
     const list = mySims().filter(s => (tab === 'all' || (tab === 'ok' ? s.ok : tab === 'bad' ? !s.ok : s.inp.tipe === tab)) && (!q || (s.inp.nama || '').toLowerCase().includes(q)));
     let last = '';
-    $('#rl').innerHTML = list.length ? list.map(s => { const d = dShort(new Date(s.t)); const h = d !== last ? `<div class="small b muted" style="padding:8px 2px 0">${d}</div>` : ''; last = d; return h + `<div style="background:#fff;border-radius:14px;padding:0 12px">${simRow(s).replace('border-top:1px solid #EEF2F7', '')}</div>`; }).join('') : '<div class="empty">Tidak ada simulasi.</div>';
+    $('#rl').innerHTML = list.length ? list.map(s => { const d = dShort(new Date(s.t)); const h = d !== last ? `<div class="small b muted" style="padding:8px 2px 0">${d}</div>` : ''; last = d; return h + `<div style="background:#fff;border-radius:14px;padding:0 4px 0 12px;display:flex;align-items:center;gap:4px"><div style="flex:1;min-width:0">${simRow(s).replace('border-top:1px solid #EEF2F7', '')}</div><a class="ibtn edit-b" href="#input/${s.id}" aria-label="Edit simulasi ${esc(s.inp.nama || '')}">${svg('edit', 18)}</a></div>`; }).join('') : !READY.sims ? skel(4) : '<div class="empty">Tidak ada simulasi.</div>';
     document.querySelectorAll('#rc .chip').forEach(b => b.classList.toggle('on', b.dataset.k === tab));
   };
   app(hdr('Riwayat Simulasi', mySims().length + ' simulasi tersimpan', 'home') + `<main>
@@ -593,16 +814,35 @@ routes.profil = () => {
   const u = me(), list = mySims();
   app(`<header style="background:var(--navy);color:#fff;padding:16px 16px 52px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;box-shadow:inset 0 -4px 0 var(--red)">
       <h1 style="margin:0;font-size:16px;align-self:flex-start">Profil</h1>
-      <span style="width:68px;height:68px;border-radius:999px;background:#fff;color:var(--navy);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700">${esc(ini(u.nama))}</span>
+      <label class="pfoto" aria-label="${u.foto ? 'Ganti atau hapus foto profil' : 'Tambah foto profil'}">
+        ${u.foto ? `<img src="${u.foto}" alt="Foto profil ${esc(u.nama)}" style="width:84px;height:84px;border-radius:999px;object-fit:cover;border:3px solid #fff;display:block">` : `<span style="width:84px;height:84px;border-radius:999px;background:#fff;color:var(--navy);display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:700">${esc(ini(u.nama))}</span>`}
+        <span class="pcam" aria-hidden="true">${svg('edit', 15, 2.4)}</span><input type="file" accept="image/*" id="pfile" hidden></label>
+      <span id="pfmsg" class="xs" style="color:#C3CEDF;min-height:14px">${u.foto ? 'Ketuk foto untuk mengganti' : 'Ketuk untuk menambah foto profil'}</span>
       <div><div style="font-size:19px;font-weight:700">${esc(u.nama)}</div><div class="small" style="color:#C3CEDF">${u.role === 'admin' ? 'Admin' : 'Staff Mitra'} · @${esc(u.username)}</div></div></header>
     <main style="margin-top:-36px">
       <section class="card" style="display:grid;grid-template-columns:repeat(3,1fr);text-align:center;box-shadow:0 4px 14px rgba(3,27,63,.1)">
         <div><b style="font-size:18px">${list.length}</b><div class="xs muted">Simulasi</div></div><div style="border-left:1px solid var(--line);border-right:1px solid var(--line)"><b style="font-size:18px">${list.filter(s => s.ok).length}</b><div class="xs muted">Bisa</div></div><div><b style="font-size:18px">${list.filter(s => !s.ok).length}</b><div class="xs muted">Ditolak</div></div></section>
       ${u.role === 'admin' ? `<form class="card" id="pw"><h2>UBAH PASSWORD</h2><label class="f">Password lama<input type="password" name="o" autocomplete="current-password"></label><label class="f">Password baru<input type="password" name="n" autocomplete="new-password" minlength="6"></label><button class="btn sm out" type="submit">Simpan password</button></form>` : '<section class="card" style="gap:6px"><h2>PASSWORD</h2><p class="small muted" style="margin:0">Lupa atau ingin mengganti password? Hubungi admin; admin bisa mengubahnya dari menu Kelola Pengguna.</p></section>'}
-      <section class="card" style="gap:8px"><h2>TENTANG</h2><div class="row small"><span class="k">Aplikasi</span><b>Simulasi CND v${APP_VERSION}</b></div><div class="row small"><span class="k">Rumus</span><span>${esc(T.versi)} · Fronting</span></div><div class="row small"><span class="k">Data</span><span>Server Firebase (Jakarta)</span></div></section>
+      <section class="card" style="gap:8px"><h2>TENTANG</h2><div class="row small"><span class="k">Aplikasi</span><b>Simulasi CND x Capital v${APP_VERSION}</b></div><div class="row small"><span class="k">Rumus</span><span>${esc(T.versi)} · Fronting</span></div><div class="row small"><span class="k">Data</span><span>Server Firebase (Jakarta)</span></div></section>
       ${u.role === 'admin' ? '<a class="btn out" href="#admin">Panel Admin</a>' : ''}
       <button class="btn danger" id="lo">${svg('out', 18)} Keluar</button></main>${nav('profil')}`);
   $('#lo').onclick = async () => { addLog('Login', 'Keluar dari aplikasi', ''); await auth.signOut(); go('login'); };
+  $('.pfoto').onclick = e => {
+    if (e.target.id === 'pfile') return;
+    e.preventDefault();
+    if (!u.foto) return $('#pfile').click();
+    const el = document.createElement('div'); el.className = 'sheet';
+    el.innerHTML = `<div role="dialog" aria-modal="true"><b style="font-size:16px">Foto profil</b><button class="btn" id="pfg">Ganti dari galeri</button><button class="btn out" id="pfd" style="color:var(--bad);border-color:var(--bad)">Hapus foto</button><button class="btn ghost sm" id="pfc">Batal</button></div>`;
+    document.body.appendChild(el);
+    $('#pfc').onclick = () => el.remove(); el.onclick = ev => { if (ev.target === el) el.remove(); };
+    $('#pfg').onclick = () => { el.remove(); $('#pfile').click(); };
+    $('#pfd').onclick = () => { el.remove(); setFoto(null); };
+  };
+  $('#pfile').onchange = async e => {
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+    $('#pfmsg').textContent = 'Memproses foto…';
+    try { setFoto(await avatarImage(f)); } catch (x) { $('#pfmsg').textContent = x.message || 'Foto tidak bisa dipakai.'; }
+  };
   if ($('#pw')) $('#pw').onsubmit = async e => { e.preventDefault(); const f = e.target; if (f.n.value.length < 6) return alertBox('Password baru minimal 6 karakter.'); try { const cu = auth.currentUser; await cu.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(cu.email, f.o.value)); await cu.updatePassword(f.n.value); addLog('Pengguna', 'Password diubah', u.nama); f.reset(); alertBox('Password tersimpan.'); } catch (x) { alertBox(/wrong-password|invalid-credential/.test(x.code || '') ? 'Password lama salah.' : 'Gagal: ' + (x.message || x.code)); } };
 };
 
@@ -659,9 +899,10 @@ routes['a-user'] = () => {
 function drawUsers() {
   const el = $('#ul'); if (!el) return;
   const list = USERS.filter(u => !u.movedTo);
-  el.innerHTML = list.length ? list.sort((a, b) => (a.nama || '').localeCompare(b.nama || '')).map(u => `<div class="item"><span class="av">${esc(ini(u.nama))}</span><span style="flex:1;min-width:0"><b style="font-size:14px">${esc(u.nama)}</b><div class="xs muted">${u.role === 'admin' ? 'Admin' : 'Staff Mitra'} · @${esc(u.username)} · ${SIMS.filter(s => s.by === u.uid).length} simulasi</div></span>
-    ${u.uid === ME.uid ? '<span class="tag t-ok">ANDA</span>' : `<span style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">${u.role === 'staff' ? `<button class="chip" data-pw="${esc(u.uid)}">Ubah password</button>` : ''}<button class="chip ${u.aktif ? '' : 'on'}" data-uid="${esc(u.uid)}">${u.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button></span>`}</div>`).join('') : '<div class="empty">Memuat pengguna…</div>';
+  el.innerHTML = list.length ? list.sort((a, b) => (a.nama || '').localeCompare(b.nama || '')).map(u => `<div class="item">${avatar(u, 40)}<span style="flex:1;min-width:0"><b style="font-size:14px">${esc(u.nama)}</b><div class="xs muted">${u.role === 'admin' ? 'Admin' : 'Staff Mitra'} · @${esc(u.username)} · ${SIMS.filter(s => s.by === u.uid).length} simulasi</div></span>
+    ${u.uid === ME.uid ? '<span class="tag t-ok">ANDA</span>' : `<span style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">${u.role === 'staff' ? `<button class="chip" data-pw="${esc(u.uid)}">Ubah password</button>` : ''}${u.foto ? `<button class="chip" data-nofoto="${esc(u.uid)}">Hapus foto</button>` : ''}<button class="chip ${u.aktif ? '' : 'on'}" data-uid="${esc(u.uid)}">${u.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button></span>`}</div>`).join('') : '<div class="empty">Memuat pengguna…</div>';
   document.querySelectorAll('[data-pw]').forEach(b => b.onclick = () => resetPassword(USERS.find(x => x.uid === b.dataset.pw)));
+  document.querySelectorAll('[data-nofoto]').forEach(b => b.onclick = () => askBox('Hapus foto profil ' + (userName(b.dataset.nofoto) || '') + '?', 'Hapus foto', () => setFoto(null, b.dataset.nofoto), true));
   document.querySelectorAll('[data-uid]').forEach(b => b.onclick = () => { const u = USERS.find(x => x.uid === b.dataset.uid); db.collection('users').doc(u.uid).update({ aktif: !u.aktif }).then(() => addLog('Pengguna', 'Pengguna ' + (!u.aktif ? 'diaktifkan' : 'dinonaktifkan'), u.nama)).catch(x => alertBox(x.message)); });
 }
 /* Admin mengganti password staff.
@@ -713,20 +954,175 @@ function resetPassword(u) {
     close(); alertBox('Password ' + u.nama + ' sudah diubah. Beri tahu staff password barunya.');
   };
 }
-routes['a-sim'] = () => {
-  let tab = 'all';
-  const draw = () => { const list = SIMS.filter(s => tab === 'all' || (tab === 'ok' ? s.ok : !s.ok));
-    document.querySelectorAll('#ac .chip').forEach(b => b.classList.toggle('on', b.dataset.k === tab));
-    $('#al').innerHTML = list.length ? list.map(s => { return `<a class="item" href="#hasil/${s.id}" style="flex-direction:column;align-items:stretch;gap:6px"><span class="row"><b style="font-size:14px">${esc(s.inp.nama || '(tanpa nama)')}</b><span class="tag ${s.ok ? 't-ok' : 't-bad'}">${s.ok ? 'BISA' : 'DITOLAK'}</span></span><span class="row small"><span class="muted">${esc(userName(s.by) || s.byNama || '-')} · ${s.inp.tipe === 'pra' ? 'Pra Pensiun' : 'Pensiun'}</span><b>Rp ${jt(num(s.inp.plafon))}</b></span><span class="xs muted">${dShort(new Date(s.t))}</span></a>`; }).join('') : '<div class="empty">Belum ada simulasi.</div>'; };
-  app(hdr('Data Simulasi', SIMS.length + ' simulasi', 'admin', `<button class="ibtn soft" id="ex" aria-label="Ekspor CSV">${svg('table')}</button>`) + `<main><div class="chips" id="ac">${[['all', 'Semua'], ['ok', 'Bisa'], ['bad', 'Ditolak']].map(([k, l]) => `<button class="chip" data-k="${k}">${l}</button>`).join('')}</div><div id="al" style="display:flex;flex-direction:column;gap:8px"></div></main>`);
-  document.querySelectorAll('#ac .chip').forEach(b => b.onclick = () => { tab = b.dataset.k; draw(); });
-  $('#ex').onclick = () => {
-    const head = ['Tanggal', 'Staff', 'Nama', 'Tipe', 'Gaji', 'Plafon', 'Tenor', 'Grace', 'Angsuran', 'Dana Blokir', 'Terima Bersih', 'Status'];
-    const rows = SIMS.map(s => { const c = calc(s.inp); return [dShort(new Date(s.t)), userName(s.by) || s.byNama || '', s.inp.nama, s.inp.tipe === 'pra' ? 'Pra Pensiun' : 'Pensiun', num(s.inp.gaji), num(s.inp.plafon), num(s.inp.tenor), c.grace || 0, Math.round(c.pmt || 0), Math.round(c.blokir || 0), Math.round(c.terima || 0), s.ok ? 'Bisa' : 'Ditolak']; });
-    const csv = [head, ...rows].map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(';')).join('\n');
-    if (window.Android && Android.saveText) Android.saveText('data-simulasi-cnd.csv', csv);
-    else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })); a.download = 'data-simulasi-cnd.csv'; a.click(); }
+/* ===== Ekspor Excel (.xlsx) dibuat langsung di HP, tanpa internet (v1.2.7) ===== */
+function exportSheet(list) {
+  const el = document.createElement('div'); el.className = 'sheet';
+  el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="ext"><h2 id="ext" style="margin:0;font-size:17px">Ekspor ke Excel</h2>
+    <div class="small muted" style="margin-top:-6px">${list.length} simulasi · ${new Set(list.map(x => x.by)).size} staff · sheet Ringkasan + Data Simulasi</div>
+    <div id="exs" class="xs muted" role="status" style="min-height:16px;text-align:center"></div>
+    <button class="btn" id="exb">${svg('share', 18)} Bagikan file Excel</button><button class="btn out" id="exv">Simpan ke HP (Download)</button><button class="btn ghost sm" id="exc">Tutup</button></div>`;
+  document.body.appendChild(el);
+  const close = () => el.remove();
+  el.addEventListener('click', e => { if (e.target === el) close(); });
+  $('#exc').onclick = close;
+  const run = mode => {
+    if (!list.length) return ($('#exs').textContent = 'Tidak ada data untuk diekspor.');
+    $('#exs').textContent = 'Menyiapkan file Excel…'; $('#exb').disabled = $('#exv').disabled = true;
+    setTimeout(() => {
+      try {
+        const d = new Date(), p2 = n => String(n).padStart(2, '0');
+        const f = { name: `Data_Simulasi_CND_x_Capital_${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}.xlsx`, mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', b64: buildSimXlsx(list) };
+        if (mode === 'save') saveFile(f); else shareFile(f, 'Data simulasi kredit pensiun · ' + list.length + ' simulasi');
+        addLog('Laporan', 'Ekspor Excel data simulasi', list.length + ' simulasi');
+        close();
+      } catch (e) { $('#exs').textContent = 'Gagal membuat Excel: ' + (e.message || e); $('#exb').disabled = $('#exv').disabled = false; }
+    }, 30);
   };
+  $('#exb').onclick = () => run('share'); $('#exv').onclick = () => run('save');
+}
+function buildSimXlsx(list) {
+  const X = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+  const col = n => { let s = ''; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+  const serial = d => d ? (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(1899, 11, 30)) / 864e5 : null;
+  const staffOf = x => userName(x.by) || x.byNama || '(tanpa nama)';
+  const now = new Date(), p2 = n => String(n).padStart(2, '0');
+  const rowsSrc = list.slice().sort((a, b) => staffOf(a).localeCompare(staffOf(b)) || a.t - b.t);
+  // Sel: v = nilai, s = indeks gaya, f = rumus (nilai v disertakan sebagai cache agar pratinjau HP tetap menampilkan angka)
+  const cell = (r, c, v, st, f) => {
+    const ref = col(c) + r;
+    if (f) return `<c r="${ref}" s="${st}"><f>${X(f)}</f>${v == null || v === '' ? '' : typeof v === 'number' ? `<v>${v}</v>` : ''}</c>`;
+    if (v == null || v === '') return `<c r="${ref}" s="${st}"/>`;
+    return typeof v === 'number' ? `<c r="${ref}" s="${st}"><v>${v}</v></c>` : `<c r="${ref}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${X(v)}</t></is></c>`;
+  };
+  const row = (r, cells, ht) => `<row r="${r}"${ht ? ` ht="${ht}" customHeight="1"` : ''}>${cells.join('')}</row>`;
+  // Gaya: 1 judul, 2 subjudul, 3 header, 4/5 teks (zebra), 6/7 uang, 8/9 tanggal, 10/11 angka, 12 Bisa, 13 Ditolak, 14 label total, 15 uang total, 16 angka total, 17 teks tengah, 18 teks tengah zebra
+  const S = { t: 4, m: 6, d: 8, n: 10, c: 17, w: 19 }, z = (k, i) => S[k] + (i % 2 ? 1 : 0);
+  const heads = ['No', 'Tanggal', 'Staff', 'Nama Nasabah', 'Tipe', 'Tgl Lahir', 'Usia', 'TMT Pensiun', 'Gaji', 'Plafon', 'Tenor (bln)', 'Grace (bln)', 'Angsuran', 'Total Biaya', 'Dana Blokir', 'Pelunasan', 'Terima Bersih', 'Status', 'Alasan', 'Diedit'];
+  const kinds = ['c', 'd', 't', 't', 't', 'd', 'n', 'd', 'm', 'm', 'n', 'n', 'm', 'm', 'm', 'm', 'm', 's', 'w', 'd'];
+  const widths = [6, 13, 26, 26, 14, 13, 7, 14, 16, 18, 12, 12, 16, 17, 18, 15, 19, 11, 52, 13];
+  const H0 = 4, first = H0 + 1, last = H0 + rowsSrc.length, tot = last + 1;
+  const sum = { gaji: 0, plafon: 0, biaya: 0, blokir: 0, pel: 0, terima: 0 }, per = new Map();
+  const dataRows = rowsSrc.map((x, i) => {
+    const c = calc(x.inp), r = first + i, ok = !!x.ok, has = c.terima !== undefined;
+    const vals = [i + 1, serial(new Date(x.t)), staffOf(x), x.inp.nama || '', x.inp.tipe === 'pra' ? 'Pra Pensiun' : 'Pensiun', serial(pd(x.inp.tglLahir)), has ? c.age : null,
+      x.inp.tipe === 'pra' ? serial(pd(x.inp.tmt)) : null, num(x.inp.gaji), num(x.inp.plafon), num(x.inp.tenor), has ? c.grace || 0 : null,
+      has ? Math.round(c.pmt) : null, has ? Math.round(c.biaya) : null, has ? Math.round(c.blokir) : null, has ? Math.round(c.pel) : null, has ? Math.round(c.terima) : null,
+      ok ? 'Bisa' : 'Ditolak', ok ? '' : (x.reasons || c.reasons || []).join(' '), x.diubah ? serial(new Date(x.diubah)) : null];
+    sum.gaji += vals[8]; sum.plafon += vals[9]; sum.biaya += vals[13] || 0; sum.blokir += vals[14] || 0; sum.pel += vals[15] || 0; sum.terima += vals[16] || 0;
+    const k = staffOf(x), g = per.get(k) || { n: 0, ok: 0, plafon: 0, terima: 0 }; g.n++; if (ok) g.ok++; g.plafon += vals[9]; g.terima += vals[16] || 0; per.set(k, g);
+    const lines = Math.max(1, Math.ceil(String(vals[18] || '').length / 58));
+    return row(r, vals.map((v, j) => cell(r, j, v, kinds[j] === 's' ? (ok ? 12 : 13) : z(kinds[j], i))), Math.max(20, lines * 15 + 5));
+  });
+  const sub = (j, v) => cell(tot, j, v, 15, `SUBTOTAL(109,${col(j)}${first}:${col(j)}${last})`);
+  const totRow = row(tot, [cell(tot, 0, 'TOTAL', 14), ...[1, 2].map(j => cell(tot, j, '', 14)), cell(tot, 3, rowsSrc.length, 16, `SUBTOTAL(103,D${first}:D${last})`), ...[4, 5, 6, 7].map(j => cell(tot, j, '', 14)),
+    sub(8, sum.gaji), sub(9, sum.plafon), ...[10, 11, 12].map(j => cell(tot, j, '', 14)), sub(13, sum.biaya), sub(14, sum.blokir), sub(15, sum.pel), sub(16, sum.terima), ...[17, 18, 19].map(j => cell(tot, j, '', 14))], 22);
+  const stamp = `Diekspor ${p2(now.getDate())} ${BLN[now.getMonth()]} ${now.getFullYear()} pukul ${p2(now.getHours())}.${p2(now.getMinutes())} oleh ${ME ? ME.nama : '-'} · ${rowsSrc.length} simulasi · ${per.size} staff`;
+  const colsXml = ws => `<cols>${ws.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`;
+  const sheet = (view, cols, rows, extra) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>${view}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rows.join('')}</sheetData>${extra}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+  const frozen = `<sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="${H0}" topLeftCell="A${first}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`;
+  const data = sheet(frozen, colsXml(widths), [
+    row(1, [cell(1, 0, 'DATA SIMULASI KREDIT PENSIUN', 1)], 26), row(2, [cell(2, 0, 'Simulasi CND x Capital · ' + stamp, 2)], 18), row(3, []),
+    row(H0, heads.map((h, j) => cell(H0, j, h, 3)), 30), ...dataRows, totRow],
+    `<autoFilter ref="A${H0}:${col(heads.length - 1)}${last}"/><mergeCells count="2"><mergeCell ref="A1:T1"/><mergeCell ref="A2:T2"/></mergeCells>`);
+  // Ringkasan per staff, dengan rumus yang merujuk sheet Data Simulasi
+  const R0 = 4, staffs = [...per.keys()].sort((a, b) => a.localeCompare(b)), rf = first, rl = last;
+  const rng = c2 => `'Data Simulasi'!$${c2}$${rf}:$${c2}$${rl}`;
+  const sumRows = staffs.map((k, i) => {
+    const r = R0 + 1 + i, g = per.get(k), zz = i % 2;
+    return row(r, [cell(r, 0, k, 4 + zz), cell(r, 1, g.n, 10 + zz, `COUNTIFS(${rng('C')},A${r})`), cell(r, 2, g.ok, 10 + zz, `COUNTIFS(${rng('C')},A${r},${rng('R')},"Bisa")`),
+      cell(r, 3, g.n - g.ok, 10 + zz, `B${r}-C${r}`), cell(r, 4, g.plafon, 6 + zz, `SUMIFS(${rng('J')},${rng('C')},A${r})`), cell(r, 5, g.terima, 6 + zz, `SUMIFS(${rng('Q')},${rng('C')},A${r})`),
+      cell(r, 6, g.n ? Math.round(g.plafon / g.n) : 0, 6 + zz, `IF(B${r}=0,0,ROUND(E${r}/B${r},0))`)], 20);
+  });
+  const sr1 = R0 + 1, srl = R0 + staffs.length, st = srl + 1, okAll = [...per.values()].reduce((a, g) => a + g.ok, 0);
+  const sumTot = row(st, [cell(st, 0, 'TOTAL', 14), cell(st, 1, rowsSrc.length, 16, `SUM(B${sr1}:B${srl})`), cell(st, 2, okAll, 16, `SUM(C${sr1}:C${srl})`), cell(st, 3, rowsSrc.length - okAll, 16, `SUM(D${sr1}:D${srl})`),
+    cell(st, 4, sum.plafon, 15, `SUM(E${sr1}:E${srl})`), cell(st, 5, sum.terima, 15, `SUM(F${sr1}:F${srl})`), cell(st, 6, rowsSrc.length ? Math.round(sum.plafon / rowsSrc.length) : 0, 15, `IF(B${st}=0,0,ROUND(E${st}/B${st},0))`)], 22);
+  const ring = sheet(`<sheetViews><sheetView workbookViewId="0" showGridLines="0" tabSelected="1"/></sheetViews>`, colsXml([28, 16, 10, 10, 20, 22, 20]), [
+    row(1, [cell(1, 0, 'RINGKASAN SIMULASI PER STAFF', 1)], 26), row(2, [cell(2, 0, 'Simulasi CND x Capital · ' + stamp, 2)], 18), row(3, []),
+    row(R0, ['Staff', 'Jumlah Simulasi', 'Bisa', 'Ditolak', 'Total Plafon', 'Total Terima Bersih', 'Rata-rata Plafon'].map((h, j) => cell(R0, j, h, 3)), 30), ...sumRows, sumTot,
+    row(st + 2, [cell(st + 2, 0, 'Angka di sheet ini dihitung dengan rumus dari sheet "Data Simulasi" dan ikut berubah bila data diubah.', 2)])],
+    `<mergeCells count="3"><mergeCell ref="A1:G1"/><mergeCell ref="A2:G2"/><mergeCell ref="A${st + 2}:G${st + 2}"/></mergeCells>`);
+  const NAVY = 'FF031B3F', LINE = 'FFC9D3E0';
+  const bd = top => `<border><left style="thin"><color rgb="${LINE}"/></left><right style="thin"><color rgb="${LINE}"/></right><top style="${top}"><color rgb="${top === 'thin' ? LINE : NAVY}"/></top><bottom style="thin"><color rgb="${LINE}"/></bottom><diagonal/></border>`;
+  const xf = (num, font, fill, border, al) => `<xf numFmtId="${num}" fontId="${font}" fillId="${fill}" borderId="${border}" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment ${al || 'vertical="center"'}/></xf>`;
+  const L_ = 'horizontal="left" vertical="center" indent="1"', R_ = 'horizontal="right" vertical="center" indent="1"', C_ = 'horizontal="center" vertical="center"', W_ = 'horizontal="center" vertical="center" wrapText="1"', WL_ = 'horizontal="left" vertical="center" wrapText="1" indent="1"', T_ = 'vertical="center"';
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="3"><numFmt numFmtId="164" formatCode="&quot;Rp&quot;\ #,##0;[Red]\-&quot;Rp&quot;\ #,##0;&quot;-&quot;"/><numFmt numFmtId="165" formatCode="dd\ mmm\ yyyy"/><numFmt numFmtId="166" formatCode="#,##0"/></numFmts>
+<fonts count="7"><font><sz val="11"/><color rgb="FF1B2B47"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="16"/><color rgb="${NAVY}"/><name val="Calibri"/><family val="2"/></font><font><i/><sz val="10"/><color rgb="FF5B6B82"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FF0B6B35"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FFA40E16"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="${NAVY}"/><name val="Calibri"/><family val="2"/></font></fonts>
+<fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="${NAVY}"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3F6FA"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDF3E6"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFCE4E2"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border>${bd('thin')}${bd('medium')}</borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="21"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>${xf(0, 1, 0, 0, T_)}${xf(0, 2, 0, 0, T_)}${xf(0, 3, 2, 1, W_)}${xf(0, 0, 0, 1, L_)}${xf(0, 0, 3, 1, L_)}${xf(164, 0, 0, 1, R_)}${xf(164, 0, 3, 1, R_)}${xf(165, 0, 0, 1, C_)}${xf(165, 0, 3, 1, C_)}${xf(166, 0, 0, 1, C_)}${xf(166, 0, 3, 1, C_)}${xf(0, 4, 4, 1, C_)}${xf(0, 5, 5, 1, C_)}${xf(0, 6, 6, 2, L_)}${xf(164, 6, 6, 2, R_)}${xf(166, 6, 6, 2, C_)}${xf(0, 0, 0, 1, C_)}${xf(0, 0, 3, 1, C_)}${xf(0, 0, 0, 1, WL_)}${xf(0, 0, 3, 1, WL_)}</cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const files = {
+    '[Content_Types].xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`,
+    '_rels/.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`,
+    'docProps/core.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>Data Simulasi Kredit Pensiun</dc:title><dc:creator>${X(ME ? ME.nama : 'Simulasi CND x Capital')}</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${now.toISOString().replace(/\.\d+Z$/, 'Z')}</dcterms:created></cp:coreProperties>`,
+    'docProps/app.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Simulasi CND x Capital</Application></Properties>`,
+    'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="0"/></bookViews><sheets><sheet name="Ringkasan" sheetId="1" r:id="rId1"/><sheet name="Data Simulasi" sheetId="2" r:id="rId2"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">'Data Simulasi'!$A$${H0}:$${col(heads.length - 1)}$${last}</definedName><definedName name="_xlnm.Print_Titles" localSheetId="1">'Data Simulasi'!$${H0}:$${H0}</definedName></definedNames><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+    'xl/styles.xml': styles, 'xl/worksheets/sheet1.xml': ring, 'xl/worksheets/sheet2.xml': data
+  };
+  return zipStore(files);
+}
+/* ZIP tanpa kompresi (cukup untuk .xlsx) */
+function zipStore(files) {
+  const enc = new TextEncoder(), T = zipStore.t || (zipStore.t = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; }));
+  const crc = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = T[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const parts = [], cen = []; let off = 0;
+  const u16 = v => [v & 255, (v >>> 8) & 255], u32 = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+  for (const [name, txt] of Object.entries(files)) {
+    const nb = enc.encode(name), db = enc.encode(txt), c = crc(db);
+    const head = new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(db.length), ...u32(db.length), ...u16(nb.length), ...u16(0)]);
+    parts.push(head, nb, db);
+    cen.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(db.length), ...u32(db.length), ...u16(nb.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nb);
+    off += head.length + nb.length + db.length;
+  }
+  const cenLen = cen.reduce((a, b) => a + b.length, 0), n = Object.keys(files).length;
+  const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(n), ...u16(n), ...u32(cenLen), ...u32(off), ...u16(0)]);
+  const all = [...parts, ...cen, end], out = new Uint8Array(all.reduce((a, b) => a + b.length, 0)); let p = 0; all.forEach(b => { out.set(b, p); p += b.length; });
+  let s = ''; for (let i = 0; i < out.length; i += 0x8000) s += String.fromCharCode.apply(null, out.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+/* Hapus simulasi: hanya admin (Rules juga hanya mengizinkan admin). */
+function delSim(sim, after) {
+  if (!sim || ME.role !== 'admin') return;
+  askBox(`Hapus simulasi ${sim.inp.nama || '(tanpa nama)'} milik ${userName(sim.by) || sim.byNama || '-'}? Tidak bisa dibatalkan.`, 'Hapus', async () => {
+    try { await Promise.race([db.collection('sims').doc(sim.id).delete(), new Promise((_, rej) => setTimeout(() => rej({ code: 'timeout' }), 20000))]); }
+    catch (x) { return alertBox('Simulasi belum terhapus. ' + errText(x)); }
+    SIMS = SIMS.filter(x => x.id !== sim.id);
+    addLog('Simulasi', 'Hapus simulasi', (sim.inp.nama || '-') + ' · staff ' + (userName(sim.by) || sim.byNama || '-'));
+    alertBox('Simulasi ' + (sim.inp.nama || '') + ' dihapus.');
+    after && after();
+  }, true);
+}
+routes['a-sim'] = staffUid => {
+  // Data simulasi dikelompokkan per staff: halaman awal = kartu staff, ketuk untuk melihat simulasinya.
+  let tab = 'all', q = '';
+  const who = s => userName(s.by) || s.byNama || '(tanpa nama)';
+  const match = s => (tab === 'all' || (tab === 'ok' ? s.ok : !s.ok)) && (!q || (s.inp.nama || '').toLowerCase().includes(q));
+  const simItem = s => `<div class="item" style="padding:0;gap:0;align-items:stretch"><a href="#hasil/${s.id}" style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;padding:12px;text-decoration:none;color:inherit"><span class="row"><b style="font-size:14px">${esc(s.inp.nama || '(tanpa nama)')}</b><span class="tag ${s.ok ? 't-ok' : 't-bad'}">${s.ok ? 'BISA' : 'DITOLAK'}</span></span><span class="row small"><span class="muted">${s.inp.tipe === 'pra' ? 'Pra Pensiun' : 'Pensiun'}${s.diubah ? ' · <i>diedit</i>' : ''}</span><b>Rp ${jt(num(s.inp.plafon))}</b></span><span class="xs muted">${dShort(new Date(s.t))} · terima ${s.terima == null ? '-' : 'Rp ' + jt(s.terima)}</span></a>
+    <button class="del-b" data-del="${s.id}" aria-label="Hapus simulasi ${esc(s.inp.nama || '')}">${svg('trash', 18)}</button></div>`;
+  const groups = () => { const m = new Map(); SIMS.forEach(s => { if (!m.has(s.by)) m.set(s.by, []); m.get(s.by).push(s); }); return [...m.entries()].sort((a, b) => b[1].length - a[1].length); };
+  const draw = () => {
+    document.querySelectorAll('#ac .chip').forEach(b => b.classList.toggle('on', b.dataset.k === tab));
+    const el = $('#al'); if (!el) return;
+    if (!READY.sims && !SIMS.length) { el.innerHTML = skel(3); return; }
+    if (!staffUid) {
+      const gs = groups().map(([uid, l]) => [uid, l, l.filter(match)]).filter(g => g[2].length);
+      el.innerHTML = gs.length ? gs.map(([uid, l, f]) => { const ok = f.filter(x => x.ok).length, nm = who(l[0]); return `<a class="item" href="#a-sim/${esc(uid)}">${avatar(USERS.find(x => x.uid === uid) || { nama: nm }, 40)}<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><b style="font-size:15px">${esc(nm)}</b><span class="xs muted">${f.length} simulasi · terakhir ${dShort(new Date(Math.max(...f.map(x => x.t))))}</span><span style="display:flex;gap:6px"><span class="tag t-ok">${ok} BISA</span><span class="tag t-bad">${f.length - ok} DITOLAK</span></span></span>${svg('back', 18).replace('<svg ', '<svg style="transform:rotate(180deg);color:var(--muted)" ')}</a>`; }).join('') : '<div class="empty">Tidak ada simulasi yang cocok.</div>';
+    } else {
+      const list = SIMS.filter(s => s.by === staffUid && match(s));
+      el.innerHTML = list.length ? list.map(simItem).join('') : '<div class="empty">Tidak ada simulasi.</div>';
+      el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => delSim(SIMS.find(x => x.id === b.dataset.del), draw));
+    }
+  };
+  const mine = staffUid ? SIMS.filter(s => s.by === staffUid) : SIMS, nm = staffUid && mine[0] ? who(mine[0]) : '';
+  app(hdr(staffUid ? nm || 'Data Simulasi' : 'Data Simulasi', staffUid ? mine.length + ' simulasi · ketuk ikon sampah untuk menghapus' : SIMS.length + ' simulasi · ' + groups().length + ' staff', staffUid ? 'a-sim' : 'admin', `<button class="ibtn soft" id="ex" aria-label="Ekspor Excel">${svg('table')}</button>`) + `<main>
+    <input class="search" id="aq" type="search" placeholder="Cari nama nasabah" aria-label="Cari nama nasabah" style="height:46px;border:1px solid var(--line);border-radius:12px;padding:0 14px;font-size:15px">
+    <div class="chips" id="ac">${[['all', 'Semua'], ['ok', 'Bisa'], ['bad', 'Ditolak']].map(([k, l]) => `<button class="chip" data-k="${k}">${l}</button>`).join('')}</div><div id="al" style="display:flex;flex-direction:column;gap:8px"></div></main>`);
+  document.querySelectorAll('#ac .chip').forEach(b => b.onclick = () => { tab = b.dataset.k; draw(); });
+  $('#aq').oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); };
+  $('#ex').onclick = () => exportSheet(staffUid ? SIMS.filter(x => x.by === staffUid) : SIMS.slice());
   draw();
 };
 routes['a-lap'] = () => {
@@ -783,7 +1179,7 @@ routes.tif = () => {
   const draw = () => {
     const list = TIFS.filter(t => tab === 'all' || t.status === tab);
     document.querySelectorAll('#tc .chip').forEach(b => { b.classList.toggle('on', b.dataset.k === tab); const n = b.dataset.k === 'all' ? TIFS.length : TIFS.filter(t => t.status === b.dataset.k).length; b.textContent = b.dataset.l + ' (' + n + ')'; });
-    $('#tl').innerHTML = TIF_ERR ? `<div class="warn">${svg('x', 16, 2.4)}<span>${esc(TIF_ERR)}</span></div>` : !READY.tif ? '<div class="empty">Memuat…</div>' : list.length ? list.map(tifRow).join('') : `<div class="empty">${ME.role === 'admin' ? 'Belum ada pengajuan TIF.' : 'Belum ada pengajuan TIF. Ketuk "Ajukan TIF" untuk memulai.'}</div>`;
+    $('#tl').innerHTML = TIF_ERR ? `<div class="warn">${svg('x', 16, 2.4)}<span>${esc(TIF_ERR)}</span></div>` : !READY.tif ? skel(3) : list.length ? list.map(tifRow).join('') : `<div class="empty">${ME.role === 'admin' ? 'Belum ada pengajuan TIF.' : 'Belum ada pengajuan TIF. Ketuk "Ajukan TIF" untuk memulai.'}</div>`;
   };
   app(hdr('Pengajuan TIF', ME.role === 'admin' ? 'Semua pengajuan dari staff' : 'Pengajuan Anda', ME.role === 'admin' ? 'admin' : 'home') + `<main>
     ${ME.role === 'admin' ? '<div class="note">Buka pengajuan berstatus Diproses, unggah capture Flagging &amp; Estimasi Manfaat dari portal capbnk, lalu tandai Selesai.</div>' : ''}
@@ -896,6 +1292,33 @@ routes.tifd = id => {
   });
 };
 
+/* Foto profil: potong persegi di tengah, 256×256 px, JPEG ±25 KB. */
+function avatarImage(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const w = img.naturalWidth, h = img.naturalHeight, k = Math.min(w, h), N = 256, c = document.createElement('canvas'); c.width = c.height = N;
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, N, N); g.imageSmoothingQuality = 'high';
+      g.drawImage(img, (w - k) / 2, (h - k) / 2, k, k, 0, 0, N, N);
+      for (const q of [0.85, 0.75, 0.6]) { const d = c.toDataURL('image/jpeg', q); if (d.length < 120000) return res(d); }
+      rej(new Error('Foto terlalu besar.'));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('File bukan gambar yang valid.')); };
+    img.src = url;
+  });
+}
+async function setFoto(data, uid) {
+  const target = uid || ME.uid, msg = $('#pfmsg');
+  if (msg) msg.textContent = data ? 'Menyimpan foto…' : 'Menghapus foto…';
+  try {
+    await Promise.race([db.collection('users').doc(target).update(data ? { foto: data, fotoT: Date.now() } : { foto: firebase.firestore.FieldValue.delete(), fotoT: Date.now() }), new Promise((_, rej) => setTimeout(() => rej({ code: 'timeout' }), 20000))]);
+    if (target === ME.uid) { if (data) ME.foto = data; else delete ME.foto; }
+    const x = USERS.find(y => y.uid === target); if (x) { if (data) x.foto = data; else delete x.foto; }
+    addLog('Pengguna', data ? 'Foto profil diganti' : 'Foto profil dihapus', uid ? (userName(uid) || '-') : ME.nama);
+    alertBox(data ? 'Foto profil tersimpan.' : 'Foto profil dihapus.'); render(true);
+  } catch (x) { if (msg) msg.textContent = ''; alertBox('Foto belum tersimpan. ' + errText(x)); }
+}
 function compressImage(file) {
   return new Promise((res, rej) => {
     const url = URL.createObjectURL(file), img = new Image();

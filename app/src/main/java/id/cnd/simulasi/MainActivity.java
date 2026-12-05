@@ -101,8 +101,12 @@ public class MainActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (webView.canGoBack()) webView.goBack();
-                else finish();
+                // Tombol back HP mengikuti tombol kembali di aplikasi (window.appBack); "exit" = tutup aplikasi.
+                webView.evaluateJavascript("(window.appBack ? window.appBack() : 'none')", v -> {
+                    if (v != null && v.contains("ok")) return;
+                    if (v != null && v.contains("exit")) { finish(); return; }
+                    if (webView.canGoBack()) webView.goBack(); else finish();
+                });
             }
         });
 
@@ -134,6 +138,11 @@ public class MainActivity extends AppCompatActivity {
                 pm.print(jobName, adapter, new PrintAttributes.Builder()
                         .setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
             });
+        }
+
+        @JavascriptInterface
+        public void exitApp() {
+            runOnUiThread(MainActivity.this::finish);
         }
 
         @JavascriptInterface
@@ -188,6 +197,53 @@ public class MainActivity extends AppCompatActivity {
                 startActivity(Intent.createChooser(i, "Bagikan hasil TIF"));
             } catch (Exception e) {
                 runOnUiThread(() -> Toast.makeText(MainActivity.this, "Gagal membagikan gambar", Toast.LENGTH_SHORT).show());
+            }
+        }
+
+        // Bagikan file (gambar JPG / PDF hasil cetak) lewat menu bagikan Android.
+        @JavascriptInterface
+        public void shareFile(String fileName, String mime, String base64, String text) {
+            try {
+                Uri uri = cacheFile(fileName.replaceAll("[^A-Za-z0-9._-]", "_"), Base64.decode(base64, Base64.DEFAULT));
+                Intent i = new Intent(Intent.ACTION_SEND);
+                i.setType(mime);
+                i.putExtra(Intent.EXTRA_STREAM, uri);
+                if (text != null && !text.isEmpty()) i.putExtra(Intent.EXTRA_TEXT, text);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(Intent.createChooser(i, "Bagikan simulasi"));
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Gagal membagikan file", Toast.LENGTH_SHORT).show());
+            }
+        }
+
+        // Simpan file ke HP: gambar ke Pictures/SimulasiCND, PDF ke Download/SimulasiCND.
+        @JavascriptInterface
+        public void saveFile(String fileName, String mime, String base64) {
+            try {
+                byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                String name = fileName.replaceAll("[^A-Za-z0-9._-]", "_");
+                boolean isImage = mime.startsWith("image/");
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                    v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, (isImage ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DOWNLOADS) + "/SimulasiCND");
+                    Uri col = isImage ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI : MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                    Uri uri = getContentResolver().insert(col, v);
+                    if (uri == null) throw new Exception("MediaStore");
+                    try (OutputStream out = getContentResolver().openOutputStream(uri)) { out.write(bytes); }
+                    final String where = isImage ? "Galeri › Pictures/SimulasiCND" : "Download/SimulasiCND";
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this, "Tersimpan di " + where, Toast.LENGTH_LONG).show());
+                } else {
+                    Uri uri = cacheFile(name, bytes);
+                    Intent i = new Intent(Intent.ACTION_SEND);
+                    i.setType(mime);
+                    i.putExtra(Intent.EXTRA_STREAM, uri);
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(i, "Simpan / kirim file"));
+                }
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Gagal menyimpan file", Toast.LENGTH_SHORT).show());
             }
         }
 

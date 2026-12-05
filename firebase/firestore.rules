@@ -39,7 +39,8 @@ service cloud.firestore {
         || (isAdmin() && request.resource.data.role in ['staff', 'admin']);
       allow update: if isAdmin()
         || (uid == request.auth.uid && isActive()
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nama']));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nama', 'foto', 'fotoT'])
+            && (!('foto' in request.resource.data) || (request.resource.data.foto is string && request.resource.data.foto.size() < 200000)));
       allow delete: if false;
     }
 
@@ -54,9 +55,11 @@ service cloud.firestore {
     match /sims/{id} {
       allow read: if isActive() && (resource.data.by == request.auth.uid || isAdmin());
       allow create: if isActive() && request.resource.data.by == request.auth.uid;
+      // Staff boleh mengedit simulasinya sendiri (isi, hasil, tanda diedit), tetapi tidak boleh mengubah pemilik (by) atau waktu dibuat (t).
       allow update: if isAdmin()
         || (isActive() && resource.data.by == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dismissed']));
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['dismissed', 'inp', 'ok', 'reasons', 'hint', 'terima', 'diubah', 'diubahOleh']));
       allow delete: if isAdmin();
     }
 
