@@ -111,7 +111,20 @@ public class MainActivity extends AppCompatActivity {
         });
 
         if (savedInstanceState != null) webView.restoreState(savedInstanceState);
-        else webView.loadUrl(START_URL);
+        else webView.loadUrl(START_URL + routeHash(getIntent()));
+    }
+
+    // Ketuk notifikasi → buka layar Pengajuan TIF
+    private static String routeHash(Intent i) {
+        String r = i != null ? i.getStringExtra("route") : null;
+        return r != null && r.matches("[a-z-]+") ? "#" + r : "";
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String h = routeHash(intent);
+        if (!h.isEmpty() && webView != null) webView.evaluateJavascript("location.hash='" + h + "'", null);
     }
 
     @Override
@@ -130,6 +143,31 @@ public class MainActivity extends AppCompatActivity {
 
     /** Fungsi yang dipanggil dari JavaScript (window.Android). */
     private class Bridge {
+        // ===== Notifikasi pengajuan TIF untuk admin =====
+        @JavascriptInterface
+        public void notifyTif(String title, String text, int id) {
+            TifNotif.show(MainActivity.this, title, text, id);
+        }
+
+        @JavascriptInterface
+        public void startTifWatch(String apiKey, String projectId, String refreshToken, double lastT) {
+            TifNotif.start(MainActivity.this, apiKey, projectId, refreshToken, (long) lastT);
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 77);
+            });
+        }
+
+        @JavascriptInterface
+        public void stopTifWatch() {
+            TifNotif.stop(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void tifSeen(double t) {
+            TifNotif.setLastT(MainActivity.this, (long) t);
+        }
+
         @JavascriptInterface
         public void print(final String jobName) {
             runOnUiThread(() -> {

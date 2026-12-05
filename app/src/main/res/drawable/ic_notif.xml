@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ikon kecil notifikasi (lonceng, satu warna) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,22a2.4,2.4 0,0 0,2.4 -2.4h-4.8A2.4,2.4 0,0 0,12 22zM19.2,16.4V11c0,-3.3 -1.8,-6 -4.8,-6.8V3.6a2.4,2.4 0,0 0,-4.8 0v0.6C6.6,5 4.8,7.7 4.8,11v5.4L3,18.2V19h18v-0.8z" />
+</vector>
