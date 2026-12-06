@@ -278,6 +278,7 @@ function startListeners() {
   unsub.push(db.collection('config').doc('params').onSnapshot(d => { P = Object.assign({}, DEF_PARAMS, d.exists ? d.data() : {}); refresh(); }, () => {}));
   unsub.push(db.collection('config').doc('update').onSnapshot(d => { UPD = d.exists ? d.data() : null; updGate(); refresh(); }, () => {}));
   unsub.push(db.collection('config').doc('capital').onSnapshot(d => { CAPCFG = Object.assign({}, DEF_CAPCFG, d.exists ? d.data() : {}); refresh(); }, () => {}));
+  unsub.push(db.collection('config').doc('target').onSnapshot(d => { TARGET = (d.exists && d.data().map) || {}; refresh(); }, () => {}));
   const nq = isAdmin ? db.collection('nasabah').orderBy('tUpd', 'desc').limit(1500) : db.collection('nasabah').where('by', '==', ME.uid);
   unsub.push(nq.onSnapshot(snap => { NAS = snap.docs.map(d => Object.assign({ id: d.id }, d.data())); refresh(); }, () => {}));
   unsub.push(db.collection('config').doc('tpl').onSnapshot(d => { T = Object.assign({}, DEF_TPL, d.exists ? d.data() : {}); refresh(); }, () => {}));
@@ -293,7 +294,7 @@ function startListeners() {
     unsub.push(db.collection('logs').orderBy('t', 'desc').limit(300).onSnapshot(snap => { LOG = snap.docs.map(d => d.data()); refresh(); }, () => {}));
   }
 }
-const LIVE = ['home', 'riwayat', 'notif', 'admin', 'a-sim', 'a-lap', 'a-log', 'a-user', 'hasil', 'jadwal', 'cetak', 'tif', 'tifd', 'a-nas', 'a-nasd'];
+const LIVE = ['nas', 'nasd', 'a-target', 'home', 'riwayat', 'notif', 'admin', 'a-sim', 'a-lap', 'a-log', 'a-user', 'hasil', 'jadwal', 'cetak', 'tif', 'tifd', 'a-nas', 'a-nasd'];
 function refresh() { const r = location.hash.replace(/^#\/?/, '').split('/')[0] || 'home'; if (ME && LIVE.includes(r) && !document.querySelector('.sheet')) render(true); }
 const userName = uid => { const u = USERS.find(x => x.uid === uid); return u ? u.nama : null; };
 let LOGIN_MSG = '', PENDING_LOGIN_LOG = false;
@@ -585,7 +586,7 @@ routes.login = () => {
 routes.home = () => {
   const u = me(), list = mySims(), now = today();
   const thisMonth = list.filter(s => { const d = new Date(s.t); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
-  const okN = list.filter(s => s.ok).length, badN = list.length - okN, pc = problems().length + tifReady().length, tifWait = TIFS.filter(t => ['Diproses', 'Siap', 'Cek'].includes(t.status)).length;
+  const okN = list.filter(s => s.ok).length, badN = list.length - okN, late = NAS.filter(d => (u.role === 'admin' || d.by === ME.uid) && nasLate(d)).length, news = nasNews().length, pc = problems().length + tifReady().length + news + late, rejN = NAS.filter(d => (u.role === 'admin' || d.by === ME.uid) && nasRej(d)).length, nasN = NAS.filter(d => (u.role === 'admin' || d.by === ME.uid) && !d.batal && nasStage(d) !== 'cair').length, tifWait = TIFS.filter(t => ['Diproses', 'Siap', 'Cek'].includes(t.status)).length;
   app(`<header style="background:var(--navy);color:#fff;padding:14px 16px 56px;display:flex;flex-direction:column;gap:14px;box-shadow:inset 0 -4px 0 var(--red)">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <div style="display:flex;flex-direction:column;gap:1px"><b style="font-size:15px;letter-spacing:.2px">Simulasi CND <span style="color:#FF8A8A">x</span> Capital</b><span class="xs" style="color:#9FB2CC">Portal Mitra Bank Capital</span></div>
@@ -599,17 +600,20 @@ routes.home = () => {
         <span class="av" style="background:rgba(255,255,255,.18);color:#fff;width:48px;height:48px">${svg('calc', 24)}</span>
         <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b style="font-size:16px">Simulasi Baru</b><span class="small" style="color:#D6E4F7">Hitung angsuran, blokir &amp; terima bersih</span></span>${svg('back', 20).replace('M15 18l-6-6 6-6', 'M9 18l6-6-6-6')}
       </a>
-      <a href="#tif" class="item" style="padding:12px 14px"><span class="av" style="background:#FDEBD7;color:#8A4A0B">${svg('table', 20)}</span>
-        <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">Pengajuan TIF</b><span class="small muted">${u.role === 'admin' ? (tifWait ? tifWait + ' pengajuan menunggu diproses' : 'Tidak ada yang menunggu') : 'Ajukan & lihat hasil TIF nasabah'}</span></span>
-        ${tifReady().length ? `<span class="tag t-ok">${tifReady().length} HASIL BARU</span>` : (u.role === 'admin' && tifWait ? `<span class="tag t-pen">${tifWait}</span>` : '')}</a>
-      <div class="g2">
-        <div class="kpi"><span class="l">Simulasi bulan ini</span><span class="v">${thisMonth.length}</span><span class="s">Total ${list.length} simulasi</span></div>
-        <div class="kpi"><span class="l">Plafon bulan ini</span><span class="v">Rp ${jt(thisMonth.reduce((a, s) => a + num(s.inp.plafon), 0))}</span><span class="s">dari simulasi tersimpan</span></div>
-      </div>
-      <div class="g2">
-        <div class="kpi" style="background:#DDF3E6"><span class="l" style="color:var(--ok)">Bisa diproses</span><span class="v" style="color:var(--ok)">${okN}</span></div>
-        <a class="kpi" href="#notif" style="background:#FCE4E2;text-decoration:none"><span class="l" style="color:var(--bad)">Belum bisa diajukan</span><span class="v" style="color:var(--bad)">${badN}</span></a>
-      </div>
+      <section class="card" style="padding:4px 14px;gap:0">
+        <a href="#tif" class="item" style="padding:12px 0;border-radius:0"><span class="av" style="background:#FDEBD7;color:#8A4A0B">${svg('table', 20)}</span>
+          <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">Pengajuan TIF</b><span class="small muted">${u.role === 'admin' ? (tifWait ? tifWait + ' pengajuan menunggu diproses' : 'Tidak ada yang menunggu') : 'Ajukan & lihat hasil TIF nasabah'}</span></span>
+          ${tifReady().length ? `<span class="tag t-ok">${tifReady().length} HASIL BARU</span>` : (u.role === 'admin' && tifWait ? `<span class="tag t-pen">${tifWait}</span>` : '')}</a>
+        <a href="#${u.role === 'admin' ? 'a-nas' : 'nas'}" class="item" style="padding:12px 0;border-radius:0;border-top:1px solid #EEF2F7"><span class="av" style="background:#E8EEF9;color:var(--blue);position:relative">${svg('sync', 20)}${rejN ? '<i class="dot" style="position:absolute;top:-2px;right:-2px;width:10px;height:10px;border-radius:50%;background:var(--bad);border:2px solid #fff" aria-label="ada yang ditolak"></i>' : ''}</span>
+          <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">Perjalanan Nasabah</b><span class="small muted">${nasN ? nasN + ' nasabah berjalan' + (rejN ? ' · ' + rejN + ' ditolak' : '') : 'Berkas, proses bank, sampai cair'}</span></span>
+          ${news ? `<span class="tag t-bad">${news} KABAR</span>` : ''}</a>
+      </section>
+      ${capaianCard(u.role === 'admin' ? undefined : ME.uid)}
+      <section class="card" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:14px 10px">
+        <div style="display:flex;flex-direction:column;gap:3px;align-items:center;text-align:center"><span class="xs muted">Simulasi bulan ini</span><b style="font-size:20px">${thisMonth.length}</b></div>
+        <div style="display:flex;flex-direction:column;gap:3px;align-items:center;text-align:center;border-left:1px solid var(--line);border-right:1px solid var(--line)"><span class="xs muted">Bisa diproses</span><b style="font-size:20px;color:var(--ok)">${okN}</b></div>
+        <div style="display:flex;flex-direction:column;gap:3px;align-items:center;text-align:center"><span class="xs muted">Plafon bulan ini</span><b style="font-size:20px">Rp ${jt(thisMonth.reduce((a, s) => a + num(s.inp.plafon), 0))}</b></div>
+      </section>
       <section class="card" style="gap:4px"><div class="row" style="padding-bottom:4px"><b>Simulasi terakhir</b><a href="#riwayat" class="small b" style="text-decoration:none">Lihat semua</a></div>
         ${list.length ? list.slice(0, 3).map(simRow).join('') : !READY.sims ? skel(2) : '<div class="empty">Belum ada simulasi. Mulai dengan Simulasi Baru.</div>'}</section>
     </main>${nav('home')}`);
@@ -997,7 +1001,10 @@ routes.notif = () => {
     }).join('') : '<div class="empty">Tidak ada nasabah yang perlu ditindaklanjuti.</div>';
     document.querySelectorAll('[data-dis]').forEach(b => b.onclick = () => { const s = SIMS.find(x => x.id === b.dataset.dis); s.dismissed = true; db.collection('sims').doc(s.id).update({ dismissed: true }).catch(x => alertBox(x.message)); draw(); });
   };
+  const NN = nasNews(), NL = NAS.filter(d => (ME.role === 'admin' || d.by === ME.uid) && nasLate(d)), nlink = d => '#' + (ME.role === 'admin' ? 'a-nasd' : 'nasd') + '/' + d.id;
   app(hdr('Notifikasi', 'Nasabah yang perlu ditindaklanjuti', 'home') + `<main>
+    ${NN.length ? `<section style="display:flex;flex-direction:column;gap:8px"><div class="sec">KABAR NASABAH</div>${NN.map(d => { const e = (d.ev || [])[d.ev.length - 1] || {}; return `<a class="item" href="${nlink(d)}" style="flex-direction:column;align-items:stretch;gap:4px"><span class="row"><b style="font-size:14px">${esc(d.nama)}</b>${nasTag(d)}</span><span class="small" style="color:${e.k === 'rej' ? 'var(--bad)' : e.k === 'ok' ? 'var(--ok)' : 'var(--navy)'}">${esc(e.s || '')}</span><span class="xs muted">${e.t ? dShort(new Date(e.t)) + ' ' + hm(new Date(e.t)) : ''}</span></a>`; }).join('')}</section>` : ''}
+    ${NL.length ? `<section style="display:flex;flex-direction:column;gap:8px"><div class="sec">PERLU TINDAK LANJUT</div>${NL.map(d => `<a class="item" href="${nlink(d)}" style="flex-direction:column;align-items:stretch;gap:4px"><span class="row"><b style="font-size:14px">${esc(d.nama)}</b>${nasTag(d)}</span><span class="small" style="color:#8A4A0B">${esc(nasLate(d))}</span>${ME.role === 'admin' ? `<span class="xs muted">Staff: ${esc(userName(d.by) || '-')}</span>` : ''}</a>`).join('')}</section>` : ''}
     ${tifReady().length ? `<section style="display:flex;flex-direction:column;gap:8px"><div class="sec">HASIL TIF TERSEDIA</div>${tifReady().map(t => `<a class="item" href="#tifd/${t.id}"><span class="circle" style="width:38px;height:38px;border-radius:10px;background:${t.status === 'Selesai' ? '#DDF3E6' : '#FCE4E2'};color:${t.status === 'Selesai' ? 'var(--ok)' : 'var(--bad)'}">${svg(t.status === 'Selesai' ? 'check' : 'x', 20)}</span><span style="flex:1;min-width:0"><b style="font-size:14px">${esc(t.nama)}</b><div class="xs muted">Pengajuan TIF ${t.status === 'Selesai' ? 'selesai — capture siap dilihat' : 'ditolak' + (t.catatan ? ': ' + esc(t.catatan) : '')}</div></span>${tifTag(t.status)}</a>`).join('')}</section><div class="sec">SIMULASI</div>` : ''}
     <div class="chips" id="nc">${[['all', 'Semua'], ['minus', 'Masih minus'], ['usia', 'Lewat usia'], ['lain', 'Lainnya']].map(([k, l]) => `<button class="chip" data-k="${k}" data-l="${l}">${l}</button>`).join('')}</div>
     <div id="nl" style="display:flex;flex-direction:column;gap:10px"></div></main>`);
@@ -1064,7 +1071,7 @@ routes.profil = () => {
 /* ---------- admin ---------- */
 routes.admin = () => {
   const items = [['tif', 'Pengajuan TIF', 'Unggah capture hasil', 'table', '#FDEBD7', '#8A4A0B'], ['a-param', 'Parameter Produk', 'Rate, biaya, batas usia', 'sliders', '#DCE8F8', 'var(--blue)'], ['a-user', 'Kelola Pengguna', 'Staff mitra & akses', 'users', '#DDF3E6', 'var(--ok)'],
-    ['a-sim', 'Data Simulasi', 'Semua simulasi', 'table', '#FDEBD7', '#8A4A0B'], ['a-apr', 'Data Approval Capital', 'Ambil dari calc.capbnk.net', 'check', '#DDF3E6', 'var(--ok)'], ['a-nas', 'Perjalanan Nasabah', 'Berkas sampai cair', 'sync', '#FDEBD7', '#8A4A0B'], ['a-pcm', 'Pencairan Mitra Capital', 'Nasabah akad, Excel per bulan', 'chart', '#DCE8F8', 'var(--blue)'], ['a-lap', 'Laporan', 'Rekap per bulan', 'chart', '#EDE6F8', '#5B3A99'],
+    ['a-sim', 'Data Simulasi', 'Semua simulasi', 'table', '#FDEBD7', '#8A4A0B'], ['a-apr', 'Data Approval Capital', 'Ambil dari calc.capbnk.net', 'check', '#DDF3E6', 'var(--ok)'], ['a-nas', 'Perjalanan Nasabah', 'Berkas sampai cair', 'sync', '#FDEBD7', '#8A4A0B'], ['a-target', 'Target Staff', 'Target nasabah akad per bulan', 'chart', '#DDF3E6', 'var(--ok)'], ['a-pcm', 'Pencairan Mitra Capital', 'Nasabah akad, Excel per bulan', 'chart', '#DCE8F8', 'var(--blue)'], ['a-lap', 'Laporan', 'Rekap per bulan', 'chart', '#EDE6F8', '#5B3A99'],
     ['a-tpl', 'Template Cetak', 'Judul, label, biaya', 'print', '#E2E9F2', 'var(--navy)'], ['a-log', 'Log Aktivitas', 'Riwayat perubahan', 'clock', '#FCE4E2', 'var(--bad)'], ['a-upd', 'Update Aplikasi', 'Umumkan versi baru', 'bell', '#E8EEF9', 'var(--blue)'], ['a-cap', 'Pengaturan Capital', 'SAVE otomatis, kode tolak, libur', 'sliders', '#DDF3E6', 'var(--ok)']];
   app(`<header style="background:var(--navy);color:#fff;padding:14px 16px 52px;display:flex;flex-direction:column;gap:12px;box-shadow:inset 0 -4px 0 var(--red)">
       <div style="display:flex;justify-content:space-between;align-items:center"><a class="ibtn soft" href="#profil" aria-label="Kembali">${svg('back')}</a><span class="tag" style="background:var(--red);color:#fff;font-size:11px;padding:5px 10px">ADMIN</span></div>
@@ -2184,6 +2191,7 @@ function nasStatusLine(d) {
   if (st === 'approved') return { t: 'Approved ' + dShort(new Date(d.tApr)) + ' · menunggu akad', c: 'var(--ok)' };
   if (st === 'bank') {
     if (nasRej(d)) { const ks = d.cap.kode || []; return { t: 'Ditolak bank' + (ks.length ? ' · ' + ks.join(', ') + (k[ks[0]] ? ' — ' + k[ks[0]].arti : '') : ''), c: 'var(--bad)' }; }
+    if (d.cap && d.cap.ulang && d.cap.ulang === d.cap.status) return { t: 'Berkas diajukan ulang · menunggu proses bank', c: 'var(--navy)' };
     return { t: 'Di bank: ' + ((d.cap && d.cap.status) || 'Open'), c: 'var(--navy)' };
   }
   return { t: 'Berkas diajukan ' + (d.tBerkas ? dShort(new Date(d.tBerkas)) : ''), c: 'var(--navy)' };
@@ -2347,9 +2355,10 @@ function nasAsk(label, type, val, cb) {
 }
 // Admin menandai "Berkas diajukan" dari hasil simulasi
 function nasBerkasCard(s, c) {
-  if (!ME || ME.role !== 'admin') return '';
+  if (!ME) return '';
   const d = NAS.find(x => x.simId === s.id && !x.batal);
-  if (d) return `<a class="item" href="#a-nasd/${d.id}" style="gap:10px"><span style="flex:1;display:flex;flex-direction:column;gap:3px"><b class="small">Perjalanan nasabah</b><span class="xs" style="color:${nasStatusLine(d).c}">${esc(nasStatusLine(d).t)}</span></span>${nasTag(d)}</a>`;
+  if (ME.role !== 'admin' && !d) return '';
+  if (d) return `<a class="item" href="#${ME.role === 'admin' ? 'a-nasd' : 'nasd'}/${d.id}" style="gap:10px"><span style="flex:1;display:flex;flex-direction:column;gap:3px"><b class="small">Perjalanan nasabah</b><span class="xs" style="color:${nasStatusLine(d).c}">${esc(nasStatusLine(d).t)}</span></span>${nasTag(d)}</a>`;
   return `<button class="btn out" id="nberkas">${svg('check', 18)} Tandai berkas diajukan</button>`;
 }
 function nasBerkasWire(s, c) {
@@ -2374,6 +2383,84 @@ function nasBerkasWire(s, c) {
     };
   };
 }
+
+/* ===================== v1.4.0 · Sisi staff, pencapaian, target, pengingat ===================== */
+let TARGET = {};
+const monNow = () => monKey(today());
+const nasLateDays = () => +(CAPCFG && CAPCFG.remind) || 3;
+const daysSince = t => t ? Math.floor((today() - new Date(new Date(t).getFullYear(), new Date(t).getMonth(), new Date(t).getDate())) / 864e5) : 0;
+const lastEv = d => (d.ev && d.ev.length ? d.ev[d.ev.length - 1].t : d.tUpd) || 0;
+// Pengingat tindak lanjut: ditolak belum diajukan ulang, berkas belum masuk bank, approved belum akad
+function nasLate(d) {
+  const n = nasLateDays(), st = nasStage(d);
+  if (nasRej(d) && daysSince(lastEv(d)) >= n) return 'Ditolak bank ' + daysSince(lastEv(d)) + ' hari, berkas belum diajukan ulang';
+  if (st === 'berkas' && daysSince(d.tBerkas) >= n) return 'Berkas ' + daysSince(d.tBerkas) + ' hari belum masuk Capital';
+  if (st === 'approved' && daysSince(d.tApr) >= n) return 'Approved ' + daysSince(d.tApr) + ' hari, belum akad';
+  return '';
+}
+// Kabar baru untuk staff: riwayat yang lebih baru dari terakhir dilihat
+const nasNews = () => ME && ME.role !== 'admin' ? NAS.filter(d => d.by === ME.uid && lastEv(d) > (d.seen || 0)) : [];
+function nasSeen(d) { if (!d || ME.role === 'admin' || lastEv(d) <= (d.seen || 0)) return; const t = Date.now(); d.seen = t; db.collection('nasabah').doc(d.id).update({ seen: t }).catch(() => {}); }
+// Pencapaian bulan ini = nasabah akad (Tanggal Approval Pencairan) bulan berjalan
+function capaian(uid) {
+  const mk = monNow(), L = NAS.filter(d => d.tAkad && !d.batal && monKey(new Date(d.tAkad)) === mk && (!uid || d.by === uid));
+  const tm = TARGET[mk] || {}, target = uid ? +(tm[uid] || 0) : Object.values(tm).reduce((a, x) => a + (+x || 0), 0);
+  return { n: L.length, plafon: L.reduce((a, d) => a + (d.plafon || 0), 0), target };
+}
+function capaianCard(uid) {
+  const c = capaian(uid), m = today(), pct = c.target ? Math.min(100, Math.round(c.n / c.target * 100)) : 0;
+  return `<a class="card" href="#${ME.role === 'admin' ? 'a-target' : 'nas'}" style="gap:8px;text-decoration:none;color:inherit">
+    <div class="row"><b class="small">Pencapaian ${BLNL[m.getMonth()]} · nasabah akad</b>${c.target ? `<span class="xs muted">target ${c.target}</span>` : ''}</div>
+    <div style="display:flex;align-items:baseline;gap:8px"><b style="font-size:26px">${c.n}</b>${c.target ? `<span class="small muted">dari ${c.target} nasabah</span>` : '<span class="small muted">nasabah</span>'}<span style="flex:1"></span><b class="small">Rp ${jt(c.plafon)}</b></div>
+    ${c.target ? `<div style="height:8px;border-radius:4px;background:#E8EEF9" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div style="height:8px;border-radius:4px;background:${pct >= 100 ? 'var(--ok)' : 'var(--blue)'};width:${Math.max(3, pct)}%"></div></div>` : ''}</a>`;
+}
+// Staff: Nasabah Saya
+let NASS_TAB = 'berkas';
+routes.nas = () => {
+  if (ME.role === 'admin') return go('a-nas');
+  const L = NAS.filter(d => d.by === ME.uid), c = nasCounts(L), list = L.filter(d => nasStage(d) === NASS_TAB).sort((a, b) => (nasRej(b) - nasRej(a)) || lastEv(b) - lastEv(a));
+  app(hdr('Nasabah Saya', 'Perjalanan berkas sampai cair', 'home') + `<main>
+    ${nasStageBar(c, NASS_TAB, 'nst')}
+    <div style="display:flex;flex-direction:column;gap:8px">${list.map(d => nasRow(d).replace('<span class="row"><b', `<span class="row"><b${lastEv(d) > (d.seen || 0) ? ' data-new' : ''}`)).join('') || `<div class="empty">${L.length ? 'Tidak ada nasabah di tahap ini.' : 'Belum ada. Nasabah muncul di sini setelah admin menandai berkas Anda diajukan.'}</div>`}</div>
+    ${c.batal ? `<span class="xs muted">${c.batal} nasabah batal tidak ditampilkan.</span>` : ''}</main>${nav('home')}`);
+  document.querySelectorAll('#nst button').forEach(b => b.onclick = () => { NASS_TAB = b.dataset.k; render(true); });
+  document.querySelectorAll('[data-new]').forEach(b => { b.insertAdjacentHTML('beforeend', ' <span class="tag t-bad" style="margin-left:4px;vertical-align:2px">BARU</span>'); });
+};
+routes.nasd = id => {
+  const d = NAS.find(x => x.id === id); if (!d) return go('nas');
+  const s = nasStatusLine(d), late = nasLate(d);
+  app(hdr(d.nama, d.ticket ? 'Tiket ' + d.ticket : 'Berkas di admin', 'nas') + `<main>
+    <section class="hero" style="background:${nasRej(d) ? 'var(--bad)' : nasStage(d) === 'cair' ? 'var(--ok)' : 'var(--navy)'};gap:6px">
+      <div class="small" style="opacity:.85">STATUS SEKARANG</div><div style="font-size:22px;font-weight:800">${{ berkas: 'Berkas diajukan', bank: nasRej(d) ? 'Ditolak bank' : 'Proses Bank', approved: 'Approved', proses: 'Proses Cair', cair: 'Sudah cair', batal: 'Batal' }[nasStage(d)]}</div>
+      <div class="small">${esc(s.t)}</div></section>
+    ${late ? `<div class="note" style="color:#8A4A0B">${esc(late)}.</div>` : ''}
+    ${nasKodeCard(d)}
+    <section class="card" style="gap:6px"><h2>PERJALANAN</h2>${nasSteps(d)}</section>
+    <section class="card" style="gap:6px">${[['Plafon', d.plafon ? rp(d.plafon) : '-'], ['Tipe', d.tipe || '-']].map(([k, v]) => `<div class="row small"><span class="k">${k}</span><b>${esc(v)}</b></div>`).join('')}${d.simId && SIMS.find(x => x.id === d.simId) ? `<a class="small b" href="#hasil/${d.simId}">Buka simulasi ›</a>` : ''}</section>
+    <section class="card" style="gap:6px"><h2>KABAR DARI ADMIN</h2>${(d.ev || []).slice().reverse().map(e => `<div style="display:flex;flex-direction:column;gap:2px;padding:6px 0;border-bottom:1px solid var(--line)"><span class="small" style="color:${e.k === 'rej' ? 'var(--bad)' : e.k === 'ok' ? 'var(--ok)' : 'var(--navy)'}">${esc(e.s)}</span><span class="xs muted">${dShort(new Date(e.t))} ${hm(new Date(e.t))}</span></div>`).join('') || '<span class="small muted">Belum ada.</span>'}</section></main>`);
+  nasSeen(d);
+};
+// Admin: target staff per bulan (config/target {map: {'2026-12': {uid: n}}})
+routes['a-target'] = () => {
+  const m0 = today(), months = [0, 1].map(i => monKey(new Date(m0.getFullYear(), m0.getMonth() + i, 1)));
+  let mk = routes['a-target'].mk || months[0];
+  const staff = USERS.filter(u => u.aktif && !u.movedTo && u.role !== 'admin').sort((x, y) => x.nama.localeCompare(y.nama));
+  const tm = TARGET[mk] || {}, akad = uid => NAS.filter(d => d.tAkad && !d.batal && d.by === uid && monKey(new Date(d.tAkad)) === mk).length;
+  app(hdr('Target Staff', 'Pencapaian dihitung saat akad', 'admin') + `<main>
+    <div class="chips" id="tgm">${months.map(k => `<button class="chip${k === mk ? ' on' : ''}" data-k="${k}">${monLbl(k)}</button>`).join('')}</div>
+    ${capaianCard()}
+    <section class="card" style="gap:10px"><h2>TARGET NASABAH AKAD · ${monLbl(mk).toUpperCase()}</h2>
+      ${staff.map(u => `<label class="row" style="gap:12px"><span style="flex:1;min-width:0"><b class="small">${esc(u.nama)}</b><br><span class="xs muted">Akad ${akad(u.uid)}${tm[u.uid] ? ' dari ' + tm[u.uid] : ''}</span></span><input data-u="${u.uid}" inputmode="numeric" value="${tm[u.uid] || ''}" placeholder="0" style="width:72px;height:40px;border:1px solid var(--field);border-radius:10px;text-align:center;font:inherit"></label>`).join('') || '<span class="small muted">Belum ada akun staff.</span>'}
+      <span class="xs muted" id="tgs" role="status">Kosongkan bila staff tidak punya target. Staff melihat targetnya sendiri di Beranda.</span>
+      <button class="btn" id="tgok">Simpan target</button></section></main>`);
+  document.querySelectorAll('#tgm .chip').forEach(b => b.onclick = () => { routes['a-target'].mk = b.dataset.k; render(true); });
+  document.querySelectorAll('[data-u]').forEach(i => i.oninput = () => { i.value = i.value.replace(/\D/g, '').slice(0, 3); });
+  $('#tgok').onclick = async () => {
+    const v = {}; document.querySelectorAll('[data-u]').forEach(i => { if (+i.value) v[i.dataset.u] = +i.value; });
+    try { await db.collection('config').doc('target').set({ map: Object.assign({}, TARGET, { [mk]: v }) }); TARGET = Object.assign({}, TARGET, { [mk]: v }); addLog('Parameter', 'Target staff ' + monLbl(mk), Object.keys(v).length + ' staff'); alertBox('Target disimpan.'); render(true); }
+    catch (x) { $('#tgs').textContent = 'Gagal: ' + errText(x); }
+  };
+};
 
 /* ---------- Update aplikasi ---------- */
 const UPD_URL = 'https://github.com/AnandaPutraRamadhan/simulasi-cnd/releases/latest/download/SimulasiCND.apk';
@@ -2447,6 +2534,8 @@ routes['a-cap'] = () => {
       ${tg('cdd', c.dedupe, 'Cegah pengajuan ganda', 'Sebelum SAVE, Report TIF hari ini diperiksa. Bila NIP sudah ada, tidak diajukan lagi, langsung diambil hasilnya.')}
       <div class="note">Setelah SAVE, hasil diambil di latar belakang (cek tiap 15 detik, maksimal ±5 menit). Halaman Capital boleh ditutup. Password tidak pernah disimpan aplikasi.</div>
       </section>
+    <section class="card" style="gap:10px"><h2>PENGINGAT TINDAK LANJUT</h2>
+      <label class="row" style="gap:12px"><span style="flex:1"><b class="small">Ingatkan setelah</b><br><span class="xs muted">Ditolak belum diajukan ulang, berkas belum masuk Capital, atau approved belum akad. Tampil di lonceng admin &amp; staff.</span></span><input id="crm" inputmode="numeric" value="${nasLateDays()}" style="width:64px;height:40px;border:1px solid var(--field);border-radius:10px;text-align:center;font:inherit"><span class="small">hari</span></label></section>
     <section class="card" style="gap:10px"><h2>KAMUS KODE TOLAK BANK</h2>
       <span class="xs muted">Satu kode per baris: <b>KODE | arti | langkah perbaikan</b>. Kode dikenali dari kolom STATUS Data Pengajuan (contoh PM1). Arti &amp; langkah tampil ke staff.</span>
       <textarea id="ckd" rows="5" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:13px">${esc(Object.entries(KODE()).map(([k, v]) => k + ' | ' + v.arti + ' | ' + (v.langkah || '')).join('\n'))}</textarea></section>
@@ -2461,7 +2550,7 @@ routes['a-cap'] = () => {
     const libur = $('#clb').value.split(/[\s,]+/).map(x => x.trim()).filter(Boolean);
     if (bad.length) return ($('#cm').textContent = 'Baris kamus tidak sesuai format: ' + bad[0]);
     if (libur.some(x => !/^\d{4}-\d{2}-\d{2}$/.test(x))) return ($('#cm').textContent = 'Tanggal libur harus berformat 2026-12-25.');
-    const d = Object.assign({}, CAPCFG, { autoSave: $('#cas').checked, dedupe: $('#cdd').checked, kode, libur: [...new Set(libur)].sort(), t: Date.now(), by: ME.uid });
+    const d = Object.assign({}, CAPCFG, { autoSave: $('#cas').checked, dedupe: $('#cdd').checked, kode, libur: [...new Set(libur)].sort(), remind: Math.max(1, Math.min(60, parseInt($('#crm').value, 10) || 3)), t: Date.now(), by: ME.uid });
     try { await db.collection('config').doc('capital').set(d); CAPCFG = Object.assign({}, DEF_CAPCFG, d); addLog('Parameter', 'Pengaturan Capital', (d.autoSave ? 'SAVE otomatis' : 'SAVE manual') + ' · ' + (d.dedupe ? 'cegah ganda' : 'tanpa cek ganda')); alertBox('Pengaturan disimpan.'); }
     catch (x) { $('#cm').textContent = 'Gagal: ' + errText(x); }
   };
