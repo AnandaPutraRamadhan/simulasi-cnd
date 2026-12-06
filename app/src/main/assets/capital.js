@@ -5,7 +5,7 @@
   if (window.__capRun) return;
   window.__capRun = true;
   var T = window.__CAPTASK || {};
-  var B = window.CapBridge || { status: function () {}, phase: function () {}, done: function () {} };
+  var B = window.CapBridge || { status: function () {}, phase: function () {}, put: function () {}, done: function () {} };
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   var say = function (m) { try { B.status(m); } catch (e) {} };
   var $q = function (s, root) { return (root || document).querySelector(s); };
@@ -137,20 +137,46 @@
     }
     finish({ ok: false, timeout: true, nip: T.nip });
   }
+  // Sudah diajukan hari ini? (mencegah pengajuan ganda bila admin menekan "Ajukan" dua kali)
+  async function alreadyToday() {
+    say('Memeriksa Report TIF hari ini…');
+    await goView('RPT-TIF', '#list-report-request-tif-table');
+    T.mitra = ($q('#CompanyMitraId') || {}).value || T.mitra || '';
+    var d = ymd(new Date());
+    var rows = await reportRows(d, d, T.nip, T.mitra);
+    return rows.some(function (r) { return norm(r.NoPensiun) === norm(T.nip); });
+  }
+  function handoff() {
+    if (T.bg && B.handoff) { say('Tersimpan. Hasil diambil di latar belakang…'); B.handoff(JSON.stringify({ nip: T.nip, mitra: T.mitra || '' })); return true; }
+    return false;
+  }
   async function tif() {
     if ((T.phase || 'submit') === 'submit') {
-      say('Membuka Pengajuan TIF…');
-      await goView('DE-TIF', '#btnAdd');
-      T.mitra = ($q('#CompanyMitraId') || {}).value || '';
-      $q('#btnAdd').click();
-      var nip = await waitFor(function () { var e = $q('#ModalForm #NIP'); return vis(e) && e; }, 10000);
-      if (!nip) throw { msg: 'Form Request Pengajuan TIF tidak terbuka.' };
-      await sleep(400);
-      fill('#NIP', T.nip); fill('#Nama', T.nama); fill('#NIK', T.nik);
-      say('Data sudah diisi. Periksa, lalu tekan SAVE di form ini.');
-      await waitSave();
+      var dup = false;
+      if (T.dedupe) { try { dup = await alreadyToday(); } catch (e) { if (e && e.expired) throw e; } }
+      if (dup) {
+        say('NIP ini sudah diajukan hari ini. Tidak diajukan ulang, langsung mengambil hasil.');
+      } else {
+        say('Membuka Pengajuan TIF…');
+        await goView('DE-TIF', '#btnAdd');
+        T.mitra = ($q('#CompanyMitraId') || {}).value || T.mitra || '';
+        $q('#btnAdd').click();
+        var nip = await waitFor(function () { var e = $q('#ModalForm #NIP'); return vis(e) && e; }, 10000);
+        if (!nip) throw { msg: 'Form Request Pengajuan TIF tidak terbuka.' };
+        await sleep(400);
+        fill('#NIP', T.nip); fill('#Nama', T.nama); fill('#NIK', T.nik);
+        var saved = waitSave();
+        if (T.autoSave) {
+          await sleep(700);
+          var btn = $q('#ModalForm #btn-SaveModal') || $q('#btn-SaveModal');
+          if (vis(btn)) { say('Menekan SAVE…'); btn.click(); }
+          else say('Tombol SAVE tidak ditemukan. Tekan SAVE di form ini.');
+        } else say('Data sudah diisi. Periksa, lalu tekan SAVE di form ini.');
+        await saved;
+        await sleep(1200); closeSwal();
+      }
       T.phase = 'check'; try { B.phase('check'); B.put('nip', T.nip); } catch (e) {}
-      await sleep(1200); closeSwal();
+      if (handoff()) return;
     }
     await check();
   }

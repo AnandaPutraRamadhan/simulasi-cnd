@@ -117,7 +117,7 @@ public class MainActivity extends AppCompatActivity {
     // Ketuk notifikasi → buka layar Pengajuan TIF
     private static String routeHash(Intent i) {
         String r = i != null ? i.getStringExtra("route") : null;
-        return r != null && r.matches("[a-z-]+") ? "#" + r : "";
+        return r != null && r.matches("[a-z-]+(/[A-Za-z0-9_-]+)?") ? "#" + r : "";
     }
 
     @Override
@@ -127,9 +127,25 @@ public class MainActivity extends AppCompatActivity {
         if (!h.isEmpty() && webView != null) webView.evaluateJavascript("location.hash='" + h + "'", null);
     }
 
+    /** Aktivitas yang sedang terbuka (untuk memberi tahu halaman saat hasil TIF latar belakang selesai). */
+    static java.lang.ref.WeakReference<MainActivity> LIVE = new java.lang.ref.WeakReference<>(null);
+
+    void pingCapital() {
+        runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript("window.onCapital && window.onCapital()", null); });
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        LIVE = new java.lang.ref.WeakReference<>(null);
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        LIVE = new java.lang.ref.WeakReference<>(this);
+        if (TifCheckService.hasResults(this) && webView != null)
+            webView.evaluateJavascript("window.onCapital && window.onCapital()", null);
         // Hasil dari portal Capital (CapitalActivity) → beri tahu halaman aplikasi
         if (CapitalActivity.pendingResult != null && webView != null)
             webView.evaluateJavascript("window.onCapital && window.onCapital()", null);
@@ -208,6 +224,19 @@ public class MainActivity extends AppCompatActivity {
             i.putExtra("task", taskJson);
             runOnUiThread(() -> startActivity(i));
         }
+
+        /** Semua hasil Capital yang menunggu: dari halaman Capital + dari pengecekan latar belakang. */
+        @JavascriptInterface
+        public String capitalResults() {
+            org.json.JSONArray a = TifCheckService.takeResults(MainActivity.this);
+            String r = CapitalActivity.pendingResult;
+            CapitalActivity.pendingResult = null;
+            if (r != null) { try { a.put(new JSONObject(r)); } catch (Exception ignored) { } }
+            return a.toString();
+        }
+
+        @JavascriptInterface
+        public int capitalQueue() { return TifCheckService.queueSize(MainActivity.this); }
 
         @JavascriptInterface
         public String capitalResult() {

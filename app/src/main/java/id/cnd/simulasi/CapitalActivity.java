@@ -196,6 +196,23 @@ public class CapitalActivity extends AppCompatActivity {
             try { if ("nip".equals(k)) task.put(k, v); } catch (Exception ignored) { }
         }
 
+        /** SAVE berhasil: pengecekan hasil dipindah ke layanan latar belakang, halaman ditutup. */
+        @JavascriptInterface
+        public void handoff(String json) {
+            if (finished) return;
+            finished = true;
+            String nip = task.optString("nip"), mitra = "";
+            try { JSONObject o = new JSONObject(json); nip = o.optString("nip", nip); mitra = o.optString("mitra", ""); } catch (Exception ignored) { }
+            TifCheckService.enqueue(CapitalActivity.this, task.optString("tifId"), task.optString("nama"), nip, mitra);
+            try {
+                JSONObject r = new JSONObject();
+                r.put("mode", "tif"); r.put("tifId", task.optString("tifId")); r.put("ok", false);
+                r.put("queued", true); r.put("phase", "check"); r.put("nip", nip);
+                pendingResult = r.toString();
+            } catch (Exception ignored) { }
+            runOnUiThread(CapitalActivity.this::finish);
+        }
+
         @JavascriptInterface
         public void done(String json) {
             if (finished) return;

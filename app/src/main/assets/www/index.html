@@ -266,6 +266,7 @@ function startListeners() {
   const isAdmin = ME.role === 'admin';
   unsub.push(db.collection('config').doc('params').onSnapshot(d => { P = Object.assign({}, DEF_PARAMS, d.exists ? d.data() : {}); refresh(); }, () => {}));
   unsub.push(db.collection('config').doc('update').onSnapshot(d => { UPD = d.exists ? d.data() : null; updGate(); refresh(); }, () => {}));
+  if (isAdmin) unsub.push(db.collection('config').doc('capital').onSnapshot(d => { CAPCFG = Object.assign({}, DEF_CAPCFG, d.exists ? d.data() : {}); }, () => {}));
   unsub.push(db.collection('config').doc('tpl').onSnapshot(d => { T = Object.assign({}, DEF_TPL, d.exists ? d.data() : {}); refresh(); }, () => {}));
   const q = isAdmin ? db.collection('sims').orderBy('t', 'desc').limit(1000) : db.collection('sims').where('by', '==', ME.uid);
   unsub.push(q.onSnapshot(snap => { SIMS = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.t - a.t); READY.sims = true; refresh(); },
@@ -1048,7 +1049,7 @@ routes.profil = () => {
 routes.admin = () => {
   const items = [['tif', 'Pengajuan TIF', 'Unggah capture hasil', 'table', '#FDEBD7', '#8A4A0B'], ['a-param', 'Parameter Produk', 'Rate, biaya, batas usia', 'sliders', '#DCE8F8', 'var(--blue)'], ['a-user', 'Kelola Pengguna', 'Staff mitra & akses', 'users', '#DDF3E6', 'var(--ok)'],
     ['a-sim', 'Data Simulasi', 'Semua simulasi', 'table', '#FDEBD7', '#8A4A0B'], ['a-apr', 'Data Approval Capital', 'Ambil dari calc.capbnk.net', 'check', '#DDF3E6', 'var(--ok)'], ['a-lap', 'Laporan', 'Rekap per bulan', 'chart', '#EDE6F8', '#5B3A99'],
-    ['a-tpl', 'Template Cetak', 'Judul, label, biaya', 'print', '#E2E9F2', 'var(--navy)'], ['a-log', 'Log Aktivitas', 'Riwayat perubahan', 'clock', '#FCE4E2', 'var(--bad)'], ['a-upd', 'Update Aplikasi', 'Umumkan versi baru', 'bell', '#E8EEF9', 'var(--blue)']];
+    ['a-tpl', 'Template Cetak', 'Judul, label, biaya', 'print', '#E2E9F2', 'var(--navy)'], ['a-log', 'Log Aktivitas', 'Riwayat perubahan', 'clock', '#FCE4E2', 'var(--bad)'], ['a-upd', 'Update Aplikasi', 'Umumkan versi baru', 'bell', '#E8EEF9', 'var(--blue)'], ['a-cap', 'Pengaturan Capital', 'SAVE otomatis & cegah ganda', 'sliders', '#DDF3E6', 'var(--ok)']];
   app(`<header style="background:var(--navy);color:#fff;padding:14px 16px 52px;display:flex;flex-direction:column;gap:12px;box-shadow:inset 0 -4px 0 var(--red)">
       <div style="display:flex;justify-content:space-between;align-items:center"><a class="ibtn soft" href="#profil" aria-label="Kembali">${svg('back')}</a><span class="tag" style="background:var(--red);color:#fff;font-size:11px;padding:5px 10px">ADMIN</span></div>
       <div><h1 style="margin:0;font-size:20px">Panel Admin</h1><div class="small" style="color:#C3CEDF">Kelola produk, pengguna &amp; data simulasi</div></div></header>
@@ -1369,7 +1370,7 @@ const hm = d => String(d.getHours()).padStart(2, '0') + '.' + String(d.getMinute
 
 function tifRow(t) {
   return `<a class="item" href="#tifd/${t.id}" style="flex-direction:column;align-items:stretch;gap:6px">
-    <span class="row"><b style="font-size:14px">${esc(t.nama)}</b>${tifTag(stOf(t))}</span>
+    <span class="row"><b style="font-size:14px">${esc(t.nama)}</b><span style="display:flex;gap:6px">${ME.role === 'admin' && t.status === 'Diproses' && t.cap && t.cap.submitted ? '<span class="tag t-blu">DI CAPITAL</span>' : ''}${tifTag(stOf(t))}</span></span>
     <span class="row small"><span class="muted">NIP ${esc(t.nip)}</span><span class="muted">${dShort(new Date(t.t))}</span></span>
     ${ME.role === 'admin' ? `<span class="xs muted">Diajukan oleh ${esc(userName(t.by) || t.byNama || '-')}</span>` : ''}</a>`;
 }
@@ -1650,29 +1651,54 @@ function shareImages(list, t) {
 /* ---------- Portal Capital (khusus admin, aplikasi Android) ---------- */
 const HAS_CAP = () => !!(window.Android && Android.capitalOpen);
 const fmtEst = s => String(s || '').replace(/\d[\d.,]{3,}/g, m => { const n = +m.replace(/[.,](\d{2}|\d{4})$/, '').replace(/[.,]/g, ''); return n ? rp(n) : m; });
+const DEF_CAPCFG = { autoSave: true, dedupe: true };
+let CAPCFG = Object.assign({}, DEF_CAPCFG);
 function capOpenTif(t, phase) {
   if (!HAS_CAP()) return alertBox('Ajukan ke Capital hanya tersedia di aplikasi Android.');
-  Android.capitalOpen(JSON.stringify({ mode: 'tif', tifId: t.id, nip: t.nip, nama: t.nama, nik: t.nik, phase: phase || 'submit', days: phase === 'check' ? 2 : 0 }));
+  phase = phase || 'submit';
+  const open = () => Android.capitalOpen(JSON.stringify({ mode: 'tif', tifId: t.id, nip: t.nip, nama: t.nama, nik: t.nik, phase, days: phase === 'check' ? 2 : 0,
+    autoSave: !!CAPCFG.autoSave, dedupe: !!CAPCFG.dedupe, bg: !!Android.capitalResults }));
+  if (phase !== 'submit' || !CAPCFG.autoSave) return open();
+  const el = document.createElement('div'); el.className = 'sheet';
+  el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="cft"><h2 id="cft" style="margin:0;font-size:17px">Ajukan TIF ke Capital?</h2>
+    <div class="card" style="gap:6px;padding:12px;box-shadow:none;border:1px solid var(--line)">
+      ${[['Nama', t.nama], ['NIP / No Pensiun', t.nip], ['NIK', t.nik]].map(([k, v]) => `<div class="row small"><span class="k">${k}</span><b>${esc(v || '-')}</b></div>`).join('')}</div>
+    <span class="xs muted">Aplikasi mengisi form dan menekan SAVE otomatis${CAPCFG.dedupe ? ', setelah memastikan NIP ini belum diajukan hari ini' : ''}. Setelah tersimpan, halaman Capital boleh ditutup: hasil diambil di latar belakang dan Anda diberi notifikasi.</span>
+    <button class="btn" id="cfo">Ya, ajukan</button><button class="btn ghost sm" id="cfc">Batal</button></div>`;
+  document.body.appendChild(el);
+  const close = () => el.remove();
+  el.addEventListener('click', e => { if (e.target === el) close(); });
+  $('#cfc').onclick = close; $('#cfo').onclick = () => { close(); open(); };
 }
 window.onCapital = () => {
-  let r = null; try { r = JSON.parse((window.Android && Android.capitalResult && Android.capitalResult()) || 'null'); } catch (e) {}
-  if (!r || !ME || ME.role !== 'admin') return;
-  if (r.mode === 'tif') capTifResult(r); else if (r.mode === 'approval') capAprResult(r);
+  if (!ME || ME.role !== 'admin' || !window.Android) return;
+  let list = [];
+  try {
+    if (Android.capitalResults) list = JSON.parse(Android.capitalResults() || '[]');
+    else { const r = JSON.parse(Android.capitalResult() || 'null'); if (r) list = [r]; }
+  } catch (e) {}
+  (async () => { for (const r of list) { if (r.mode === 'tif') await capTifResult(r, list.length > 1); else if (r.mode === 'approval') capAprResult(r); } })();
 };
-async function capTifResult(r) {
+async function capTifResult(r, many) {
   const t = TIFS.find(x => x.id === r.tifId); if (!t) return alertBox('Pengajuan TIF tidak ditemukan.');
+  const here = location.hash === '#tifd/' + t.id;
   const ref = db.collection('tif').doc(t.id), now = Date.now(), newNip = r.nip && r.nip !== t.nip ? r.nip : null;
   const mark = async extra => {
     const cap = Object.assign({}, t.cap || {}, { submitted: true, at: now }, extra || {});
     await ref.update(Object.assign({ cap }, newNip ? { nip: newNip } : {})); t.cap = cap; if (newNip) t.nip = newNip;
   };
   try {
-    if (r.cancel) {
+    if (r.queued) {
+      await mark();
+      alertBox('Tersimpan di Capital. Hasil ' + t.nama + ' diambil di latar belakang.');
+      if (here) routes.tifd(t.id); else refresh();
+      return;
+    } else if (r.cancel) {
       if (r.phase === 'check') { await mark(); alertBox('Pengajuan sudah tersimpan di Capital. Tekan "Cek hasil lagi" untuk mengambil hasilnya.'); }
       else alertBox('Pengajuan ke Capital dibatalkan.');
     } else if (!r.ok) {
       if (r.timeout || r.phase === 'check') await mark();
-      alertBox(r.timeout ? 'Hasil belum keluar dalam ±3 menit. Tekan "Cek hasil lagi" beberapa saat lagi.' : 'Capital: ' + (r.err || 'gagal'));
+      alertBox(r.timeout ? 'Hasil ' + t.nama + ' belum keluar. Tekan "Cek hasil lagi" beberapa saat lagi.' : r.bg ? t.nama + ': ' + (r.err || 'gagal') : 'Capital: ' + (r.err || 'gagal'));
     } else if (r.imgErr || !r.flagImg || !r.estImg) {
       await mark({ reffId: r.reffId || '' });
       alertBox('Hasil ada di Capital, tetapi gambar gagal diunduh (' + (r.imgErr || '-') + '). Tekan "Ambil ulang".');
@@ -1686,10 +1712,11 @@ async function capTifResult(r) {
       await ref.update(Object.assign({ cap, status: st, catatan: '', files }, newNip ? { nip: newNip } : {}));
       Object.assign(t, { cap, status: st, catatan: '', files }); if (newNip) t.nip = newNip;
       addLog('TIF', 'Hasil diambil dari Capital', t.nama + ' · ' + (r.notFound ? 'Perlu dicek' : 'Siap dikirim'));
-      alertBox(r.notFound ? 'Data tidak ditemukan di Capital. Periksa NIP, lalu tolak atau ajukan ulang.' : 'Hasil TIF diambil. Periksa, lalu tekan "Kirim ke staff".');
+      alertBox(r.bg ? 'Hasil TIF ' + t.nama + (r.notFound ? ' perlu dicek.' : ' siap dicek.') : r.notFound ? 'Data tidak ditemukan di Capital. Periksa NIP, lalu tolak atau ajukan ulang.' : 'Hasil TIF diambil. Periksa, lalu tekan "Kirim ke staff".');
     }
   } catch (x) { alertBox('Gagal menyimpan hasil: ' + errText(x)); }
-  if (location.hash === '#tifd/' + t.id) routes.tifd(t.id); else go('tifd/' + t.id);
+  // hasil latar belakang tidak memindahkan layar admin
+  if (here) routes.tifd(t.id); else if (r.bg || many) refresh(); else go('tifd/' + t.id);
 }
 function adminTifSection(t, have) {
   const c = t.cap || {}, st = t.status, cap = HAS_CAP();
@@ -1698,7 +1725,8 @@ function adminTifSection(t, have) {
     ${c.at ? `<span class="xs muted">Diambil otomatis dari Capital · ${dShort(new Date(c.at))} ${hm(new Date(c.at))}</span>` : ''}` : '';
   let body = '', btns = '';
   if (st === 'Diproses') {
-    body = c.submitted ? 'Sudah diajukan ke Capital, hasil belum diambil.' : `Tekan <b>Ajukan ke Capital</b>: form terisi otomatis, Anda cek lalu tekan SAVE, hasil diambil otomatis. Bisa juga unggah capture manual (${(t.files ? Object.keys(t.files).length : 0)}/2).`;
+    const q = cap && Android.capitalQueue && Android.capitalQueue() > 0 && c.submitted;
+    body = c.submitted ? (q ? 'Sudah tersimpan di Capital. <b>Hasil sedang diambil di latar belakang</b>, Anda akan diberi notifikasi.' : 'Sudah diajukan ke Capital, hasil belum diambil.') : `Tekan <b>Ajukan ke Capital</b>: ${CAPCFG.autoSave ? 'form terisi dan SAVE ditekan otomatis' : 'form terisi otomatis, Anda cek lalu tekan SAVE'}, hasil diambil otomatis. Bisa juga unggah capture manual (${(t.files ? Object.keys(t.files).length : 0)}/2).`;
     btns = cap ? (c.submitted ? `<button class="btn" id="capchk">Cek hasil lagi</button><button class="btn out sm" id="capsub">Ajukan ulang ke Capital</button>` : `<button class="btn" id="capsub">${svg('share', 18)} Ajukan ke Capital</button>`)
       : '<div class="note">Ajukan ke Capital hanya tersedia di aplikasi Android.</div>';
   } else if (st === 'Siap') {
@@ -2009,6 +2037,22 @@ routes['a-upd'] = () => {
     const d = { ver, note: $('#un').value.trim(), wajib: $('#uw').checked, t: Date.now(), by: ME.uid, byNama: ME.nama };
     try { await db.collection('config').doc('update').set(d); UPD = d; addLog('Parameter', 'Umumkan update aplikasi', ver + (d.wajib ? ' (wajib)' : '')); alertBox('Update ' + ver + ' diumumkan.'); render(true); }
     catch (x) { $('#um').textContent = 'Gagal: ' + errText(x); }
+  };
+};
+routes['a-cap'] = () => {
+  const c = CAPCFG, tg = (id, on, t, d) => `<label class="row" style="gap:12px;align-items:center;cursor:pointer"><span><b class="small">${t}</b><br><span class="xs muted">${d}</span></span><input type="checkbox" id="${id}" ${on ? 'checked' : ''} style="width:22px;height:22px;flex-shrink:0"></label>`;
+  app(hdr('Pengaturan Capital', 'Pengajuan TIF ke calc.capbnk.net', 'admin') + `<main>
+    <section class="card" style="gap:12px"><h2>PENGAJUAN TIF</h2>
+      ${tg('cas', c.autoSave, 'SAVE otomatis', 'Aplikasi menekan SAVE setelah Anda menyetujui nama, NIP, dan NIK. Matikan bila ingin memeriksa form di Capital dulu.')}
+      <div class="hr"></div>
+      ${tg('cdd', c.dedupe, 'Cegah pengajuan ganda', 'Sebelum SAVE, Report TIF hari ini diperiksa. Bila NIP sudah ada, tidak diajukan lagi, langsung diambil hasilnya.')}
+      <div class="note">Setelah SAVE, hasil diambil di latar belakang (cek tiap 15 detik, maksimal ±5 menit). Halaman Capital boleh ditutup. Password tidak pernah disimpan aplikasi.</div>
+      <span class="xs muted" id="cm" role="status"></span>
+      <button class="btn" id="cok">Simpan pengaturan</button></section></main>`);
+  $('#cok').onclick = async () => {
+    const d = { autoSave: $('#cas').checked, dedupe: $('#cdd').checked, t: Date.now(), by: ME.uid };
+    try { await db.collection('config').doc('capital').set(d); CAPCFG = Object.assign({}, DEF_CAPCFG, d); addLog('Parameter', 'Pengaturan Capital', (d.autoSave ? 'SAVE otomatis' : 'SAVE manual') + ' · ' + (d.dedupe ? 'cegah ganda' : 'tanpa cek ganda')); alertBox('Pengaturan disimpan.'); }
+    catch (x) { $('#cm').textContent = 'Gagal: ' + errText(x); }
   };
 };
 function boot(tries) {

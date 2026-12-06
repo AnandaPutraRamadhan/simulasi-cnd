@@ -41,10 +41,12 @@ public final class TifNotif {
         }
     }
 
-    static void show(Context c, String title, String text, int id) {
+    static void show(Context c, String title, String text, int id) { show(c, title, text, id, "tif"); }
+
+    static void show(Context c, String title, String text, int id, String route) {
         ensureChannel(c);
         Intent open = new Intent(c, MainActivity.class);
-        open.putExtra("route", "tif");
+        open.putExtra("route", route);
         open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
         PendingIntent pi = PendingIntent.getActivity(c, id, open, flags);
