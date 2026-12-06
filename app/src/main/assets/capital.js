@@ -215,6 +215,31 @@
     finish({ ok: true, from: T.from, to: T.to, heads: heads, rows: rows });
   }
 
+  /* ---------- Report Pencairan Mitra (RPT-PCM) ----------
+     Filter "Tanggal Pengajuan" di menu ini sebenarnya menyaring Tanggal Approval Pencairan (= tanggal akad). */
+  async function pcm() {
+    say('Membuka Report Pencairan Mitra…');
+    await goView('RPT-PCM', '#TanggalPengajuanStart');
+    var uid = ($q('#sessionuserid') || {}).value || '', ranges = T.ranges || [], heads = [], all = [];
+    for (var i = 0; i < ranges.length; i++) {
+      var a = ranges[i][0], b = ranges[i][1];
+      say('Mengambil pencairan ' + a + ' s.d. ' + b + (ranges.length > 1 ? ' (' + (i + 1) + '/' + ranges.length + ')' : '') + '…');
+      var fp = 'TanggalPengajuanStart:' + a + ';TanggalPengajuanEnd:' + b + ';NamaDebitur:;Nik:;sessionuserid:' + uid;
+      var html = await getHtml('/Dashboard/Maintenance/ScreenMenuPage?Id=RPT-PCM&autoLoad=1&hasFilter=3&filterParam=' + encodeURIComponent(fp));
+      var doc = new DOMParser().parseFromString(html, 'text/html'), tb = doc.querySelector('#table-screen-menu');
+      if (!tb) { if (doc.querySelector('input[type=password]')) throw { expired: true }; throw { msg: 'Tabel Report Pencairan Mitra tidak terbaca.' }; }
+      heads = Array.prototype.map.call(tb.querySelectorAll('thead th'), function (th) { return th.textContent.replace(/\s+/g, ' ').trim().toUpperCase(); });
+      Array.prototype.forEach.call(tb.querySelectorAll('tbody tr'), function (tr) {
+        var td = Array.prototype.map.call(tr.children, function (x) { return x.textContent.replace(/\s+/g, ' ').trim(); });
+        if (td.length < heads.length - 1) return; // "No data available"
+        var o = {}; heads.forEach(function (h, k) { if (h) o[h] = td[k] == null ? '' : td[k]; });
+        var cb = tr.querySelector('input[type=checkbox]'); o.TICKET = o['TICKET NO'] || (cb && cb.id) || '';
+        if (o.TICKET) all.push(o);
+      });
+    }
+    finish({ ok: true, ranges: ranges, heads: heads, rows: all });
+  }
+
   async function main() {
     if (isLogin()) { say('Silakan login ke Capital. Setelah masuk, proses berlanjut otomatis.'); return; }
     if (!/\/dashboard/i.test(location.pathname)) { location.href = '/Dashboard/Home'; return; }
@@ -222,6 +247,7 @@
     try {
       if (T.mode === 'tif') await tif();
       else if (T.mode === 'approval') await approval();
+      else if (T.mode === 'pcm') await pcm();
     } catch (e) {
       if (e && e.expired) {
         say('Sesi Capital habis. Silakan login lagi, proses akan dilanjutkan.');

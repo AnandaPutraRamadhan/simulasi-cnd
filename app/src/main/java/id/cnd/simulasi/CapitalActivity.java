@@ -69,7 +69,7 @@ public class CapitalActivity extends AppCompatActivity {
         LinearLayout txt = new LinearLayout(this);
         txt.setOrientation(LinearLayout.VERTICAL);
         TextView title = new TextView(this);
-        title.setText("tif".equals(task.optString("mode")) ? "Capital · Pengajuan TIF" : "Capital · Data Approval");
+        title.setText(task.optString("title", "tif".equals(task.optString("mode")) ? "Capital · Pengajuan TIF" : "Capital · Data Approval"));
         title.setTextColor(Color.WHITE);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         title.setTypeface(null, android.graphics.Typeface.BOLD);

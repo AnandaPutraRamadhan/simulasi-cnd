@@ -1048,7 +1048,7 @@ routes.profil = () => {
 /* ---------- admin ---------- */
 routes.admin = () => {
   const items = [['tif', 'Pengajuan TIF', 'Unggah capture hasil', 'table', '#FDEBD7', '#8A4A0B'], ['a-param', 'Parameter Produk', 'Rate, biaya, batas usia', 'sliders', '#DCE8F8', 'var(--blue)'], ['a-user', 'Kelola Pengguna', 'Staff mitra & akses', 'users', '#DDF3E6', 'var(--ok)'],
-    ['a-sim', 'Data Simulasi', 'Semua simulasi', 'table', '#FDEBD7', '#8A4A0B'], ['a-apr', 'Data Approval Capital', 'Ambil dari calc.capbnk.net', 'check', '#DDF3E6', 'var(--ok)'], ['a-lap', 'Laporan', 'Rekap per bulan', 'chart', '#EDE6F8', '#5B3A99'],
+    ['a-sim', 'Data Simulasi', 'Semua simulasi', 'table', '#FDEBD7', '#8A4A0B'], ['a-apr', 'Data Approval Capital', 'Ambil dari calc.capbnk.net', 'check', '#DDF3E6', 'var(--ok)'], ['a-pcm', 'Pencairan Mitra Capital', 'Nasabah akad, Excel per bulan', 'chart', '#DCE8F8', 'var(--blue)'], ['a-lap', 'Laporan', 'Rekap per bulan', 'chart', '#EDE6F8', '#5B3A99'],
     ['a-tpl', 'Template Cetak', 'Judul, label, biaya', 'print', '#E2E9F2', 'var(--navy)'], ['a-log', 'Log Aktivitas', 'Riwayat perubahan', 'clock', '#FCE4E2', 'var(--bad)'], ['a-upd', 'Update Aplikasi', 'Umumkan versi baru', 'bell', '#E8EEF9', 'var(--blue)'], ['a-cap', 'Pengaturan Capital', 'SAVE otomatis & cegah ganda', 'sliders', '#DDF3E6', 'var(--ok)']];
   app(`<header style="background:var(--navy);color:#fff;padding:14px 16px 52px;display:flex;flex-direction:column;gap:12px;box-shadow:inset 0 -4px 0 var(--red)">
       <div style="display:flex;justify-content:space-between;align-items:center"><a class="ibtn soft" href="#profil" aria-label="Kembali">${svg('back')}</a><span class="tag" style="background:var(--red);color:#fff;font-size:11px;padding:5px 10px">ADMIN</span></div>
@@ -1677,7 +1677,7 @@ window.onCapital = () => {
     if (Android.capitalResults) list = JSON.parse(Android.capitalResults() || '[]');
     else { const r = JSON.parse(Android.capitalResult() || 'null'); if (r) list = [r]; }
   } catch (e) {}
-  (async () => { for (const r of list) { if (r.mode === 'tif') await capTifResult(r, list.length > 1); else if (r.mode === 'approval') capAprResult(r); } })();
+  (async () => { for (const r of list) { if (r.mode === 'tif') await capTifResult(r, list.length > 1); else if (r.mode === 'approval') capAprResult(r); else if (r.mode === 'pcm') capPcmResult(r); } })();
 };
 async function capTifResult(r, many) {
   const t = TIFS.find(x => x.id === r.tifId); if (!t) return alertBox('Pengajuan TIF tidak ditemukan.');
@@ -1771,7 +1771,23 @@ function fixNip(t) {
 }
 
 /* ---------- Data Approval Capital (admin) ---------- */
-let APR = null, APR_Q = '', APR_F = null, MKTMAP = null;
+let APR = null, APR_Q = '', APR_F = null, APR_V = 'all', MKTMAP = null;
+// Rentang periode (dipakai Data Approval & Pencairan Mitra). Minggu dimulai Senin.
+function periods() {
+  const t0 = today(), dow = (t0.getDay() + 6) % 7, m0 = new Date(t0.getFullYear(), t0.getMonth(), 1), l0 = new Date(t0.getFullYear(), t0.getMonth() - 1, 1), l1 = new Date(t0.getFullYear(), t0.getMonth(), 0);
+  return { hari: [t0, t0], minggu: [new Date(t0.getTime() - dow * 864e5), t0], bulan: [m0, t0], lalu: [l0, l1], dua: [l0, t0] };
+}
+const PER_LBL = { all: 'Semua', hari: 'Hari ini', minggu: 'Minggu ini', bulan: 'Bulan ini', lalu: 'Bulan lalu', dua: 'Bulan ini + lalu', tiga: '3 bulan', tahun: '12 bulan' };
+const inPer = (d, k) => { if (k === 'all') return true; if (!d) return false; const [a, b] = periods()[k], x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); return x >= a && x <= b; };
+const perChips = (id, keys, on) => `<div class="chips" id="${id}">${keys.map(k => `<button class="chip${on === k ? ' on' : ''}" data-k="${k}">${PER_LBL[k]}</button>`).join('')}</div>`;
+// Data yang tampil (ikut chip filter); ringkasan, daftar, dan Excel memakai ini
+function aprView() {
+  if (!APR) return null;
+  const rows = APR.rows.filter(a => inPer(a.tApr, APR_V));
+  if (APR_V === 'all') return { from: APR.from, to: APR.to, rows };
+  const [a, b] = periods()[APR_V];
+  return { from: iso(a) > APR.from ? iso(a) : APR.from, to: iso(b) < APR.to ? iso(b) : APR.to, rows };
+}
 const EN_M = { JAN: 0, FEB: 1, MAR: 2, APR: 3, MAY: 4, MEI: 4, JUN: 5, JUL: 6, AUG: 7, AGU: 7, SEP: 8, OCT: 9, OKT: 9, NOV: 10, DEC: 11, DES: 11 };
 const enDate = s => { const m = String(s || '').match(/(\d{1,2})[\s-]+([A-Za-z]{3})[A-Za-z]*[\s-]+(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/); if (!m) return null; const mo = EN_M[m[2].toUpperCase()]; return mo == null ? null : new Date(+m[3], mo, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)); };
 const nameKey = s => String(s || '').toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -1808,26 +1824,25 @@ function capAprResult(r) {
     return aprRow(x);
   });
   local.set('mkt', cache);
-  APR = { from: r.from, to: r.to, at: Date.now(), rows: rows.sort((a, b) => (b.tApr || 0) - (a.tApr || 0)) }; APR_Q = '';
+  APR = { from: r.from, to: r.to, at: Date.now(), rows: rows.sort((a, b) => (b.tApr || 0) - (a.tApr || 0)) }; APR_Q = ''; APR_V = 'all';
   addLog('Laporan', 'Ambil Data Approval Capital', r.from + ' s.d. ' + r.to + ' · ' + rows.length + ' data');
   if (location.hash === '#a-apr') render(true); else go('a-apr');
 }
-const aprGroups = key => { const m = new Map(); APR.rows.forEach(a => { const k = key(a) || '—', g = m.get(k) || { n: 0, p: 0 }; g.n++; g.p += a.plafon; m.set(k, g); }); return [...m.entries()].sort((x, y) => y[1].n - x[1].n || y[1].p - x[1].p || x[0].localeCompare(y[0])); };
+
 routes['a-apr'] = () => {
   if (MKTMAP === null) { MKTMAP = {}; db.collection('config').doc('mktmap').get().then(d => { MKTMAP = (d.exists && d.data().map) || {}; if (location.hash === '#a-apr' && APR) render(true); }).catch(() => {}); }
-  const t0 = today();
-  const per = { hari: [t0, t0], '7': [new Date(t0.getTime() - 6 * 864e5), t0], bulan: [new Date(t0.getFullYear(), t0.getMonth(), 1), t0], lalu: [new Date(t0.getFullYear(), t0.getMonth() - 1, 1), new Date(t0.getFullYear(), t0.getMonth(), 0)] };
-  if (!APR_F) APR_F = { p: 'bulan', from: iso(per.bulan[0]), to: iso(per.bulan[1]), q: '' };
+  const per = periods();
+  if (!APR_F) APR_F = { p: 'dua', from: iso(per.dua[0]), to: iso(per.dua[1]), q: '' };
   const fmtD = s => { const d = pd(s); return d ? dShort(d) : s; };
   let res = '';
   if (APR) {
-    const L = APR.rows, tot = L.reduce((a, x) => a + x.plafon, 0), pra = L.filter(x => x.tipe === 'Pra Pensiun').length, un = L.filter(x => !aprStaff(x)).length;
+    const V = aprView(), L = V.rows, tot = L.reduce((a, x) => a + x.plafon, 0), pra = L.filter(x => x.tipe === 'Pra Pensiun').length, un = L.filter(x => !aprStaff(x)).length;
     const bars = (title, list) => { const max = Math.max(1, ...list.map(x => x[1].n)); return `<section class="card" style="gap:9px"><h2>${title}</h2>${list.map(([k, g]) => `<div style="display:flex;flex-direction:column;gap:4px"><div class="row small" style="gap:8px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(k)}</span><b style="flex-shrink:0">${g.n} · Rp ${jt(g.p)}</b></div><div style="height:7px;border-radius:4px;background:#E8EEF9"><div style="height:7px;border-radius:4px;background:${k === '—' ? '#9FB1C9' : 'var(--blue)'};width:${Math.max(4, Math.round(g.n / max * 100))}%"></div></div></div>`).join('')}</section>`; };
     const q = APR_Q.toLowerCase(), list = L.filter(a => !q || (a.nama + ' ' + a.ticket + ' ' + aprStaffName(a) + ' ' + a.kota).toLowerCase().includes(q));
-    res = L.length ? `<div class="g2"><div class="kpi"><span class="l">Approved</span><span class="v">${L.length}</span><span class="s">${fmtD(APR.from)} – ${fmtD(APR.to)}</span></div><div class="kpi"><span class="l">Total plafon</span><span class="v">Rp ${jt(tot)}</span><span class="s">rata-rata Rp ${jt(tot / L.length)}</span></div></div>
+    res = `<section class="card" style="gap:8px"><h2>TAMPILKAN</h2>${perChips('aprv', ['all', 'hari', 'minggu', 'bulan', 'lalu'], APR_V)}<span class="xs muted">Data yang diambil: ${fmtD(APR.from)} – ${fmtD(APR.to)} (${APR.rows.length}). Ringkasan &amp; Excel mengikuti pilihan ini.</span></section>` + (L.length ? `<div class="g2"><div class="kpi"><span class="l">Approved</span><span class="v">${L.length}</span><span class="s">${fmtD(V.from)} – ${fmtD(V.to)}</span></div><div class="kpi"><span class="l">Total plafon</span><span class="v">Rp ${jt(tot)}</span><span class="s">rata-rata Rp ${jt(tot / L.length)}</span></div></div>
       <div class="g2"><div class="kpi"><span class="l">Pra Pensiun</span><span class="v">${pra}</span></div><div class="kpi"><span class="l">Pensiun</span><span class="v">${L.length - pra}</span></div></div>
       ${un ? `<div class="note">${un} nasabah belum cocok dengan staff CND (—). Buka nasabahnya untuk memasangkan Nama Marketing Mitra ke akun staff.</div>` : ''}
-      ${bars('PER STAFF CND', aprGroups(aprStaffName))}${bars('PER PIC BANK', aprGroups(a => a.pic))}${bars('PER KOTA (DATI 2)', aprGroups(a => a.kota))}
+      ${bars('PER STAFF CND', groupBy(L, aprStaffName))}${bars('PER PIC BANK', groupBy(L, a => a.pic))}${bars('PER KOTA (DATI 2)', groupBy(L, a => a.kota))}
       <button class="btn out" id="aprx">${svg('table', 18)} Ekspor Excel</button>
       <div class="sec">DAFTAR NASABAH APPROVED</div>
       <div class="srch">${svg('search', 18)}<input id="aprq" type="search" value="${esc(APR_Q)}" placeholder="Cari nama, tiket, staff, kota" aria-label="Cari data approval" autocomplete="off"></div>
@@ -1836,17 +1851,18 @@ routes['a-apr'] = () => {
         <b style="font-size:15px">${rp(a.plafon)}</b>
         <span class="xs muted">${a.tipe}${a.to ? ' · Take Over' : ''} · ${a.tApr ? dShort(a.tApr) + ' ' + hm(a.tApr) : '-'}</span>
         <span class="xs" style="color:var(--blue)">Staff: ${esc(aprStaffName(a))}${a.pic ? ' · PIC Bank ' + esc(a.pic) : ''}</span></a>`).join('') || '<div class="empty">Tidak ada yang cocok.</div>'}</div>`
-      : `<div class="empty">Tidak ada data approval pada ${fmtD(APR.from)} – ${fmtD(APR.to)}.</div>`;
+      : `<div class="empty">Tidak ada data approval ${APR_V === 'all' ? 'pada ' + fmtD(APR.from) + ' – ' + fmtD(APR.to) : PER_LBL[APR_V].toLowerCase()}.</div>`);
   }
   app(hdr('Data Approval Capital', APR ? `${APR.rows.length} data · diambil ${hm(new Date(APR.at))}` : 'Dari calc.capbnk.net › Inquiry › Data Approval', 'admin') + `<main>
     <section class="card" style="gap:10px"><h2>PERIODE TANGGAL APPROVAL</h2>
-      <div class="chips" id="aprp">${[['hari', 'Hari ini'], ['7', '7 hari'], ['bulan', 'Bulan ini'], ['lalu', 'Bulan lalu']].map(([k, l]) => `<button class="chip${APR_F.p === k ? ' on' : ''}" data-k="${k}">${l}</button>`).join('')}</div>
+      ${perChips('aprp', ['hari', 'minggu', 'bulan', 'lalu', 'dua'], APR_F.p)}
       <div class="g2"><label class="f">Dari<input type="date" id="aprf" value="${APR_F.from}"></label><label class="f">Sampai<input type="date" id="aprt" value="${APR_F.to}"></label></div>
       <label class="f">Nama debitur / Ticket No (opsional)<input id="aprn" value="${esc(APR_F.q)}" placeholder="Kosongkan untuk semua" autocomplete="off"></label>
       <button class="btn" id="aprgo"${HAS_CAP() ? '' : ' disabled'}>Ambil data dari Capital</button>
       <span class="xs muted">${HAS_CAP() ? 'Membuka calc.capbnk.net di dalam aplikasi (login bila sesi habis), lalu membaca tabel Data Approval. Halaman detail dibuka hanya untuk Nama Marketing Mitra dan catatan. Data tidak disimpan ke server.' : 'Hanya tersedia di aplikasi Android.'}</span></section>
     ${res}</main>`);
   document.querySelectorAll('#aprp .chip').forEach(b => b.onclick = () => { const [f, t] = per[b.dataset.k]; Object.assign(APR_F, { p: b.dataset.k, from: iso(f), to: iso(t) }); $('#aprf').value = APR_F.from; $('#aprt').value = APR_F.to; document.querySelectorAll('#aprp .chip').forEach(x => x.classList.toggle('on', x === b)); });
+  document.querySelectorAll('#aprv .chip').forEach(b => b.onclick = () => { APR_V = b.dataset.k; const y = window.scrollY; render(true); window.scrollTo(0, y); });
   $('#aprf').onchange = e => { APR_F.from = e.target.value; APR_F.p = ''; }; $('#aprt').onchange = e => { APR_F.to = e.target.value; APR_F.p = ''; };
   $('#aprn').oninput = e => { APR_F.q = e.target.value.trim(); };
   $('#aprgo').onclick = () => {
@@ -1879,10 +1895,11 @@ routes['a-aprd'] = tk => {
   };
 };
 function aprExport() {
-  if (!APR || !APR.rows.length) return alertBox('Tidak ada data untuk diekspor.');
+  const V = aprView();
+  if (!V || !V.rows.length) return alertBox('Tidak ada data untuk diekspor.');
   const el = document.createElement('div'); el.className = 'sheet';
   el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="axt"><h2 id="axt" style="margin:0;font-size:17px">Ekspor Data Approval</h2>
-    <div class="small muted" style="margin-top:-6px">${APR.rows.length} data · sheet Ringkasan + Data Approval · tanpa NIK, No Taspen, alamat, NPWP, rekening</div>
+    <div class="small muted" style="margin-top:-6px">${V.rows.length} data${APR_V !== 'all' ? ' (' + PER_LBL[APR_V].toLowerCase() + ')' : ''} · sheet Ringkasan + Data Approval · tanpa NIK, No Taspen, alamat, NPWP, rekening</div>
     <div id="axs" class="xs muted" role="status" style="min-height:16px;text-align:center"></div>
     <button class="btn" id="axb">${svg('share', 18)} Bagikan file Excel</button><button class="btn out" id="axv">Simpan ke HP (Download)</button><button class="btn ghost sm" id="axc">Tutup</button></div>`;
   document.body.appendChild(el);
@@ -1891,16 +1908,167 @@ function aprExport() {
     $('#axs').textContent = 'Menyiapkan file Excel…';
     setTimeout(() => {
       try {
-        const p2 = n => String(n).padStart(2, '0'), f0 = pd(APR.from), f1 = pd(APR.to);
-        const f = { name: `Data_Approval_Capital_${p2(f0.getDate())}-${p2(f0.getMonth() + 1)}_sd_${p2(f1.getDate())}-${p2(f1.getMonth() + 1)}-${f1.getFullYear()}.xlsx`, mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', b64: buildAprXlsx(APR) };
-        if (mode === 'save') saveFile(f); else shareFile(f, 'Data approval Bank Capital · ' + APR.rows.length + ' data');
-        addLog('Laporan', 'Ekspor Excel Data Approval', APR.rows.length + ' data'); close();
+        const p2 = n => String(n).padStart(2, '0'), f0 = pd(V.from), f1 = pd(V.to);
+        const f = { name: `Data_Approval_Capital_${p2(f0.getDate())}-${p2(f0.getMonth() + 1)}_sd_${p2(f1.getDate())}-${p2(f1.getMonth() + 1)}-${f1.getFullYear()}.xlsx`, mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', b64: buildAprXlsx(V) };
+        if (mode === 'save') saveFile(f); else shareFile(f, 'Data approval Bank Capital · ' + V.rows.length + ' data');
+        addLog('Laporan', 'Ekspor Excel Data Approval', V.rows.length + ' data'); close();
       } catch (e) { $('#axs').textContent = 'Gagal membuat Excel: ' + (e.message || e); }
     }, 30);
   };
   $('#axb').onclick = () => run('share'); $('#axv').onclick = () => run('save');
 }
+const groupBy = (L, key) => { const m = new Map(); L.forEach(a => { const k = key(a) || '—', g = m.get(k) || { n: 0, p: 0 }; g.n++; g.p += a.plafon; m.set(k, g); }); return [...m.entries()].sort((x, y) => y[1].n - x[1].n || y[1].p - x[1].p || x[0].localeCompare(y[0])); };
+const xlStamp = src => { const now = new Date(), p2 = n => String(n).padStart(2, '0'); return `Diambil dari calc.capbnk.net › ${src} · diekspor ${p2(now.getDate())} ${BLN[now.getMonth()]} ${now.getFullYear()} ${p2(now.getHours())}.${p2(now.getMinutes())} oleh ${ME ? ME.nama : '-'}`; };
+const xlSer = d => d ? (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()) - Date.UTC(1899, 11, 30)) / 864e5 : null;
+/* ---------- Pencairan Mitra Capital (RPT-PCM) ----------
+   Tanggal yang disaring = Tanggal Approval Pencairan = tanggal akad. Disimpan hanya di HP admin (tanpa NIK). */
+let PCM = null, PCM_V = 'bulan', PCM_Q = '', PCM_F = 'dua';
+const ymdt = s => { const m = String(s || '').match(/(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/); return m ? new Date(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)) : null; };
+const monKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+const monLbl = k => { const [y, m] = k.split('-'); return BLN[+m - 1] + ' ' + y; };
+const masked = s => /\*/.test(String(s || ''));
+const numC = s => parseFloat(String(s || '').replace(/,/g, '')) || 0;
+function pcmLoad() {
+  if (PCM) return PCM;
+  const c = local.get('pcm', null); if (!c) return null;
+  PCM = { at: c.at, months: c.months || {}, rows: (c.rows || []).map(r => Object.assign({}, r, { tAkad: r.tAkad ? new Date(r.tAkad) : null, tAju: r.tAju ? new Date(r.tAju) : null, tKalk: r.tKalk ? new Date(r.tKalk) : null })) };
+  return PCM;
+}
+function pcmSave() { try { local.set('pcm', { at: PCM.at, months: PCM.months, rows: PCM.rows.map(r => Object.assign({}, r, { tAkad: r.tAkad && +r.tAkad, tAju: r.tAju && +r.tAju, tKalk: r.tKalk && +r.tKalk })) }); } catch (e) {} }
+function pcmRanges(k) {
+  const t0 = today(), out = [], n = { bulan: 1, lalu: 1, dua: 2, tiga: 3, tahun: 12 }[k] || 1, off = k === 'lalu' ? 1 : 0;
+  for (let i = off; i < off + n; i++) { const a = new Date(t0.getFullYear(), t0.getMonth() - i, 1), b = i === 0 ? t0 : new Date(t0.getFullYear(), t0.getMonth() - i + 1, 0); out.push([iso(a), iso(b)]); }
+  return out.reverse();
+}
+function pcmStaff(o, nik) {
+  const c = local.get('mkt', {})[o.ticket];
+  return aprStaff({ mkt: (c && c.m) || '', nik, taspen: '', nama: o.namaCap, lahir: null });
+}
+function capPcmResult(r) {
+  if (!r.ok) return alertBox(r.cancel ? 'Pengambilan Pencairan Mitra dibatalkan.' : 'Capital: ' + (r.err || 'gagal'));
+  const old = pcmLoad() || { months: {}, rows: [] }, now = Date.now(), got = {};
+  (r.ranges || []).forEach(([a]) => { got[a.slice(0, 7)] = now; });
+  const fresh = (r.rows || []).map(x => {
+    const g = k => aprGet(x, k), nik = String(g('NIK')).replace(/\D/g, ''), tp = g('TIPE PENSIUN');
+    const o = { ticket: x.TICKET, namaCap: g('NAMA NASABAH'), mitra: g('PERUSAHAAN MITRA'), tipe: /pra/i.test(tp) ? 'Pra Pensiun' : 'Pensiun', tipeRaw: tp, stPensiun: g('STATUS PENSIUN'), produk: g('PRODUK'), visit: g('TIPE VISIT'),
+      tenor: parseInt(String(g('TENOR')).replace(/\D/g, ''), 10) || 0, plafon: numC(g('PLAFON')), admin: g('PERSENTASE BIAYA ADMIN'), fee: numC(g('FEE FRONTING')), tAju: ymdt(g('TANGGAL PENGAJUAN')), tKalk: ymdt(g('TANGGAL APPROVAL KALKULATOR')), tAkad: ymdt(g('TANGGAL APPROVAL PENCAIRAN')), kategori: g('KATEGORI PEMBIAYAAN') };
+    const t = nik && TIFS.find(z => z.nik === nik);
+    o.nama = masked(o.namaCap) && t ? t.nama : o.namaCap;
+    const s = pcmStaff(o, nik); o.uid = s ? s.uid : ''; o.src = s ? s.src : '';
+    return o; // NIK tidak disimpan
+  });
+  const keep = old.rows.filter(o => !(o.tAkad && got[monKey(o.tAkad)]) && !fresh.some(f => f.ticket === o.ticket));
+  const cut = monKey(new Date(today().getFullYear(), today().getMonth() - 12, 1));
+  PCM = { at: now, months: Object.assign({}, old.months, got), rows: keep.concat(fresh).filter(o => !o.tAkad || monKey(o.tAkad) >= cut).sort((a, b) => (b.tAkad || 0) - (a.tAkad || 0)) };
+  Object.keys(PCM.months).forEach(k => { if (k < cut) delete PCM.months[k]; });
+  pcmSave(); PCM_Q = '';
+  addLog('Laporan', 'Ambil Pencairan Mitra Capital', (r.ranges || []).map(x => x[0].slice(0, 7)).join(', ') + ' · ' + fresh.length + ' data');
+  if (location.hash === '#a-pcm') render(true); else go('a-pcm');
+}
+const pcmStaffName = o => o.uid ? (userName(o.uid) || '(akun lama)') : '—';
+function pcmView() {
+  const P = pcmLoad(); if (!P) return null;
+  const isM = PCM_V.startsWith('m:'), mk = isM ? PCM_V.slice(2) : '';
+  const rows = P.rows.filter(o => isM ? o.tAkad && monKey(o.tAkad) === mk : inPer(o.tAkad, PCM_V));
+  let from, to, label;
+  if (isM) { const [y, m] = mk.split('-').map(Number); from = new Date(y, m - 1, 1); to = new Date(y, m, 0); label = monLbl(mk); }
+  else if (PCM_V === 'all') { const ks = Object.keys(P.months).sort(); from = ks.length ? pd(ks[0] + '-01') : today(); to = today(); label = 'Semua data'; }
+  else { [from, to] = periods()[PCM_V]; label = PER_LBL[PCM_V]; }
+  return { rows, from: iso(from), to: iso(to), label, mk };
+}
+routes['a-pcm'] = () => {
+  const P = pcmLoad();
+  let res = '';
+  if (P) {
+    const V = pcmView(), L = V.rows, n = L.length, tot = L.reduce((a, x) => a + x.plafon, 0), fee = L.reduce((a, x) => a + x.fee, 0), ten = n ? Math.round(L.reduce((a, x) => a + x.tenor, 0) / n) : 0, pra = L.filter(x => x.tipe === 'Pra Pensiun').length, un = L.filter(x => !x.uid).length;
+    const months = Object.keys(P.months).sort().reverse();
+    const bars = (title, list) => { const max = Math.max(1, ...list.map(x => x[1].n)); return `<section class="card" style="gap:9px"><h2>${title}</h2>${list.map(([k, g]) => `<div style="display:flex;flex-direction:column;gap:4px"><div class="row small" style="gap:8px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(k)}</span><b style="flex-shrink:0">${g.n} · Rp ${jt(g.p)}</b></div><div style="height:7px;border-radius:4px;background:#E8EEF9"><div style="height:7px;border-radius:4px;background:${k === '—' ? '#9FB1C9' : 'var(--blue)'};width:${Math.max(4, Math.round(g.n / max * 100))}%"></div></div></div>`).join('')}</section>`; };
+    const q = PCM_Q.toLowerCase(), list = L.filter(a => !q || (a.nama + ' ' + a.namaCap + ' ' + a.ticket + ' ' + pcmStaffName(a)).toLowerCase().includes(q));
+    res = `<section class="card" style="gap:8px"><h2>TAMPILKAN</h2>${perChips('pcmv', ['all', 'hari', 'minggu', 'bulan', 'lalu'], PCM_V)}
+        <label class="f">Atau pilih bulan<select id="pcmm" style="height:44px;border:1px solid var(--field);border-radius:10px;padding:0 10px;font:inherit;background:#fff"><option value="">—</option>${months.map(k => `<option value="${k}"${V.mk === k ? ' selected' : ''}>${monLbl(k)} · ${P.rows.filter(o => o.tAkad && monKey(o.tAkad) === k).length} akad</option>`).join('')}</select></label>
+        <span class="xs muted">Bulan tersimpan di HP ini: ${months.map(monLbl).join(', ') || '-'}. Ringkasan &amp; Excel mengikuti pilihan ini.</span></section>` + (n ? `
+      <div class="g2"><div class="kpi"><span class="l">Nasabah akad</span><span class="v">${n}</span><span class="s">${esc(V.label)}</span></div><div class="kpi"><span class="l">Total plafon</span><span class="v">Rp ${jt(tot)}</span><span class="s">rata-rata Rp ${jt(tot / n)}</span></div></div>
+      <div class="g2"><div class="kpi"><span class="l">Fee fronting</span><span class="v">Rp ${jt(fee)}</span></div><div class="kpi"><span class="l">Rata-rata tenor</span><span class="v">${ten} bln</span><span class="s">Pra ${pra} · Pensiun ${n - pra}</span></div></div>
+      ${un ? `<div class="note">${un} nasabah belum cocok dengan staff CND (—). Ambil Data Approval dulu agar Nama Marketing Mitra terbaca, atau pasangkan di Data Approval.</div>` : ''}
+      ${bars('PER STAFF CND', groupBy(L, pcmStaffName))}${bars('PER TIPE PENSIUN', groupBy(L, a => a.tipeRaw))}${bars('PER KATEGORI PEMBIAYAAN', groupBy(L, a => a.kategori))}
+      <button class="btn out" id="pcmx">${svg('table', 18)} Ekspor Excel</button>
+      <div class="sec">DAFTAR NASABAH AKAD</div>
+      <div class="srch">${svg('search', 18)}<input id="pcmq" type="search" value="${esc(PCM_Q)}" placeholder="Cari nama, tiket, staff" aria-label="Cari pencairan" autocomplete="off"></div>
+      <div style="display:flex;flex-direction:column;gap:8px">${list.map(a => `<div class="item" style="flex-direction:column;align-items:stretch;gap:4px">
+        <span class="row"><b style="font-size:14px">${esc(a.nama)}</b><span class="tag t-ok">AKAD</span></span>
+        ${a.nama !== a.namaCap ? `<span class="xs muted">Nama di Capital: ${esc(a.namaCap)}</span>` : ''}
+        <span class="row"><b style="font-size:15px">${rp(a.plafon)}</b><span class="small muted">${a.tenor} bln</span></span>
+        <span class="xs muted">${a.tipe} · ${esc(a.kategori || '-')} · akad ${a.tAkad ? dShort(a.tAkad) + ' ' + hm(a.tAkad) : '-'}</span>
+        <span class="xs" style="color:var(--blue)">Staff: ${esc(pcmStaffName(a))} · Fee Rp ${jt(a.fee)}</span></div>`).join('') || '<div class="empty">Tidak ada yang cocok.</div>'}</div>`
+      : `<div class="empty">Tidak ada nasabah akad ${PCM_V === 'all' ? 'tersimpan' : esc(V.label.toLowerCase())}.${V.mk && !P.months[V.mk] ? ' Bulan ini belum diambil.' : ''}</div>`);
+  }
+  app(hdr('Pencairan Mitra Capital', P ? `${P.rows.length} data · diambil ${dShort(new Date(P.at))} ${hm(new Date(P.at))}` : 'Dari calc.capbnk.net › Report Pencairan Mitra', 'admin') + `<main>
+    <section class="card" style="gap:10px"><h2>AMBIL DATA · TANGGAL AKAD / APPROVAL PENCAIRAN</h2>
+      ${perChips('pcmp', ['bulan', 'lalu', 'dua', 'tiga', 'tahun'], PCM_F)}
+      <button class="btn" id="pcmgo"${HAS_CAP() ? '' : ' disabled'}>Ambil data dari Capital</button>
+      <span class="xs muted">${HAS_CAP() ? 'Dibaca per bulan dari Report Pencairan Mitra. Data disimpan hanya di HP ini (tanpa NIK), maksimal 12 bulan terakhir, tidak dikirim ke server.' : 'Hanya tersedia di aplikasi Android.'}</span></section>
+    ${res}</main>`);
+  document.querySelectorAll('#pcmp .chip').forEach(b => b.onclick = () => { PCM_F = b.dataset.k; document.querySelectorAll('#pcmp .chip').forEach(x => x.classList.toggle('on', x === b)); });
+  document.querySelectorAll('#pcmv .chip').forEach(b => b.onclick = () => { PCM_V = b.dataset.k; const y = window.scrollY; render(true); window.scrollTo(0, y); });
+  const ms = $('#pcmm'); if (ms) ms.onchange = () => { PCM_V = ms.value ? 'm:' + ms.value : 'bulan'; const y = window.scrollY; render(true); window.scrollTo(0, y); };
+  $('#pcmgo').onclick = () => Android.capitalOpen(JSON.stringify({ mode: 'pcm', title: 'Capital · Pencairan Mitra', ranges: pcmRanges(PCM_F) }));
+  const x = $('#pcmx'); if (x) x.onclick = pcmExport;
+  const qi = $('#pcmq'); if (qi) qi.oninput = () => { PCM_Q = qi.value.trim(); const y = window.scrollY; render(true); window.scrollTo(0, y); const n = $('#pcmq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
+};
+function pcmExport() {
+  const V = pcmView(); if (!V || !V.rows.length) return alertBox('Tidak ada data untuk diekspor.');
+  const el = document.createElement('div'); el.className = 'sheet';
+  el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="pxt"><h2 id="pxt" style="margin:0;font-size:17px">Ekspor Pencairan Mitra</h2>
+    <div class="small muted" style="margin-top:-6px">${esc(V.label)} · ${V.rows.length} nasabah akad · total plafon dijumlahkan · tanpa NIK</div>
+    <div id="pxs" class="xs muted" role="status" style="min-height:16px;text-align:center"></div>
+    <button class="btn" id="pxb">${svg('share', 18)} Bagikan file Excel</button><button class="btn out" id="pxv">Simpan ke HP (Download)</button><button class="btn ghost sm" id="pxc">Tutup</button></div>`;
+  document.body.appendChild(el);
+  const close = () => el.remove(); el.addEventListener('click', e => { if (e.target === el) close(); }); $('#pxc').onclick = close;
+  const run = mode => {
+    $('#pxs').textContent = 'Menyiapkan file Excel…';
+    setTimeout(() => {
+      try {
+        const nm = V.mk ? monLbl(V.mk).replace(' ', '_') : V.from + '_sd_' + V.to;
+        const f = { name: `Pencairan_Mitra_Capital_${nm}.xlsx`, mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', b64: buildPcmXlsx(V) };
+        if (mode === 'save') saveFile(f); else shareFile(f, 'Pencairan Mitra Capital · ' + V.label + ' · ' + V.rows.length + ' nasabah');
+        addLog('Laporan', 'Ekspor Excel Pencairan Mitra', V.label + ' · ' + V.rows.length + ' data'); close();
+      } catch (e) { $('#pxs').textContent = 'Gagal membuat Excel: ' + (e.message || e); }
+    }, 30);
+  };
+  $('#pxb').onclick = () => run('share'); $('#pxv').onclick = () => run('save');
+}
+function buildPcmXlsx(V) {
+  const L = V.rows;
+  return buildReportXlsx({ dataName: 'Pencairan Mitra', title: 'PENCAIRAN MITRA BANK CAPITAL', ringTitle: 'RINGKASAN PENCAIRAN MITRA CAPITAL', rows: L,
+    per: `${V.mk ? 'Bulan ' + monLbl(V.mk) : V.label} · tanggal akad ${dShort(pd(V.from))} – ${dShort(pd(V.to))}`, stamp: xlStamp('Report Pencairan Mitra'),
+    heads: ['No', 'Ticket No', 'Tanggal Akad (Approval Pencairan)', 'Nama Nasabah', 'Nama di Capital', 'Tipe Pensiun', 'Status Pensiun', 'Produk', 'Tipe Visit', 'Kategori Pembiayaan', 'Tenor (bln)', 'Plafon (Rp)', 'Biaya Admin Mitra (%)', 'Fee Fronting (Rp)', 'Tanggal Pengajuan', 'Approval Kalkulator', 'Staff CND', 'Sumber Cocok'],
+    kinds: ['n', 't', 'dt', 't', 't', 'c', 't', 'c', 't', 'c', 'n', 'm', 'c', 'm', 'dt', 'dt', 't', 'c'],
+    widths: [6, 19, 20, 26, 22, 13, 16, 11, 14, 14, 10, 18, 12, 16, 18, 18, 20, 12],
+    vals: (a, i) => [i + 1, a.ticket, xlSer(a.tAkad), a.nama, a.namaCap, a.tipe, a.stPensiun, a.produk, a.visit, a.kategori, a.tenor, a.plafon, a.admin, a.fee, xlSer(a.tAju), xlSer(a.tKalk), pcmStaffName(a), a.src],
+    sumCols: [11, 13], sumCol: 11,
+    kpis: rng => { const n = L.length, p = L.reduce((x, a) => x + a.plafon, 0), f = L.reduce((x, a) => x + a.fee, 0), pra = L.filter(a => a.tipe === 'Pra Pensiun').length, t = n ? Math.round(L.reduce((x, a) => x + a.tenor, 0) / n) : 0;
+      return [[['Nasabah akad', n, `COUNTA(${rng('B')})`], ['Total plafon (Rp)', p, `SUM(${rng('L')})`, 'm'], ['Total fee fronting (Rp)', f, `SUM(${rng('N')})`, 'm']],
+        [['Pra Pensiun', pra, `COUNTIF(${rng('F')},"Pra Pensiun")`], ['Pensiun', n - pra, `COUNTIF(${rng('F')},"Pensiun")`], ['Rata-rata tenor (bln)', t, `IF(A6=0,0,ROUND(AVERAGE(${rng('K')}),0))`]]]; },
+    groups: groupBy, tables: [['Per Staff CND', 'Staff CND', pcmStaffName, 'Q'], ['Per Tipe Pensiun', 'Tipe Pensiun', a => a.tipe, 'F'], ['Per Kategori Pembiayaan', 'Kategori', a => a.kategori, 'J']],
+    note: 'Tanggal akad = Tanggal Approval Pencairan di Capital. Staff "—" = belum cocok dengan akun staff di aplikasi. Angka dihitung dengan rumus dari sheet "Pencairan Mitra". Tidak memuat NIK.' });
+}
 function buildAprXlsx(D) {
+  const L = D.rows, staffN = a => { const s = aprStaff(a); return s ? (userName(s.uid) || '(akun lama)') : '—'; }, srcN = a => { const s = aprStaff(a); return s ? s.src : ''; };
+  return buildReportXlsx({ dataName: 'Data Approval', title: 'DATA APPROVAL BANK CAPITAL', ringTitle: 'RINGKASAN DATA APPROVAL CAPITAL', rows: L,
+    per: `Periode approval ${dShort(pd(D.from))} – ${dShort(pd(D.to))}`, stamp: xlStamp('Inquiry › Data Approval'),
+    heads: ['No', 'Ticket No', 'Tanggal Approval', 'Nama Nasabah', 'Tanggal Lahir', 'Tipe Pensiun', 'Status Pensiun', 'Produk', 'Tipe Visit', 'Kota (Dati 2)', 'PIC Bank', 'Take Over', 'Kode Bank Tujuan', 'Plafon Diajukan', 'Status', 'Diajukan Oleh', 'Diajukan Pertama', 'Perubahan Data', 'Nama Marketing Mitra', 'Staff CND', 'Sumber Cocok', 'Catatan Approval'],
+    kinds: ['n', 't', 'dt', 't', 'd', 'c', 't', 'c', 't', 't', 'c', 'c', 'c', 'm', 's', 't', 'dt', 'dt', 't', 't', 'c', 't'],
+    widths: [6, 19, 18, 26, 13, 13, 16, 11, 14, 20, 12, 10, 11, 18, 11, 18, 18, 18, 22, 20, 12, 30],
+    vals: (a, i) => [i + 1, a.ticket, xlSer(a.tApr), a.nama, xlSer(a.lahir), a.tipe, a.stPensiun, a.produk, a.visit, a.kota, a.pic, a.to ? 'Ya' : 'Tidak', a.bank, a.plafon, a.status, a.oleh, xlSer(a.tPertama), xlSer(a.tUbah), a.mkt, staffN(a), srcN(a), a.catApr],
+    sumCols: [13], sumCol: 13,
+    kpis: rng => { const n = L.length, p = L.reduce((x, a) => x + a.plafon, 0), pra = L.filter(a => a.tipe === 'Pra Pensiun').length;
+      return [[['Jumlah approval', n, `COUNTA(${rng('B')})`], ['Total plafon (Rp)', p, `SUM(${rng('N')})`, 'm'], ['Rata-rata plafon (Rp)', n ? Math.round(p / n) : 0, 'IF(A6=0,0,ROUND(C6/A6,0))', 'm']],
+        [['Pra Pensiun', pra, `COUNTIF(${rng('F')},"Pra Pensiun")`], ['Pensiun', n - pra, `COUNTIF(${rng('F')},"Pensiun")`], ['Take Over', L.filter(a => a.to).length, `COUNTIF(${rng('L')},"Ya")`]]]; },
+    groups: groupBy, tables: [['Per Staff CND', 'Staff CND', staffN, 'T'], ['Per PIC Bank', 'PIC Bank', a => a.pic, 'K'], ['Per Kota (Dati 2)', 'Kota (Dati 2)', a => a.kota, 'J']],
+    note: 'Staff "—" = belum cocok dengan akun staff di aplikasi. Angka dihitung dengan rumus dari sheet "Data Approval". Tidak memuat NIK, No Taspen, alamat, NPWP, atau rekening.' });
+}
+// Excel laporan generik: sheet Ringkasan (rumus) + sheet data dengan baris TOTAL (SUBTOTAL, ikut filter)
+function buildReportXlsx(R) {
   const X = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
   const col = n => { let s = ''; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
   const ser = d => d ? (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()) - Date.UTC(1899, 11, 30)) / 864e5 : null;
@@ -1911,48 +2079,40 @@ function buildAprXlsx(D) {
     return typeof v === 'number' ? `<c r="${ref}" s="${st}"><v>${v}</v></c>` : `<c r="${ref}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${X(v)}</t></is></c>`;
   };
   const row = (r, cells, ht) => `<row r="${r}"${ht ? ` ht="${ht}" customHeight="1"` : ''}>${cells.join('')}</row>`;
-  const now = new Date(), p2 = n => String(n).padStart(2, '0'), L = D.rows;
-  const per = `Periode approval ${dShort(pd(D.from))} – ${dShort(pd(D.to))}`;
-  const stampTxt = `Diambil dari calc.capbnk.net › Inquiry › Data Approval · diekspor ${p2(now.getDate())} ${BLN[now.getMonth()]} ${now.getFullYear()} ${p2(now.getHours())}.${p2(now.getMinutes())} oleh ${ME ? ME.nama : '-'}`;
-  // Gaya: 1 judul, 2 subjudul, 3 header, 4/5 teks, 6/7 uang, 8/9 tanggal, 10/11 angka, 12 Approved, 13 label total, 14 uang total, 15 angka total, 16/17 teks tengah, 18/19 tanggal-jam, 20 label KPI, 21 KPI uang, 22 KPI angka
-  const heads = ['No', 'Ticket No', 'Tanggal Approval', 'Nama Nasabah', 'Tanggal Lahir', 'Tipe Pensiun', 'Status Pensiun', 'Produk', 'Tipe Visit', 'Kota (Dati 2)', 'PIC Bank', 'Take Over', 'Kode Bank Tujuan', 'Plafon Diajukan', 'Status', 'Diajukan Oleh', 'Diajukan Pertama', 'Perubahan Data', 'Nama Marketing Mitra', 'Staff CND', 'Sumber Cocok', 'Catatan Approval'];
-  const kinds = ['n', 't', 'dt', 't', 'd', 'c', 't', 'c', 't', 't', 'c', 'c', 'c', 'm', 's', 't', 'dt', 'dt', 't', 't', 'c', 't'];
-  const widths = [6, 19, 18, 26, 13, 13, 16, 11, 14, 20, 12, 10, 11, 18, 11, 18, 18, 18, 22, 20, 12, 30];
+  const L = R.rows, DN = R.dataName, heads = R.heads, kinds = R.kinds;
   const S = { t: 4, m: 6, d: 8, n: 10, c: 16, dt: 18 }, z = (k, i) => S[k] + (i % 2);
-  const H0 = 4, first = H0 + 1, last = H0 + L.length, tot = last + 1;
-  const staffN = a => { const s = aprStaff(a); return s ? (userName(s.uid) || '(akun lama)') : '—'; }, srcN = a => { const s = aprStaff(a); return s ? s.src : ''; };
-  const dataRows = L.map((a, i) => {
-    const r = first + i, vals = [i + 1, a.ticket, ser(a.tApr), a.nama, ser(a.lahir), a.tipe, a.stPensiun, a.produk, a.visit, a.kota, a.pic, a.to ? 'Ya' : 'Tidak', a.bank, a.plafon, a.status, a.oleh, ser(a.tPertama), ser(a.tUbah), a.mkt, staffN(a), srcN(a), a.catApr];
-    return row(r, vals.map((v, j) => cell(r, j, v, kinds[j] === 's' ? 12 : z(kinds[j], i))), 20);
-  });
-  const sumP = L.reduce((x, a) => x + a.plafon, 0);
-  const totRow = row(tot, heads.map((_, j) => j === 0 ? cell(tot, 0, 'TOTAL', 13) : j === 1 ? cell(tot, 1, L.length, 15, `SUBTOTAL(103,B${first}:B${last})`) : j === 13 ? cell(tot, 13, sumP, 14, `SUBTOTAL(109,N${first}:N${last})`) : cell(tot, j, '', 13)), 22);
+  const H0 = 4, first = H0 + 1, last = H0 + Math.max(1, L.length), tot = last + 1;
+  const dataRows = L.map((a, i) => { const r = first + i, vals = R.vals(a, i); return row(r, vals.map((v, j) => cell(r, j, v, kinds[j] === 's' ? 12 : z(kinds[j], i))), 20); });
+  const sums = {}; (R.sumCols || []).forEach(j => { sums[j] = L.reduce((x, a, i) => x + (+R.vals(a, i)[j] || 0), 0); });
+  const totRow = row(tot, heads.map((_, j) => j === 0 ? cell(tot, 0, 'TOTAL', 13) : j === 1 ? cell(tot, 1, L.length, 15, `SUBTOTAL(103,${col(1)}${first}:${col(1)}${last})`)
+    : sums[j] != null ? cell(tot, j, sums[j], 14, `SUBTOTAL(109,${col(j)}${first}:${col(j)}${last})`) : cell(tot, j, '', 13)), 22);
   const colsXml = ws => `<cols>${ws.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`;
   const sheet = (view, cols, rows, extra, orient) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>${view}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rows.join('')}</sheetData>${extra}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${orient}" fitToWidth="1" fitToHeight="0"/></worksheet>`;
-  const data = sheet(`<sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane xSplit="4" ySplit="${H0}" topLeftCell="E${first}" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>`, colsXml(widths), [
-    row(1, [cell(1, 0, 'DATA APPROVAL BANK CAPITAL', 1)], 26), row(2, [cell(2, 0, per + ' · ' + stampTxt, 2)], 18), row(3, []),
+  const mEnd = col(Math.min(heads.length - 1, 13));
+  const data = sheet(`<sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane xSplit="${R.freeze || 4}" ySplit="${H0}" topLeftCell="${col(R.freeze || 4)}${first}" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>`, colsXml(R.widths), [
+    row(1, [cell(1, 0, R.title, 1)], 26), row(2, [cell(2, 0, R.per + ' · ' + R.stamp, 2)], 18), row(3, []),
     row(H0, heads.map((h, j) => cell(H0, j, h, 3)), 30), ...dataRows, totRow],
-    `<autoFilter ref="A${H0}:${col(heads.length - 1)}${last}"/><mergeCells count="2"><mergeCell ref="A1:N1"/><mergeCell ref="A2:N2"/></mergeCells>`, 'landscape');
-  // Ringkasan dengan rumus ke sheet Data Approval
-  const rng = c2 => `'Data Approval'!$${c2}$${first}:$${c2}$${last}`;
-  const rows = [row(1, [cell(1, 0, 'RINGKASAN DATA APPROVAL CAPITAL', 1)], 26), row(2, [cell(2, 0, per, 2)], 18), row(3, [cell(3, 0, stampTxt, 2)], 18), row(4, [])];
-  const pra = L.filter(a => a.tipe === 'Pra Pensiun').length, to = L.filter(a => a.to).length;
-  rows.push(row(5, [cell(5, 0, 'Jumlah approval', 20), cell(5, 1, '', 20), cell(5, 2, 'Total plafon (Rp)', 20), cell(5, 3, '', 20), cell(5, 4, 'Rata-rata plafon (Rp)', 20)], 20));
-  rows.push(row(6, [cell(6, 0, L.length, 22, `COUNTA(${rng('B')})`), cell(6, 1, '', 22), cell(6, 2, sumP, 21, `SUM(${rng('N')})`), cell(6, 3, '', 21), cell(6, 4, Math.round(sumP / L.length), 21, 'IF(A6=0,0,ROUND(C6/A6,0))')], 28));
-  rows.push(row(7, []));
-  rows.push(row(8, [cell(8, 0, 'Pra Pensiun', 20), cell(8, 1, '', 20), cell(8, 2, 'Pensiun', 20), cell(8, 3, '', 20), cell(8, 4, 'Take Over', 20)], 20));
-  rows.push(row(9, [cell(9, 0, pra, 22, `COUNTIF(${rng('F')},"Pra Pensiun")`), cell(9, 1, '', 22), cell(9, 2, L.length - pra, 22, `COUNTIF(${rng('F')},"Pensiun")`), cell(9, 3, '', 22), cell(9, 4, to, 22, `COUNTIF(${rng('L')},"Ya")`)], 28));
-  let r = 11; const merges = ['A1:E1', 'A2:E2', 'A3:E3', 'A5:B5', 'C5:D5', 'A6:B6', 'C6:D6', 'A8:B8', 'C8:D8', 'A9:B9', 'C9:D9'];
-  const table = (title, head, key, c2) => {
+    `<autoFilter ref="A${H0}:${col(heads.length - 1)}${last}"/><mergeCells count="2"><mergeCell ref="A1:${mEnd}1"/><mergeCell ref="A2:${mEnd}2"/></mergeCells>`, 'landscape');
+  // Ringkasan: semua angka berupa rumus ke sheet data
+  const rng = c2 => `'${DN}'!$${c2}$${first}:$${c2}$${last}`;
+  const rows = [row(1, [cell(1, 0, R.ringTitle, 1)], 26), row(2, [cell(2, 0, R.per, 2)], 18), row(3, [cell(3, 0, R.stamp, 2)], 18), row(4, [])];
+  let r = 5; const merges = ['A1:E1', 'A2:E2', 'A3:E3'];
+  (R.kpis(rng) || []).forEach(trip => {
+    const lab = [], val = [];
+    trip.forEach((k, i) => { if (!k) return; const c0 = i * 2; lab.push(cell(r, c0, k[0], 20)); val.push(cell(r + 1, c0, k[1], k[3] === 'm' ? 21 : 22, k[2])); if (i < 2) { lab.push(cell(r, c0 + 1, '', 20)); val.push(cell(r + 1, c0 + 1, '', k[3] === 'm' ? 21 : 22)); merges.push(`${col(c0)}${r}:${col(c0 + 1)}${r}`, `${col(c0)}${r + 1}:${col(c0 + 1)}${r + 1}`); } });
+    rows.push(row(r, lab, 20)); rows.push(row(r + 1, val, 28)); rows.push(row(r + 2, [])); r += 3;
+  });
+  r++;
+  const sumL = col(R.sumCol);
+  (R.tables || []).forEach(([title, head, key, c2]) => {
     rows.push(row(r, [cell(r, 0, title, 1)], 22)); r++;
     rows.push(row(r, [cell(r, 0, head, 3), cell(r, 1, 'Jumlah', 3), cell(r, 2, 'Total Plafon (Rp)', 3)], 24)); r++;
-    const g = aprGroups(key), r1 = r;
-    g.forEach(([k, v], i) => { rows.push(row(r, [cell(r, 0, k, 4 + i % 2), cell(r, 1, v.n, 10 + i % 2, `COUNTIF(${rng(c2)},A${r})`), cell(r, 2, v.p, 6 + i % 2, `SUMIF(${rng(c2)},A${r},${rng('N')})`)], 20)); r++; });
-    rows.push(row(r, [cell(r, 0, 'Total', 13), cell(r, 1, L.length, 15, `SUM(B${r1}:B${r - 1})`), cell(r, 2, sumP, 14, `SUM(C${r1}:C${r - 1})`)], 22)); r += 2;
-  };
-  table('Per Staff CND', 'Staff CND', staffN, 'T'); table('Per PIC Bank', 'PIC Bank', a => a.pic, 'K'); table('Per Kota (Dati 2)', 'Kota (Dati 2)', a => a.kota, 'J');
-  rows.push(row(r, [cell(r, 0, 'Staff "—" = belum cocok dengan akun staff di aplikasi. Angka dihitung dengan rumus dari sheet "Data Approval". Tidak memuat NIK, No Taspen, alamat, NPWP, atau rekening.', 2)], 30)); merges.push(`A${r}:E${r}`);
-  const ring = sheet(`<sheetViews><sheetView workbookViewId="0" showGridLines="0" tabSelected="1"/></sheetViews>`, colsXml([30, 12, 22, 4, 24]), rows,
+    const g = R.groups(L, key), r1 = r;
+    g.forEach(([k, v], i) => { rows.push(row(r, [cell(r, 0, k, 4 + i % 2), cell(r, 1, v.n, 10 + i % 2, `COUNTIF(${rng(c2)},A${r})`), cell(r, 2, v.p, 6 + i % 2, `SUMIF(${rng(c2)},A${r},${rng(sumL)})`)], 20)); r++; });
+    rows.push(row(r, [cell(r, 0, 'Total', 13), cell(r, 1, L.length, 15, `SUM(B${r1}:B${r - 1})`), cell(r, 2, g.reduce((x, e) => x + e[1].p, 0), 14, `SUM(C${r1}:C${r - 1})`)], 22)); r += 2;
+  });
+  rows.push(row(r, [cell(r, 0, R.note, 2)], 30)); merges.push(`A${r}:E${r}`);
+  const ring = sheet(`<sheetViews><sheetView workbookViewId="0" showGridLines="0" tabSelected="1"/></sheetViews>`, colsXml([30, 12, 22, 10, 24]), rows,
     `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>`, 'portrait');
   const NAVY = 'FF031B3F', LINE = 'FFC9D3E0';
   const bd = top => `<border><left style="thin"><color rgb="${LINE}"/></left><right style="thin"><color rgb="${LINE}"/></right><top style="${top}"><color rgb="${top === 'thin' ? LINE : NAVY}"/></top><bottom style="thin"><color rgb="${LINE}"/></bottom><diagonal/></border>`;
@@ -1969,7 +2129,7 @@ function buildAprXlsx(D) {
   const files = {
     '[Content_Types].xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
     '_rels/.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
-    'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="0"/></bookViews><sheets><sheet name="Ringkasan" sheetId="1" r:id="rId1"/><sheet name="Data Approval" sheetId="2" r:id="rId2"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">'Data Approval'!$A$${H0}:$${col(heads.length - 1)}$${last}</definedName><definedName name="_xlnm.Print_Titles" localSheetId="1">'Data Approval'!$${H0}:$${H0}</definedName></definedNames><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`,
+    'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="0"/></bookViews><sheets><sheet name="Ringkasan" sheetId="1" r:id="rId1"/><sheet name="${DN}" sheetId="2" r:id="rId2"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">'${DN}'!$A$${H0}:$${col(heads.length - 1)}$${last}</definedName><definedName name="_xlnm.Print_Titles" localSheetId="1">'${DN}'!$${H0}:$${H0}</definedName></definedNames><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`,
     'xl/_rels/workbook.xml.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
     'xl/styles.xml': styles, 'xl/worksheets/sheet1.xml': ring, 'xl/worksheets/sheet2.xml': data
   };
