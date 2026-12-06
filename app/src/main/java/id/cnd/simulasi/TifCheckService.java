@@ -217,7 +217,7 @@ public class TifCheckService extends Service {
 
     private JSONObject findRow(String nip, String mitra) throws Exception {
         String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
-        String from = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(System.currentTimeMillis() - 2 * 864e5L));
+        String from = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(System.currentTimeMillis() - 2L * 86400000L));
         String[] cols = {"", "", "ReffId", "NoPensiun", "NamaNasabah", "PerusahaanMitra", "Entitas", "StatusTif", "TMTPensiun", "Gaji", "InstansiJuruBayar", "StatusPersetujuan", "DiajukanOleh", "TanggalDiajukan", "DisetujuiOleh", "DisetujuiTanggal"};
         StringBuilder b = new StringBuilder("draw=1&start=0&length=100&search%5Bvalue%5D=&search%5Bregex%5D=false&order%5B0%5D%5Bcolumn%5D=13&order%5B0%5D%5Bdir%5D=desc");
         for (int i = 0; i < cols.length; i++) {
