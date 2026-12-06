@@ -212,7 +212,7 @@ async function loginEmail(uname) {
   try { const d = await db.collection('logins').doc(uname).get({ source: 'server' }); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
   return toEmail(uname);
 }
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
 const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true, graceMaks: 48 };
@@ -595,7 +595,7 @@ routes.home = () => {
       <div style="display:flex;align-items:center;gap:12px"><a href="#profil" aria-label="Profil" style="text-decoration:none">${avatar(u, 46, 'border:2px solid rgba(255,255,255,.7);background:rgba(255,255,255,.15);color:#fff')}</a><div><div style="font-size:20px;font-weight:700">Halo, ${esc(u.nama.split(' ')[0])}</div><div class="small" style="color:#C3CEDF">${u.role === 'admin' ? 'Admin' : 'Staff Mitra'}</div></div></div>
     </header>
     <main style="margin-top:-40px">
-      ${updBanner()}
+      ${updBanner()}${backupNote()}
       <a href="#input" class="item" style="background:var(--blue);color:#fff;box-shadow:0 6px 18px rgba(3,27,63,.22);padding:16px">
         <span class="av" style="background:rgba(255,255,255,.18);color:#fff;width:48px;height:48px">${svg('calc', 24)}</span>
         <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b style="font-size:16px">Simulasi Baru</b><span class="small" style="color:#D6E4F7">Hitung angsuran, blokir &amp; terima bersih</span></span>${svg('back', 20).replace('M15 18l-6-6 6-6', 'M9 18l6-6-6-6')}
@@ -618,6 +618,7 @@ routes.home = () => {
         ${list.length ? list.slice(0, 3).map(simRow).join('') : !READY.sims ? skel(2) : '<div class="empty">Belum ada simulasi. Mulai dengan Simulasi Baru.</div>'}</section>
     </main>${nav('home')}`);
   const ub = $('#updb'); if (ub) ub.onclick = () => updSheet(false);
+  if (u.role === 'admin') setTimeout(() => tifCleanup(), 1500);
 };
 function simRow(s) {
   return `<a href="#hasil/${s.id}" class="item" style="padding:10px 0;border-top:1px solid #EEF2F7;border-radius:0">
@@ -1071,7 +1072,7 @@ routes.profil = () => {
 /* ---------- admin ---------- */
 routes.admin = () => {
   const items = [['tif', 'Pengajuan TIF', 'Unggah capture hasil', 'table', '#FDEBD7', '#8A4A0B'], ['a-param', 'Parameter Produk', 'Rate, biaya, batas usia', 'sliders', '#DCE8F8', 'var(--blue)'], ['a-user', 'Kelola Pengguna', 'Staff mitra & akses', 'users', '#DDF3E6', 'var(--ok)'],
-    ['a-sim', 'Data Simulasi', 'Semua simulasi', 'table', '#FDEBD7', '#8A4A0B'], ['a-apr', 'Data Approval Capital', 'Ambil dari calc.capbnk.net', 'check', '#DDF3E6', 'var(--ok)'], ['a-nas', 'Perjalanan Nasabah', 'Berkas sampai cair', 'sync', '#FDEBD7', '#8A4A0B'], ['a-target', 'Target Staff', 'Target nasabah akad per bulan', 'chart', '#DDF3E6', 'var(--ok)'], ['a-pcm', 'Pencairan Mitra Capital', 'Nasabah akad, Excel per bulan', 'chart', '#DCE8F8', 'var(--blue)'], ['a-lap', 'Laporan', 'Rekap per bulan', 'chart', '#EDE6F8', '#5B3A99'],
+    ['a-sim', 'Data Simulasi', 'Semua simulasi', 'table', '#FDEBD7', '#8A4A0B'], ['a-apr', 'Data Approval Capital', 'Ambil dari calc.capbnk.net', 'check', '#DDF3E6', 'var(--ok)'], ['a-nas', 'Perjalanan Nasabah', 'Berkas sampai cair', 'sync', '#FDEBD7', '#8A4A0B'], ['a-target', 'Target Staff', 'Target nasabah akad per bulan', 'chart', '#DDF3E6', 'var(--ok)'], ['a-backup', 'Cadangan & Penyimpanan', 'Excel bulanan, gambar TIF lama', 'table', '#E2E9F2', 'var(--navy)'], ['a-pcm', 'Pencairan Mitra Capital', 'Nasabah akad, Excel per bulan', 'chart', '#DCE8F8', 'var(--blue)'], ['a-lap', 'Laporan', 'Rekap per bulan', 'chart', '#EDE6F8', '#5B3A99'],
     ['a-tpl', 'Template Cetak', 'Judul, label, biaya', 'print', '#E2E9F2', 'var(--navy)'], ['a-log', 'Log Aktivitas', 'Riwayat perubahan', 'clock', '#FCE4E2', 'var(--bad)'], ['a-upd', 'Update Aplikasi', 'Umumkan versi baru', 'bell', '#E8EEF9', 'var(--blue)'], ['a-cap', 'Pengaturan Capital', 'SAVE otomatis, kode tolak, libur', 'sliders', '#DDF3E6', 'var(--ok)']];
   app(`<header style="background:var(--navy);color:#fff;padding:14px 16px 52px;display:flex;flex-direction:column;gap:12px;box-shadow:inset 0 -4px 0 var(--red)">
       <div style="display:flex;justify-content:space-between;align-items:center"><a class="ibtn soft" href="#profil" aria-label="Kembali">${svg('back')}</a><span class="tag" style="background:var(--red);color:#fff;font-size:11px;padding:5px 10px">ADMIN</span></div>
@@ -1509,6 +1510,7 @@ routes.tifd = id => {
       ${admin ? `<div class="hr"></div><div class="row small"><span class="k">Diajukan oleh</span><span>${esc(userName(t.by) || t.byNama || '-')} · ${dShort(new Date(t.t))}</span></div>` : ''}
       ${t.catatan && t.status !== 'Ditolak' ? `<div class="note" style="color:var(--navy)">Catatan admin: ${esc(t.catatan)}</div>` : ''}
     </section>
+    ${t.filesDel ? `<div class="note">Gambar TIF dihapus otomatis pada ${dShort(new Date(t.filesDel))} (lebih dari ${tifKeep()} hari) untuk menghemat penyimpanan. Data teks tetap tersimpan.</div>` : ''}
     ${!admin && stOf(t) === 'Diproses' ? '<div class="note">Pengajuan sedang diproses admin. Hasil (capture Flagging dan Estimasi Manfaat) tampil di sini setelah keduanya diunggah, dan Anda akan mendapat notifikasi.</div>' : ''}
     ${!admin && t.status === 'Ditolak' ? `<div class="warn">${svg('x', 16, 2.4)}<span><b>Pengajuan ditolak.</b> ${esc(t.catatan || '')}</span></div>` : ''}
     ${canSee ? files.map(card).join('') : ''}
@@ -2462,6 +2464,93 @@ routes['a-target'] = () => {
   };
 };
 
+/* ===================== v1.4.0 · Hapus gambar TIF lama & cadangan bulanan ===================== */
+// Gambar TIF (Flagging & Estimasi) paling banyak memakan penyimpanan Firestore. Admin memilih 30/60/90 hari (0 = mati).
+const tifKeep = () => (CAPCFG && CAPCFG.tifKeep != null ? +CAPCFG.tifKeep : 60);
+const tifOld = () => { const n = tifKeep(); return n ? TIFS.filter(t => ['Selesai', 'Ditolak'].includes(t.status) && !t.filesDel && t.files && Object.keys(t.files).length && daysSince(t.t) > n) : []; };
+let TIF_CLEAN_RUN = false;
+async function tifCleanup(force) {
+  if (!ME || ME.role !== 'admin' || !READY.tif || TIF_CLEAN_RUN) return 0;
+  if (!force && local.get('tifClean', '') === iso(today())) return 0;
+  TIF_CLEAN_RUN = true; let n = 0;
+  try {
+    for (const t of tifOld()) {
+      const ref = db.collection('tif').doc(t.id);
+      for (const k of Object.keys(t.files || {})) await ref.collection('files').doc(k).delete();
+      const at = Date.now(); await ref.update({ files: {}, filesDel: at }); Object.assign(t, { files: {}, filesDel: at }); n++;
+    }
+    local.set('tifClean', iso(today()));
+    if (n) addLog('TIF', 'Hapus gambar TIF lama', n + ' pengajuan · lebih dari ' + tifKeep() + ' hari');
+  } catch (e) { /* dicoba lagi lain kali */ }
+  TIF_CLEAN_RUN = false; return n;
+}
+// Cadangan bulanan: satu file Excel berisi simulasi, pengajuan TIF, dan perjalanan nasabah pada bulan itu (tanpa gambar)
+function buildBackupXlsx(title, sheets) {
+  const X = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+  const col = n => { let s = ''; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+  const cell = (r, c, v, st) => { const ref = col(c) + r; if (v == null || v === '') return `<c r="${ref}" s="${st}"/>`; if (v instanceof Date) v = xlSer(v); return typeof v === 'number' ? `<c r="${ref}" s="${st}"><v>${v}</v></c>` : `<c r="${ref}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${X(v)}</t></is></c>`; };
+  const ws = sh => {
+    const H = 3, rows = [`<row r="1" ht="24" customHeight="1">${cell(1, 0, sh.name.toUpperCase() + ' · ' + title, 1)}</row>`, `<row r="2">${cell(2, 0, xlStamp('aplikasi Simulasi CND'), 2)}</row>`,
+      `<row r="${H}" ht="28" customHeight="1">${sh.heads.map((h, j) => cell(H, j, h[0], 3)).join('')}</row>`];
+    sh.rows.forEach((v, i) => { const r = H + 1 + i; rows.push(`<row r="${r}">${v.map((x, j) => cell(r, j, x, { t: 4, m: 5, d: 6, n: 7 }[sh.heads[j][1]] || 4)).join('')}</row>`); });
+    const last = H + Math.max(1, sh.rows.length);
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="${H}" topLeftCell="A${H + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${sh.heads.map((h, i) => `<col min="${i + 1}" max="${i + 1}" width="${h[2] || 16}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.join('')}</sheetData><autoFilter ref="A${H}:${col(sh.heads.length - 1)}${last}"/></worksheet>`;
+  };
+  const LINE = 'FFC9D3E0', NAVY = 'FF031B3F';
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0"/><numFmt numFmtId="165" formatCode="dd\\ mmm\\ yyyy\\ hh:mm"/></numFmts>
+<fonts count="4"><font><sz val="10"/><name val="Arial"/><family val="2"/></font><font><b/><sz val="13"/><color rgb="${NAVY}"/><name val="Arial"/><family val="2"/></font><font><sz val="9"/><color rgb="FF4A6283"/><name val="Arial"/><family val="2"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/><family val="2"/></font></fonts>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="${NAVY}"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="${LINE}"/></left><right style="thin"><color rgb="${LINE}"/></right><top style="thin"><color rgb="${LINE}"/></top><bottom style="thin"><color rgb="${LINE}"/></bottom><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" applyFont="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" applyFont="1"/><xf numFmtId="0" fontId="3" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyBorder="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf></cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const files = {
+    '[Content_Types].xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
+    '_rels/.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${X(sh.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets><definedNames>${sheets.map((sh, i) => `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${X(sh.name)}'!$A$3:$${col(sh.heads.length - 1)}$${3 + Math.max(1, sh.rows.length)}</definedName>`).join('')}</definedNames></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+    'xl/styles.xml': styles
+  };
+  sheets.forEach((sh, i) => { files[`xl/worksheets/sheet${i + 1}.xml`] = ws(sh); });
+  return zipStore(files);
+}
+function backupData(mk) {
+  const inM = t => t && monKey(new Date(t)) === mk, D = t => t ? new Date(t) : null, nm = uid => userName(uid) || '';
+  const sims = SIMS.filter(s => inM(s.t)).sort((a, b) => a.t - b.t).map((s, i) => { const c = calc(s.inp); return [i + 1, D(s.t), s.inp.nama, s.inp.tipe === 'pra' ? 'Pra Pensiun' : 'Pensiun', s.inp.tglLahir, num(s.inp.gaji), num(s.inp.plafon), num(s.inp.tenor), c.terima === undefined ? '' : Math.round(c.terima), s.ok ? 'Bisa diproses' : 'Belum bisa', nm(s.by), D(s.diubah)]; });
+  const tifs = TIFS.filter(t => inM(t.t)).sort((a, b) => a.t - b.t).map((t, i) => [i + 1, D(t.t), t.nama, t.nip, (TIF_ST[t.status] || [, t.status])[1], t.catatan || '', (t.cap || {}).statusTif || '', fmtEst((t.cap || {}).estimasi || ''), nm(t.by), t.filesDel ? 'Dihapus otomatis' : t.files && Object.keys(t.files).length ? 'Ada' : '-']);
+  const nas = NAS.filter(d => inM(d.tBerkas) || inM(d.tBank) || inM(d.tApr) || inM(d.tAkad) || inM(d.tCair) || inM(d.tUpd)).sort((a, b) => (a.tBerkas || a.tBank || 0) - (b.tBerkas || b.tBank || 0)).map((d, i) => [i + 1, d.nama, d.ticket || '', { berkas: 'Berkas', bank: nasRej(d) ? 'Ditolak bank' : 'Proses Bank', approved: 'Approved', proses: 'Proses Cair', cair: 'Cair', batal: 'Batal' }[nasStage(d)], (d.cap || {}).status || '', ((d.cap || {}).kode || []).join(', '), d.plafon || '', D(d.tBerkas), D(d.tApr), D(d.tAkad), D(d.tCair), nm(d.by)]);
+  return [
+    { name: 'Simulasi', rows: sims, heads: [['No', 'n', 6], ['Dibuat', 'd', 17], ['Nama', 't', 24], ['Tipe', 't', 12], ['Tgl Lahir', 't', 12], ['Gaji', 'm', 14], ['Plafon', 'm', 15], ['Tenor', 'n', 8], ['Terima Bersih', 'm', 15], ['Hasil', 't', 13], ['Staff', 't', 18], ['Diedit', 'd', 17]] },
+    { name: 'Pengajuan TIF', rows: tifs, heads: [['No', 'n', 6], ['Diajukan', 'd', 17], ['Nama', 't', 24], ['NIP / Taspen', 't', 20], ['Status', 't', 14], ['Catatan', 't', 26], ['Status TIF Capital', 't', 18], ['Estimasi', 't', 34], ['Staff', 't', 18], ['Gambar', 't', 16]] },
+    { name: 'Perjalanan Nasabah', rows: nas, heads: [['No', 'n', 6], ['Nama', 't', 24], ['Ticket No', 't', 18], ['Tahap', 't', 13], ['Status Capital', 't', 18], ['Kode Tolak', 't', 10], ['Plafon', 'm', 15], ['Berkas', 'd', 17], ['Approved', 'd', 17], ['Akad', 'd', 17], ['Cair', 'd', 17], ['Staff', 't', 18]] }];
+}
+routes['a-backup'] = () => {
+  const m0 = today(), months = [1, 2, 3, 0].map(i => monKey(new Date(m0.getFullYear(), m0.getMonth() - i, 1))), done = local.get('backup', {}), old = tifOld().length;
+  app(hdr('Cadangan & Penyimpanan', 'Excel bulanan, gambar TIF lama', 'admin') + `<main>
+    <section class="card" style="gap:10px"><h2>CADANGAN DATA BULANAN</h2>
+      <span class="xs muted">Satu file Excel per bulan: Simulasi, Pengajuan TIF (tanpa gambar dan NIK), dan Perjalanan Nasabah. Simpan di Google Drive atau komputer.</span>
+      ${months.map(k => `<div class="row" style="gap:10px;border-top:1px solid var(--line);padding-top:8px"><span style="flex:1"><b class="small">${monLbl(k)}</b><br><span class="xs muted">${backupData(k).map(s => s.rows.length + ' ' + s.name.toLowerCase()).join(' · ')}${done[k] ? ' · dicadangkan ' + dShort(new Date(done[k])) : ''}</span></span><button class="btn out sm" style="width:auto;padding:0 14px" data-bk="${k}">${done[k] ? 'Unduh lagi' : 'Unduh'}</button></div>`).join('')}</section>
+    <section class="card" style="gap:10px"><h2>GAMBAR TIF LAMA</h2>
+      <span class="xs muted">Capture Flagging &amp; Estimasi dihapus otomatis dari server untuk pengajuan yang sudah Selesai/Ditolak lebih lama dari batas ini. Data teks TIF tetap ada. Diatur di Pengaturan Capital (sekarang: ${tifKeep() ? tifKeep() + ' hari' : 'mati'}).</span>
+      <div class="row small"><span class="k">Siap dihapus sekarang</span><b>${old} pengajuan</b></div>
+      <span class="xs muted" id="bkm" role="status"></span>
+      ${old ? '<button class="btn out" id="bkdel">Hapus sekarang</button>' : ''}</section></main>`);
+  document.querySelectorAll('[data-bk]').forEach(b => b.onclick = () => {
+    const k = b.dataset.bk;
+    try {
+      const f = { name: `Cadangan_Simulasi_CND_${monLbl(k).replace(' ', '_')}.xlsx`, mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', b64: buildBackupXlsx(monLbl(k), backupData(k)) };
+      saveFile(f); local.set('backup', Object.assign(local.get('backup', {}), { [k]: Date.now() })); addLog('Laporan', 'Cadangan data ' + monLbl(k), ''); render(true);
+    } catch (e) { alertBox('Gagal membuat Excel: ' + (e.message || e)); }
+  });
+  const del = $('#bkdel'); if (del) del.onclick = () => askBox(`Hapus gambar TIF dari ${old} pengajuan lama? Gambar tidak bisa dikembalikan.`, 'Hapus', async () => { $('#bkm').textContent = 'Menghapus…'; const n = await tifCleanup(true); alertBox(n + ' pengajuan dibersihkan.'); render(true); }, true);
+};
+// Pengingat cadangan bulan lalu (Beranda admin, mulai tanggal 1)
+function backupNote() {
+  if (!ME || ME.role !== 'admin') return '';
+  const k = monKey(new Date(today().getFullYear(), today().getMonth() - 1, 1));
+  return local.get('backup', {})[k] ? '' : `<a class="note" href="#a-backup" style="text-decoration:none;color:var(--navy);display:block">Cadangan data <b>${monLbl(k)}</b> belum diunduh. Ketuk untuk mengunduh Excel ›</a>`;
+}
+
 /* ---------- Update aplikasi ---------- */
 const UPD_URL = 'https://github.com/AnandaPutraRamadhan/simulasi-cnd/releases/latest/download/SimulasiCND.apk';
 let UPD = null;
@@ -2536,6 +2625,9 @@ routes['a-cap'] = () => {
       </section>
     <section class="card" style="gap:10px"><h2>PENGINGAT TINDAK LANJUT</h2>
       <label class="row" style="gap:12px"><span style="flex:1"><b class="small">Ingatkan setelah</b><br><span class="xs muted">Ditolak belum diajukan ulang, berkas belum masuk Capital, atau approved belum akad. Tampil di lonceng admin &amp; staff.</span></span><input id="crm" inputmode="numeric" value="${nasLateDays()}" style="width:64px;height:40px;border:1px solid var(--field);border-radius:10px;text-align:center;font:inherit"><span class="small">hari</span></label></section>
+    <section class="card" style="gap:10px"><h2>HAPUS GAMBAR TIF LAMA</h2>
+      <span class="xs muted">Capture pengajuan yang sudah Selesai/Ditolak dihapus dari server setelah:</span>
+      <div class="chips" id="ckp">${[[30, '30 hari'], [60, '60 hari'], [90, '90 hari'], [0, 'Jangan hapus']].map(([v, l]) => `<button class="chip${tifKeep() === v ? ' on' : ''}" data-v="${v}">${l}</button>`).join('')}</div></section>
     <section class="card" style="gap:10px"><h2>KAMUS KODE TOLAK BANK</h2>
       <span class="xs muted">Satu kode per baris: <b>KODE | arti | langkah perbaikan</b>. Kode dikenali dari kolom STATUS Data Pengajuan (contoh PM1). Arti &amp; langkah tampil ke staff.</span>
       <textarea id="ckd" rows="5" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:13px">${esc(Object.entries(KODE()).map(([k, v]) => k + ' | ' + v.arti + ' | ' + (v.langkah || '')).join('\n'))}</textarea></section>
@@ -2544,13 +2636,14 @@ routes['a-cap'] = () => {
       <textarea id="clb" rows="4" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:13px" placeholder="2026-12-25">${esc((c.libur || []).join('\n'))}</textarea></section>
     <span class="xs muted" id="cm" role="status"></span>
     <button class="btn" id="cok">Simpan pengaturan</button></main>`);
+  document.querySelectorAll('#ckp .chip').forEach(b => b.onclick = () => document.querySelectorAll('#ckp .chip').forEach(x => x.classList.toggle('on', x === b)));
   $('#cok').onclick = async () => {
     const kode = {}, bad = [];
     $('#ckd').value.split('\n').map(l => l.trim()).filter(Boolean).forEach(l => { const [k, a, g] = l.split('|').map(x => (x || '').trim()); const kk = k.toUpperCase().replace(/\s/g, ''); if (/^PM\d+$/.test(kk) && a) kode[kk] = { arti: a, langkah: g || '' }; else bad.push(l); });
     const libur = $('#clb').value.split(/[\s,]+/).map(x => x.trim()).filter(Boolean);
     if (bad.length) return ($('#cm').textContent = 'Baris kamus tidak sesuai format: ' + bad[0]);
     if (libur.some(x => !/^\d{4}-\d{2}-\d{2}$/.test(x))) return ($('#cm').textContent = 'Tanggal libur harus berformat 2026-12-25.');
-    const d = Object.assign({}, CAPCFG, { autoSave: $('#cas').checked, dedupe: $('#cdd').checked, kode, libur: [...new Set(libur)].sort(), remind: Math.max(1, Math.min(60, parseInt($('#crm').value, 10) || 3)), t: Date.now(), by: ME.uid });
+    const d = Object.assign({}, CAPCFG, { autoSave: $('#cas').checked, dedupe: $('#cdd').checked, kode, libur: [...new Set(libur)].sort(), remind: Math.max(1, Math.min(60, parseInt($('#crm').value, 10) || 3)), tifKeep: +(document.querySelector('#ckp .chip.on') || { dataset: { v: 60 } }).dataset.v, t: Date.now(), by: ME.uid });
     try { await db.collection('config').doc('capital').set(d); CAPCFG = Object.assign({}, DEF_CAPCFG, d); addLog('Parameter', 'Pengaturan Capital', (d.autoSave ? 'SAVE otomatis' : 'SAVE manual') + ' · ' + (d.dedupe ? 'cegah ganda' : 'tanpa cek ganda')); alertBox('Pengaturan disimpan.'); }
     catch (x) { $('#cm').textContent = 'Gagal: ' + errText(x); }
   };

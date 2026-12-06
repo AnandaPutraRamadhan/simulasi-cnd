@@ -97,8 +97,10 @@ service cloud.firestore {
         allow read: if isAdmin() || (isActive()
           && get(/databases/$(database)/documents/tif/$(id)).data.by == request.auth.uid
           && get(/databases/$(database)/documents/tif/$(id)).data.status == 'Selesai');
-        allow write: if isAdmin() && file in ['flagging', 'estimasi']
+        allow create, update: if isAdmin() && file in ['flagging', 'estimasi']
           && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
+        // v1.4.0: admin menghapus gambar TIF lama otomatis (hemat penyimpanan)
+        allow delete: if isAdmin();
       }
     }
   }
