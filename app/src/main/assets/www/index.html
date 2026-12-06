@@ -75,7 +75,7 @@ label.f input.ro{background:#EEF1F5;color:#4A5A70;border-style:dashed;pointer-ev
 .item{background:#fff;border-radius:14px;padding:12px;display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--navy);border:0;width:100%;text-align:left;cursor:pointer}
 .av{width:40px;height:40px;border-radius:12px;background:#E8EEF6;color:var(--blue);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex-shrink:0}
 .tag{font-size:10px;font-weight:700;border-radius:999px;padding:3px 8px;white-space:nowrap}
-.t-pra{background:#FDEBD7;color:#8A4A0B}.t-pen{background:#DCE8F8;color:var(--blue2)}.t-ok{background:#DDF3E6;color:var(--ok)}.t-bad{background:#FCE4E2;color:var(--bad)}
+.t-pra{background:#FDEBD7;color:#8A4A0B}.t-pen{background:#DCE8F8;color:var(--blue2)}.t-ok{background:#DDF3E6;color:var(--ok)}.t-bad{background:#FCE4E2;color:var(--bad)}.t-blu{background:#E8EEF9;color:#123E8C}.t-or{background:#FFF0DC;color:#8A4A0B}
 .muted{color:var(--muted)}.small{font-size:12px}.xs{font-size:11px}.b{font-weight:700}
 .empty{text-align:center;color:var(--muted);font-size:14px;padding:30px 10px}
 .hero{background:var(--blue);color:#fff;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:6px}
@@ -112,14 +112,16 @@ tr.gr td{background:#FEF5EB}tr.bl td{background:#EEF3FA}
 .logo-pill{background:#fff;border-radius:10px;padding:5px 10px;height:36px;display:flex;align-items:center}
 .logo-pill img{height:26px}
 /* print sheet */
-.paper{background:#fff;border-radius:4px;box-shadow:0 6px 20px rgba(3,27,63,.14);padding:10px;color:#0B1F44}
-.paper .frame{border:3px double #0B1F44;padding:12px 10px 10px;display:flex;flex-direction:column;font-size:11.5px}
-.paper .ph{display:flex;align-items:center;gap:10px;background:#EEF2F8;border-bottom:3px solid #C8121A;padding:6px 10px}
-.paper .ph img{width:92px;height:34px;object-fit:contain}
-.paper .pr{display:flex;justify-content:space-between;gap:8px;padding:3px 10px}
+.paper{background:#fff;border-radius:4px;box-shadow:0 6px 20px rgba(3,27,63,.14);padding:18px 16px;color:#0B1F44}
+.paper .frame{border:1.5px solid #0B1F44;padding:3px}
+.paper .fin{border:1px solid #0B1F44;padding:16px 14px 12px;display:flex;flex-direction:column;font-size:11.5px}
+.paper .ph{display:flex;align-items:center;gap:6px;background:#EEF2F8;border-bottom:3px solid #C8121A;padding:6px 8px}
+.paper .ph img{width:80px;height:30px;object-fit:contain;flex-shrink:0}
+.paper .ph>span:last-child{flex-shrink:0}
+.paper .pr{display:flex;justify-content:space-between;gap:8px;padding:4px 10px}
 .paper .pr span:last-child{text-align:right}
 .paper .pr.in{background:#EAF0F8}.paper .pr.hi{background:#0B1F44;color:#fff;font-weight:700}.paper .pr.b{font-weight:700}
-.paper .band{background:#0B1F44;color:#fff;text-align:center;font-size:13px;font-weight:800;letter-spacing:1px;padding:5px;margin:6px 0 4px;border-bottom:2px solid #C8121A}
+.paper .band{background:#0B1F44;color:#fff;text-align:center;font-size:13px;font-weight:800;letter-spacing:1px;padding:5px;margin:10px 0 6px;border-bottom:2px solid #C8121A}
 @media print{body{background:#fff}#app>*:not(.printzone){display:none!important}.printzone{display:block!important;padding:0}.paper{box-shadow:none}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* ===== Animasi (v1.2.7) ===== */
@@ -199,7 +201,7 @@ async function loginEmail(uname) {
   try { const d = await db.collection('logins').doc(uname).get({ source: 'server' }); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
   return toEmail(uname);
 }
-const APP_VERSION = '1.2.8';
+const APP_VERSION = '1.3.0';
 const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
 const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true, graceMaks: 48 };
@@ -263,6 +265,7 @@ function startTifWatch() {
 function startListeners() {
   const isAdmin = ME.role === 'admin';
   unsub.push(db.collection('config').doc('params').onSnapshot(d => { P = Object.assign({}, DEF_PARAMS, d.exists ? d.data() : {}); refresh(); }, () => {}));
+  unsub.push(db.collection('config').doc('update').onSnapshot(d => { UPD = d.exists ? d.data() : null; updGate(); refresh(); }, () => {}));
   unsub.push(db.collection('config').doc('tpl').onSnapshot(d => { T = Object.assign({}, DEF_TPL, d.exists ? d.data() : {}); refresh(); }, () => {}));
   const q = isAdmin ? db.collection('sims').orderBy('t', 'desc').limit(1000) : db.collection('sims').where('by', '==', ME.uid);
   unsub.push(q.onSnapshot(snap => { SIMS = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.t - a.t); READY.sims = true; refresh(); },
@@ -398,7 +401,8 @@ function navBack(target) { BACK_NAV = true; location.replace('#' + target); }
 document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('header a.ibtn[aria-label="Kembali"]'); if (a) { e.preventDefault(); navBack(a.getAttribute('href').slice(1)); } });
 window.appBack = () => {
   if (document.querySelector('.cropper') && CROP_CLOSE) { CROP_CLOSE(); CROP_CLOSE = null; return 'ok'; }
-  const sh = document.querySelectorAll('.sheet'); if (sh.length) { sh[sh.length - 1].remove(); return 'ok'; }
+  const sh = document.querySelectorAll('.sheet:not(.lock)'); if (sh.length) { sh[sh.length - 1].remove(); return 'ok'; }
+  if (document.querySelector('.sheet.lock')) return 'exit';
   if (!ME) return 'exit';
   const a = document.querySelector('header a.ibtn[aria-label="Kembali"]');
   if (a) { navBack(a.getAttribute('href').slice(1)); return 'ok'; }
@@ -484,6 +488,7 @@ function dmyKeys(root) {
 }
 /* Panel bawah: garis pegangan di atas bisa ditarik ke bawah untuk menutup panel (seperti panel Android). */
 function sheetSwipe(sh) {
+  if (sh.classList.contains('lock')) return;
   const panel = sh.firstElementChild; if (!panel || panel.dataset.swipe) return; panel.dataset.swipe = '1';
   if (!panel.querySelector(':scope > .grab')) { const g = document.createElement('div'); g.className = 'grab'; g.setAttribute('aria-hidden', 'true'); g.innerHTML = '<i></i>'; panel.prepend(g); }
   let y0 = null, dy = 0, t0 = 0, id = null;
@@ -529,7 +534,7 @@ routes.login = () => {
       <div id="lerr" class="warn" style="display:${LOGIN_MSG ? 'flex' : 'none'}">${esc(LOGIN_MSG)}</div>
       <button class="btn" type="submit" id="lb">${setup ? 'Buat admin &amp; masuk' : 'Masuk'}</button>
     </form>
-    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi 1.2.8 · Butuh internet untuk masuk</div>
+    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi ${APP_VERSION} · Butuh internet untuk masuk</div>
   </main>`);
   const err = m => { LOGIN_MSG = m; $('#lerr').style.display = 'flex'; $('#lerr').textContent = m; $('#lb').disabled = false; };
   $('#lf').onsubmit = async e => {
@@ -565,7 +570,7 @@ routes.login = () => {
 routes.home = () => {
   const u = me(), list = mySims(), now = today();
   const thisMonth = list.filter(s => { const d = new Date(s.t); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
-  const okN = list.filter(s => s.ok).length, badN = list.length - okN, pc = problems().length + tifReady().length, tifWait = TIFS.filter(t => t.status === 'Diproses').length;
+  const okN = list.filter(s => s.ok).length, badN = list.length - okN, pc = problems().length + tifReady().length, tifWait = TIFS.filter(t => ['Diproses', 'Siap', 'Cek'].includes(t.status)).length;
   app(`<header style="background:var(--navy);color:#fff;padding:14px 16px 56px;display:flex;flex-direction:column;gap:14px;box-shadow:inset 0 -4px 0 var(--red)">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <div style="display:flex;flex-direction:column;gap:1px"><b style="font-size:15px;letter-spacing:.2px">Simulasi CND <span style="color:#FF8A8A">x</span> Capital</b><span class="xs" style="color:#9FB2CC">Portal Mitra Bank Capital</span></div>
@@ -574,6 +579,7 @@ routes.home = () => {
       <div style="display:flex;align-items:center;gap:12px"><a href="#profil" aria-label="Profil" style="text-decoration:none">${avatar(u, 46, 'border:2px solid rgba(255,255,255,.7);background:rgba(255,255,255,.15);color:#fff')}</a><div><div style="font-size:20px;font-weight:700">Halo, ${esc(u.nama.split(' ')[0])}</div><div class="small" style="color:#C3CEDF">${u.role === 'admin' ? 'Admin' : 'Staff Mitra'}</div></div></div>
     </header>
     <main style="margin-top:-40px">
+      ${updBanner()}
       <a href="#input" class="item" style="background:var(--blue);color:#fff;box-shadow:0 6px 18px rgba(3,27,63,.22);padding:16px">
         <span class="av" style="background:rgba(255,255,255,.18);color:#fff;width:48px;height:48px">${svg('calc', 24)}</span>
         <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b style="font-size:16px">Simulasi Baru</b><span class="small" style="color:#D6E4F7">Hitung angsuran, blokir &amp; terima bersih</span></span>${svg('back', 20).replace('M15 18l-6-6 6-6', 'M9 18l6-6-6-6')}
@@ -592,6 +598,7 @@ routes.home = () => {
       <section class="card" style="gap:4px"><div class="row" style="padding-bottom:4px"><b>Simulasi terakhir</b><a href="#riwayat" class="small b" style="text-decoration:none">Lihat semua</a></div>
         ${list.length ? list.slice(0, 3).map(simRow).join('') : !READY.sims ? skel(2) : '<div class="empty">Belum ada simulasi. Mulai dengan Simulasi Baru.</div>'}</section>
     </main>${nav('home')}`);
+  const ub = $('#updb'); if (ub) ub.onclick = () => updSheet(false);
 };
 function simRow(s) {
   return `<a href="#hasil/${s.id}" class="item" style="padding:10px 0;border-top:1px solid #EEF2F7;border-radius:0">
@@ -788,7 +795,7 @@ routes.cetak = id => {
   const tmt = pd(s.inp.tmt), lahir = pd(s.inp.tglLahir), adm = Math.min(T.adminNominal, c.biaya);
   const r = (k, v, cls = '') => `<div class="pr ${cls}"><span>${k}</span><span>${v}</span></div>`;
   app(hdr('Cetak Simulasi', '', 'hasil/' + id) + `<main class="printzone" style="background:#DCE3EC">
-    <article class="paper" id="paper"><div class="frame">
+    <article class="paper" id="paper"><div class="frame"><div class="fin">
       <div class="ph"><img src="logo-bankcapital-t.png" alt="Bank Capital"><div style="flex:1;text-align:center;display:flex;flex-direction:column;gap:1px"><span style="font-size:13px;font-weight:800;letter-spacing:.3px;line-height:1.2">${esc(T.judul)}</span><span style="font-size:9.5px;font-weight:700;color:#C8121A;letter-spacing:.3px;white-space:nowrap">${esc(T.versi)} · Fronting - ${esc(T.label)}</span></div><span style="font-size:9px;font-weight:800;color:#fff;background:${c.pra ? '#C8121A' : '#0B1F44'};border-radius:4px;padding:3px 6px">${c.pra ? 'PRAPEN' : 'PENSIUN'}</span></div>
       <div style="height:6px"></div>
       ${r('Nama', esc((s.inp.nama || '-').toUpperCase()), 'in b')}
@@ -810,9 +817,9 @@ routes.cetak = id => {
       ${r('Dana Blokir', nf(c.blokir))}
       ${c.pel ? r('Pelunasan Bank Lain', nf(c.pel)) : ''}
       ${r('Terima Bersih', nf(c.terima), 'hi')}
-      <div style="display:flex;justify-content:flex-end;margin-top:10px"><div style="width:170px;border:1px solid #0B1F44;display:flex;flex-direction:column"><div style="font-size:9px;text-align:center;padding:3px;border-bottom:1px solid #0B1F44">Marketing</div><div style="height:42px"></div><div style="font-size:9px;text-align:center;padding:3px;font-weight:700">${esc(userName(s.by) || s.byNama || ME.nama)}</div></div></div>
-      <div style="display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:8px;color:#5B6B82"><span>Dicetak ${dLong(today())}${T.showFoot ? ' · Simulasi bersifat perkiraan; angka final mengikuti hasil sistem bank.' : ''}</span><span style="flex-shrink:0">Simulasi CND x Capital</span></div>
-    </div></article></main>
+      <div style="display:flex;justify-content:flex-end;margin-top:16px"><div style="width:170px;border:1px solid #0B1F44;display:flex;flex-direction:column"><div style="font-size:9px;text-align:center;padding:3px;border-bottom:1px solid #0B1F44">Marketing</div><div style="height:42px"></div><div style="font-size:9px;text-align:center;padding:3px;font-weight:700">${esc(userName(s.by) || s.byNama || ME.nama)}</div></div></div>
+      <div style="display:flex;justify-content:space-between;gap:8px;margin-top:10px;font-size:8px;color:#5B6B82"><span>Dicetak ${dLong(today())}${T.showFoot ? ' · Simulasi bersifat perkiraan; angka final mengikuti hasil sistem bank.' : ''}</span><span style="flex-shrink:0">Simulasi CND x Capital</span></div>
+    </div></div></article></main>
     <div class="foot" style="background:#fff"><button class="btn" id="sh">${svg('share', 18)} Bagikan</button></div>`);
   $('#sh').onclick = () => shareSheet(s, c);
   // Pesan bagikan: model Simulasi CND x Sampoerna (satu kalimat sapaan untuk nasabah).
@@ -852,8 +859,9 @@ function shareSheet(s, c) {
     const btn = mode === 'save' ? $('#bsv') : $('#bgo'), label = btn.innerHTML;
     btn.disabled = true; btn.textContent = fmt === 'pdf' ? 'Membuat PDF…' : 'Membuat gambar…';
     try {
-      const img = await paperToJpeg($('#paper'), 3);
-      const file = fmt === 'jpg' ? { name: base + '.jpg', mime: 'image/jpeg', b64: img.b64 } : { name: base + '.pdf', mime: 'application/pdf', b64: jpegToPdf(img, 'Simulasi ' + (s.inp.nama || '')) };
+      // Lembar file dibuat selebar halaman (model Sampoerna), bukan selebar layar HP.
+      const img = await paperToJpeg($('#paper'), 2, PAGE_W);
+      const file = fmt === 'jpg' ? { name: base + '.jpg', mime: 'image/jpeg', b64: img.b64 } : { name: base + '.pdf', mime: 'application/pdf', b64: jpegToPdf(img, 'Simulasi ' + (s.inp.nama || ''), 0) };
       if (mode === 'save') saveFile(file); else shareFile(file, $('#bmsg').value);
       addLog('Simulasi', (mode === 'save' ? 'Simpan ' : 'Bagikan ') + (fmt === 'jpg' ? 'gambar' : 'PDF'), s.inp.nama || '-');
       close();
@@ -868,8 +876,9 @@ function fileBase(s) {
   return `Simulasi_${nm}_${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}`;
 }
 /* Lembar cetak → JPEG di HP: salin elemen beserta gayanya ke SVG foreignObject, gambar ke canvas. Tanpa internet. */
-async function paperToJpeg(el, scale) {
-  const pad = 16, w = el.offsetWidth;
+const PAGE_W = 600; // lebar halaman file (px CSS), sebanding A4 595 pt
+async function paperToJpeg(el, scale, pageW) {
+  const pad = pageW ? 0 : 16, w = pageW || el.offsetWidth;
   const clone = el.cloneNode(true), src = [el, ...el.querySelectorAll('*')], dst = [clone, ...clone.querySelectorAll('*')];
   // Ukuran tiap elemen TIDAK dikunci (huruf di gambar bisa sedikit lebih lebar daripada di layar, lalu terpotong).
   const SIZE = /^(width|height|inline-size|block-size|min-width|min-height|max-width|max-height|min-inline-size|min-block-size|max-inline-size|max-block-size|grid-template-rows|grid-auto-rows|flex-basis)$/;
@@ -880,6 +889,7 @@ async function paperToJpeg(el, scale) {
     d.removeAttribute('class'); d.removeAttribute('id');
   });
   clone.style.height = 'auto';
+  if (pageW) Object.assign(clone.style, { width: pageW + 'px', boxSizing: 'border-box', padding: '46px 48px 40px', boxShadow: 'none', borderRadius: '0' });
   for (const [i, n] of src.entries()) if (n.tagName === 'IMG' && n.naturalWidth) {
     const cv = document.createElement('canvas'); cv.width = n.naturalWidth; cv.height = n.naturalHeight; cv.getContext('2d').drawImage(n, 0, 0); dst[i].setAttribute('src', cv.toDataURL('image/png'));
   }
@@ -894,10 +904,10 @@ async function paperToJpeg(el, scale) {
   const g = cv.getContext('2d'); g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, cw, ch); g.scale(scale, scale); g.drawImage(im, pad, pad, w, h);
   return { b64: cv.toDataURL('image/jpeg', 0.92).split(',')[1], w: cw, h: ch };
 }
-/* JPEG → PDF satu halaman A4 (gambar di tengah, margin 36 pt). */
-function jpegToPdf(img, title) {
+/* JPEG → PDF satu halaman A4 (gambar di atas-tengah; margin 36 pt, atau 0 bila gambar sudah bermargin). */
+function jpegToPdf(img, title, margin = 36) {
   const bin = atob(img.b64), jpg = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) jpg[i] = bin.charCodeAt(i);
-  const PW = 595.28, PH = 841.89, M = 36, k = Math.min((PW - M * 2) / img.w, (PH - M * 2) / img.h), dw = img.w * k, dh = img.h * k, x = (PW - dw) / 2, y = PH - M - dh;
+  const PW = 595.28, PH = 841.89, M = margin, k = Math.min((PW - M * 2) / img.w, (PH - M * 2) / img.h), dw = img.w * k, dh = img.h * k, x = (PW - dw) / 2, y = PH - M - dh;
   const enc = t => new TextEncoder().encode(t), parts = [], offs = []; let len = 0;
   const push = b => { parts.push(b); len += b.length; };
   const obj = (n, body) => { offs[n] = len; push(enc(`${n} 0 obj\n`)); body.forEach(push); push(enc('\nendobj\n')); };
@@ -1037,8 +1047,8 @@ routes.profil = () => {
 /* ---------- admin ---------- */
 routes.admin = () => {
   const items = [['tif', 'Pengajuan TIF', 'Unggah capture hasil', 'table', '#FDEBD7', '#8A4A0B'], ['a-param', 'Parameter Produk', 'Rate, biaya, batas usia', 'sliders', '#DCE8F8', 'var(--blue)'], ['a-user', 'Kelola Pengguna', 'Staff mitra & akses', 'users', '#DDF3E6', 'var(--ok)'],
-    ['a-sim', 'Data Simulasi', 'Semua simulasi', 'table', '#FDEBD7', '#8A4A0B'], ['a-lap', 'Laporan', 'Rekap per bulan', 'chart', '#EDE6F8', '#5B3A99'],
-    ['a-tpl', 'Template Cetak', 'Judul, label, biaya', 'print', '#E2E9F2', 'var(--navy)'], ['a-log', 'Log Aktivitas', 'Riwayat perubahan', 'clock', '#FCE4E2', 'var(--bad)']];
+    ['a-sim', 'Data Simulasi', 'Semua simulasi', 'table', '#FDEBD7', '#8A4A0B'], ['a-apr', 'Data Approval Capital', 'Ambil dari calc.capbnk.net', 'check', '#DDF3E6', 'var(--ok)'], ['a-lap', 'Laporan', 'Rekap per bulan', 'chart', '#EDE6F8', '#5B3A99'],
+    ['a-tpl', 'Template Cetak', 'Judul, label, biaya', 'print', '#E2E9F2', 'var(--navy)'], ['a-log', 'Log Aktivitas', 'Riwayat perubahan', 'clock', '#FCE4E2', 'var(--bad)'], ['a-upd', 'Update Aplikasi', 'Umumkan versi baru', 'bell', '#E8EEF9', 'var(--blue)']];
   app(`<header style="background:var(--navy);color:#fff;padding:14px 16px 52px;display:flex;flex-direction:column;gap:12px;box-shadow:inset 0 -4px 0 var(--red)">
       <div style="display:flex;justify-content:space-between;align-items:center"><a class="ibtn soft" href="#profil" aria-label="Kembali">${svg('back')}</a><span class="tag" style="background:var(--red);color:#fff;font-size:11px;padding:5px 10px">ADMIN</span></div>
       <div><h1 style="margin:0;font-size:20px">Panel Admin</h1><div class="small" style="color:#C3CEDF">Kelola produk, pengguna &amp; data simulasi</div></div></header>
@@ -1349,15 +1359,17 @@ routes['a-log'] = () => {
 
 /* ---------- Pengajuan & Hasil TIF ---------- */
 const TIF_FILES = [['flagging', 'Flagging'], ['estimasi', 'Estimasi Manfaat']];
-const TIF_ST = { Diproses: ['t-pen', 'DIPROSES'], Selesai: ['t-ok', 'SELESAI'], Ditolak: ['t-bad', 'DITOLAK'] };
+const TIF_ST = { Diproses: ['t-pen', 'DIPROSES'], Siap: ['t-blu', 'SIAP DIKIRIM'], Cek: ['t-or', 'PERLU DICEK'], Selesai: ['t-ok', 'SELESAI'], Ditolak: ['t-bad', 'DITOLAK'] };
+// Staff melihat Siap dikirim / Perlu dicek sebagai Diproses (hasil baru terlihat setelah admin menekan Kirim ke staff)
+const stOf = t => ME && ME.role !== 'admin' && (t.status === 'Siap' || t.status === 'Cek') ? 'Diproses' : t.status;
 const tifTag = s => { const x = TIF_ST[s] || TIF_ST.Diproses; return `<span class="tag ${x[0]}">${x[1]}</span>`; };
-const tifReady = () => ME && ME.role !== 'admin' ? TIFS.filter(t => t.by === ME.uid && t.status !== 'Diproses' && !t.seen) : [];
+const tifReady = () => ME && ME.role !== 'admin' ? TIFS.filter(t => t.by === ME.uid && stOf(t) !== 'Diproses' && !t.seen) : [];
 const stamp = d => d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0') + String(d.getSeconds()).padStart(2, '0');
 const hm = d => String(d.getHours()).padStart(2, '0') + '.' + String(d.getMinutes()).padStart(2, '0');
 
 function tifRow(t) {
   return `<a class="item" href="#tifd/${t.id}" style="flex-direction:column;align-items:stretch;gap:6px">
-    <span class="row"><b style="font-size:14px">${esc(t.nama)}</b>${tifTag(t.status)}</span>
+    <span class="row"><b style="font-size:14px">${esc(t.nama)}</b>${tifTag(stOf(t))}</span>
     <span class="row small"><span class="muted">NIP ${esc(t.nip)}</span><span class="muted">${dShort(new Date(t.t))}</span></span>
     ${ME.role === 'admin' ? `<span class="xs muted">Diajukan oleh ${esc(userName(t.by) || t.byNama || '-')}</span>` : ''}</a>`;
 }
@@ -1368,14 +1380,14 @@ routes.tif = () => {
   const draw = () => {
     const tab = TIF_TAB, q = TIF_Q.toLowerCase(), qd = TIF_Q.replace(/\D/g, '');
     const match = t => !q || (t.nama || '').toLowerCase().includes(q) || (qd.length >= 3 && ((t.nip || '').includes(qd) || (t.nik || '').includes(qd))) || (ME.role === 'admin' && (t.byNama || '').toLowerCase().includes(q));
-    const list = TIFS.filter(t => (tab === 'all' || t.status === tab) && match(t));
-    document.querySelectorAll('#tc .chip').forEach(b => { b.classList.toggle('on', b.dataset.k === tab); const n = b.dataset.k === 'all' ? TIFS.length : TIFS.filter(t => t.status === b.dataset.k).length; b.textContent = b.dataset.l + ' (' + n + ')'; });
+    const list = TIFS.filter(t => (tab === 'all' || stOf(t) === tab) && match(t));
+    document.querySelectorAll('#tc .chip').forEach(b => { b.classList.toggle('on', b.dataset.k === tab); const n = b.dataset.k === 'all' ? TIFS.length : TIFS.filter(t => stOf(t) === b.dataset.k).length; b.textContent = b.dataset.l + ' (' + n + ')'; });
     $('#tl').innerHTML = TIF_ERR ? `<div class="warn">${svg('x', 16, 2.4)}<span>${esc(TIF_ERR)}</span></div>` : !READY.tif ? skel(3) : list.length ? list.map(tifRow).join('') : q ? `<div class="empty">Tidak ada pengajuan dengan nama "${esc(TIF_Q)}".</div>` : `<div class="empty">${ME.role === 'admin' ? 'Belum ada pengajuan TIF.' : 'Belum ada pengajuan TIF. Ketuk "Ajukan TIF" untuk memulai.'}</div>`;
   };
   app(hdr('Pengajuan TIF', ME.role === 'admin' ? 'Semua pengajuan dari staff' : 'Pengajuan Anda', ME.role === 'admin' && PREV_HASH === '#admin' ? 'admin' : 'home') + `<main>
-    ${ME.role === 'admin' ? '<div class="note">Buka pengajuan berstatus Diproses, lalu unggah capture Flagging &amp; Estimasi Manfaat dari portal capbnk. Status otomatis Selesai setelah keduanya diunggah.</div>' : ''}
+    ${ME.role === 'admin' ? '<div class="note">Buka pengajuan berstatus Diproses, lalu tekan <b>Ajukan ke Capital</b> (form terisi otomatis, Anda tekan SAVE) atau unggah capture manual. Hasil berstatus <b>Siap dikirim</b> dan baru terlihat staff setelah Anda menekan <b>Kirim ke staff</b>.</div>' : ''}
     <div class="srch">${svg('search', 18)}<input id="tq" type="search" value="${esc(TIF_Q)}" placeholder="Cari nama nasabah${ME.role === 'admin' ? ', staff' : ''}, NIP atau NIK" aria-label="Cari pengajuan TIF" autocomplete="off">${TIF_Q ? `<button class="srx" id="tqx" aria-label="Hapus pencarian">${svg('x', 16)}</button>` : ''}</div>
-    <div class="chips" id="tc">${[['all', 'Semua'], ['Diproses', 'Diproses'], ['Selesai', 'Selesai'], ['Ditolak', 'Ditolak']].map(([k, l]) => `<button class="chip" data-k="${k}" data-l="${l}">${l}</button>`).join('')}</div>
+    <div class="chips" id="tc">${(ME.role === 'admin' ? [['all', 'Semua'], ['Diproses', 'Diproses'], ['Siap', 'Siap dikirim'], ['Cek', 'Perlu dicek'], ['Selesai', 'Selesai'], ['Ditolak', 'Ditolak']] : [['all', 'Semua'], ['Diproses', 'Diproses'], ['Selesai', 'Selesai'], ['Ditolak', 'Ditolak']]).map(([k, l]) => `<button class="chip" data-k="${k}" data-l="${l}">${l}</button>`).join('')}</div>
     <div id="tl" style="display:flex;flex-direction:column;gap:8px"></div></main>
     ${ME.role === 'admin' ? '' : '<div class="foot"><a class="btn" href="#tif-baru">Ajukan TIF</a></div>'}`);
   document.querySelectorAll('#tc .chip').forEach(b => b.onclick = () => { TIF_TAB = b.dataset.k; draw(); });
@@ -1391,7 +1403,7 @@ routes['tif-baru'] = () => {
   const f = { nama: '', nip: '', nik: '' };
   app(hdr('Pengajuan TIF', 'Isi data nasabah untuk diajukan', 'tif') + `<main><form id="tf2" class="card" novalidate style="gap:12px"><h2>DATA NASABAH</h2>
       <label class="f">Nama nasabah<input name="nama" placeholder="Sesuai KTP" autocomplete="off"></label>
-      <label class="f">NIP / No. Taspen<input name="nip" inputmode="numeric" placeholder="Hanya angka" autocomplete="off"></label>
+      <label class="f">NIP / No. Taspen<input name="nip" inputmode="numeric" placeholder="Hanya angka" autocomplete="off"></label><div id="nipw" role="status"></div>
       <label class="f"><span class="row" style="font-size:12px"><span>NIK</span><span id="nc16">0/16</span></span><input name="nik" inputmode="numeric" maxlength="16" placeholder="16 digit sesuai KTP" autocomplete="off" style="letter-spacing:.04em"></label>
       <div id="terr" style="display:flex;flex-direction:column;gap:6px"></div></form>
       <div class="note">Pastikan nama, NIP/No. Taspen dan NIK sama persis dengan dokumen nasabah.</div></main>
@@ -1400,6 +1412,8 @@ routes['tif-baru'] = () => {
   form.addEventListener('input', e => {
     const t = e.target; if (t.name !== 'nama') t.value = t.value.replace(/\D/g, '').slice(0, t.name === 'nik' ? 16 : 20);
     f[t.name] = t.value; const c = $('#nc16'); c.textContent = f.nik.length + '/16'; c.style.color = f.nik.length === 16 ? 'var(--ok)' : '';
+    const nw = $('#nipw'), mirip = f.nip.length === 16 || (f.nip && f.nip === f.nik);
+    nw.innerHTML = mirip ? `<div class="note" style="background:#FFF4E5;color:#8A4A0B">Nomor ini terlihat seperti <b>NIK</b> (16 digit). Pastikan yang diisi <b>NIP / No. Taspen</b>, bukan NIK.</div>` : '';
   });
   $('#tsend').onclick = async () => {
     const e = [];
@@ -1445,7 +1459,7 @@ routes.tifd = id => {
       if (location.hash === '#tifd/' + id && !document.querySelector('.sheet')) routes.tifd(id);
     }, () => {});
   }
-  if (!admin && t.status !== 'Diproses' && !t.seen) { t.seen = true; db.collection('tif').doc(id).update({ seen: true }).catch(() => {}); }
+  if (!admin && stOf(t) !== 'Diproses' && !t.seen) { t.seen = true; db.collection('tif').doc(id).update({ seen: true }).catch(() => {}); }
   const files = TIF_FILES.map(([k, label]) => ({ k, label, f: TIF_FILE_DATA[k], meta: (t.files || {})[k] }));
   const have = files.filter(x => x.f);
   const card = x => {
@@ -1467,31 +1481,28 @@ routes.tifd = id => {
       <div class="row"><span class="k">Nama nasabah</span><b>${esc(t.nama)}</b></div><div class="hr"></div>
       <div class="row"><span class="k">NIP / No. Taspen</span><b>${esc(t.nip)}</b></div><div class="hr"></div>
       <div class="row"><span class="k">NIK</span><b>${esc(t.nik)}</b></div><div class="hr"></div>
-      <div class="row" style="align-items:center"><span class="k">Status</span>${tifTag(t.status)}</div>
+      <div class="row" style="align-items:center"><span class="k">Status</span>${tifTag(stOf(t))}</div>
       ${admin ? `<div class="hr"></div><div class="row small"><span class="k">Diajukan oleh</span><span>${esc(userName(t.by) || t.byNama || '-')} · ${dShort(new Date(t.t))}</span></div>` : ''}
       ${t.catatan && t.status !== 'Ditolak' ? `<div class="note" style="color:var(--navy)">Catatan admin: ${esc(t.catatan)}</div>` : ''}
     </section>
-    ${!admin && t.status === 'Diproses' ? '<div class="note">Pengajuan sedang diproses admin. Hasil (capture Flagging dan Estimasi Manfaat) tampil di sini setelah keduanya diunggah, dan Anda akan mendapat notifikasi.</div>' : ''}
+    ${!admin && stOf(t) === 'Diproses' ? '<div class="note">Pengajuan sedang diproses admin. Hasil (capture Flagging dan Estimasi Manfaat) tampil di sini setelah keduanya diunggah, dan Anda akan mendapat notifikasi.</div>' : ''}
     ${!admin && t.status === 'Ditolak' ? `<div class="warn">${svg('x', 16, 2.4)}<span><b>Pengajuan ditolak.</b> ${esc(t.catatan || '')}</span></div>` : ''}
     ${canSee ? files.map(card).join('') : ''}
     ${canSee && have.length === 2 ? `<button class="btn" id="shall">${svg('share', 18)} Bagikan Kedua Capture</button>` : ''}
-    ${admin ? `<section class="card" style="gap:10px"><h2>STATUS PENGAJUAN</h2>
-      <p class="small muted" style="margin:0">${t.status === 'Ditolak' ? 'Pengajuan ini <b>ditolak</b>. Staff sudah melihat alasannya.' : have.length === 2 || t.status === 'Selesai' ? 'Kedua capture sudah diunggah, status otomatis <b>Selesai</b>.' : `Status otomatis <b>Diproses</b> sampai kedua capture diunggah (${(t.files ? Object.keys(t.files).length : 0)}/2). Setelah lengkap, status menjadi Selesai dan staff mendapat notifikasi.`}</p>
-      ${t.status === 'Ditolak' ? `<div class="note" style="color:var(--bad)">Alasan: ${esc(t.catatan || '-')}</div><button class="btn out sm" id="tunrej">Batalkan penolakan</button>`
-        : `<label class="f">Tolak pengajuan<textarea id="tnote" rows="2" placeholder="Ketik alasan, contoh: NIP tidak ditemukan di portal capbnk" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:14px"></textarea></label>
-          <button class="btn sm danger" id="trej" disabled>Tolak dengan alasan ini</button>`}</section>` : ''}
+    ${admin ? adminTifSection(t, have) : ''}
   </main>`);
   document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => viewImage(TIF_FILE_DATA[b.dataset.view]));
   document.querySelectorAll('[data-save]').forEach(b => b.onclick = () => saveImage(TIF_FILE_DATA[b.dataset.save]));
   const sh = $('#shall'); if (sh) sh.onclick = () => shareImages(have.map(x => x.f), t);
   document.querySelectorAll('[data-up]').forEach(inp => inp.onchange = () => uploadTif(t, inp.dataset.up, inp.files[0]));
   // Ditolak: admin cukup mengetik alasan lalu menekan tombol tolak
+  if (admin) wireTifAdmin(t);
   const tn = $('#tnote'), tr = $('#trej');
   if (tn && tr) {
     tn.oninput = () => { tr.disabled = !tn.value.trim(); };
     tr.onclick = () => askBox('Tolak pengajuan TIF ' + t.nama + '? Alasan akan dilihat staff.', 'Tolak', () => setTifStatus(t, 'Ditolak', tn.value.trim()), true);
   }
-  const ur = $('#tunrej'); if (ur) ur.onclick = () => setTifStatus(t, have.length === 2 ? 'Selesai' : 'Diproses', '');
+  const ur = $('#tunrej'); if (ur) ur.onclick = () => setTifStatus(t, have.length === 2 ? 'Siap' : 'Diproses', '');
 };
 
 /* Layar potong foto profil: geser & zoom (cubit dua jari atau slider) di dalam bingkai lingkaran. Hasil 256×256 px JPEG. */
@@ -1590,7 +1601,7 @@ function compressImage(file) {
 }
 function setTifStatus(t, st, note) {
   return db.collection('tif').doc(t.id).update({ status: st, catatan: note, seen: false, tSelesai: Date.now() })
-    .then(() => { Object.assign(t, { status: st, catatan: note }); addLog('TIF', 'Status TIF: ' + st, t.nama + (note ? ' · ' + note : '')); alertBox('Status: ' + st); if (location.hash === '#tifd/' + t.id) routes.tifd(t.id); })
+    .then(() => { Object.assign(t, { status: st, catatan: note }); addLog('TIF', 'Status TIF: ' + st, t.nama + (note ? ' · ' + note : '')); alertBox(st === 'Selesai' ? 'Terkirim ke staff.' : 'Status: ' + (TIF_ST[st] ? TIF_ST[st][1].toLowerCase() : st)); if (location.hash === '#tifd/' + t.id) routes.tifd(t.id); })
     .catch(x => alertBox('Gagal: ' + errText(x)));
 }
 async function uploadTif(t, key, file) {
@@ -1601,14 +1612,14 @@ async function uploadTif(t, key, file) {
     const data = await compressImage(file), now = new Date();
     const name = (key === 'flagging' ? 'Flagging_' : 'Estimasi_Manfaat_') + stamp(now);
     await db.collection('tif').doc(t.id).collection('files').doc(key).set({ name, data, t: now.getTime() });
-    // Status otomatis: kedua capture lengkap → Selesai (staff mendapat notifikasi); belum lengkap → tetap Diproses
+    // Kedua capture lengkap → Siap dikirim (staff belum melihat; admin menekan Kirim ke staff); belum lengkap → tetap Diproses
     const other = key === 'flagging' ? 'estimasi' : 'flagging', both = !!((t.files || {})[other] || TIF_FILE_DATA[other]);
     const upd = { ['files.' + key]: { name, t: now.getTime() } };
-    if (both && t.status !== 'Selesai') Object.assign(upd, { status: 'Selesai', catatan: '', seen: false, tSelesai: now.getTime() });
+    if (both && !['Selesai', 'Siap'].includes(t.status)) Object.assign(upd, { status: 'Siap', catatan: '' });
     await db.collection('tif').doc(t.id).update(upd);
-    t.files = Object.assign({}, t.files, { [key]: { name, t: now.getTime() } }); if (upd.status) { t.status = 'Selesai'; t.catatan = ''; }
-    addLog('TIF', 'Capture ' + label + ' diunggah', t.nama + (upd.status ? ' · otomatis Selesai' : ''));
-    alertBox(upd.status ? 'Kedua capture lengkap. Status otomatis Selesai.' : label + ' tersimpan. Status tetap Diproses sampai capture kedua diunggah.');
+    t.files = Object.assign({}, t.files, { [key]: { name, t: now.getTime() } }); if (upd.status) { t.status = 'Siap'; t.catatan = ''; }
+    addLog('TIF', 'Capture ' + label + ' diunggah', t.nama + (upd.status ? ' · Siap dikirim' : ''));
+    alertBox(upd.status ? 'Kedua capture lengkap. Periksa, lalu tekan "Kirim ke staff".' : label + ' tersimpan. Status tetap Diproses sampai capture kedua diunggah.');
   } catch (x) { alertBox('Gagal mengunggah. ' + errText(x)); }
 }
 function viewImage(f) {
@@ -1635,6 +1646,371 @@ function shareImages(list, t) {
   list.forEach(saveImage);
 }
 
+/* ===================== v1.3.0 ===================== */
+/* ---------- Portal Capital (khusus admin, aplikasi Android) ---------- */
+const HAS_CAP = () => !!(window.Android && Android.capitalOpen);
+const fmtEst = s => String(s || '').replace(/\d[\d.,]{3,}/g, m => { const n = +m.replace(/[.,](\d{2}|\d{4})$/, '').replace(/[.,]/g, ''); return n ? rp(n) : m; });
+function capOpenTif(t, phase) {
+  if (!HAS_CAP()) return alertBox('Ajukan ke Capital hanya tersedia di aplikasi Android.');
+  Android.capitalOpen(JSON.stringify({ mode: 'tif', tifId: t.id, nip: t.nip, nama: t.nama, nik: t.nik, phase: phase || 'submit', days: phase === 'check' ? 2 : 0 }));
+}
+window.onCapital = () => {
+  let r = null; try { r = JSON.parse((window.Android && Android.capitalResult && Android.capitalResult()) || 'null'); } catch (e) {}
+  if (!r || !ME || ME.role !== 'admin') return;
+  if (r.mode === 'tif') capTifResult(r); else if (r.mode === 'approval') capAprResult(r);
+};
+async function capTifResult(r) {
+  const t = TIFS.find(x => x.id === r.tifId); if (!t) return alertBox('Pengajuan TIF tidak ditemukan.');
+  const ref = db.collection('tif').doc(t.id), now = Date.now(), newNip = r.nip && r.nip !== t.nip ? r.nip : null;
+  const mark = async extra => {
+    const cap = Object.assign({}, t.cap || {}, { submitted: true, at: now }, extra || {});
+    await ref.update(Object.assign({ cap }, newNip ? { nip: newNip } : {})); t.cap = cap; if (newNip) t.nip = newNip;
+  };
+  try {
+    if (r.cancel) {
+      if (r.phase === 'check') { await mark(); alertBox('Pengajuan sudah tersimpan di Capital. Tekan "Cek hasil lagi" untuk mengambil hasilnya.'); }
+      else alertBox('Pengajuan ke Capital dibatalkan.');
+    } else if (!r.ok) {
+      if (r.timeout || r.phase === 'check') await mark();
+      alertBox(r.timeout ? 'Hasil belum keluar dalam ±3 menit. Tekan "Cek hasil lagi" beberapa saat lagi.' : 'Capital: ' + (r.err || 'gagal'));
+    } else if (r.imgErr || !r.flagImg || !r.estImg) {
+      await mark({ reffId: r.reffId || '' });
+      alertBox('Hasil ada di Capital, tetapi gambar gagal diunduh (' + (r.imgErr || '-') + '). Tekan "Ambil ulang".');
+    } else {
+      const fl = { name: r.flagName || 'Flagging_' + stamp(new Date()), data: r.flagImg, t: now, src: 'capital' };
+      const es = { name: r.estName || 'Estimasi_Manfaat_' + stamp(new Date()), data: r.estImg, t: now, src: 'capital' };
+      await ref.collection('files').doc('flagging').set(fl);
+      await ref.collection('files').doc('estimasi').set(es);
+      const cap = { submitted: true, at: now, reffId: r.reffId || '', statusTif: r.statusTif || '', estimasi: r.estimasi || '', tmt: r.tmt || '', instansi: r.instansi || '', persetujuan: r.persetujuan || '', disetujui: r.disetujui || '', notFound: !!r.notFound };
+      const st = r.notFound ? 'Cek' : 'Siap', files = { flagging: { name: fl.name, t: now }, estimasi: { name: es.name, t: now } };
+      await ref.update(Object.assign({ cap, status: st, catatan: '', files }, newNip ? { nip: newNip } : {}));
+      Object.assign(t, { cap, status: st, catatan: '', files }); if (newNip) t.nip = newNip;
+      addLog('TIF', 'Hasil diambil dari Capital', t.nama + ' · ' + (r.notFound ? 'Perlu dicek' : 'Siap dikirim'));
+      alertBox(r.notFound ? 'Data tidak ditemukan di Capital. Periksa NIP, lalu tolak atau ajukan ulang.' : 'Hasil TIF diambil. Periksa, lalu tekan "Kirim ke staff".');
+    }
+  } catch (x) { alertBox('Gagal menyimpan hasil: ' + errText(x)); }
+  if (location.hash === '#tifd/' + t.id) routes.tifd(t.id); else go('tifd/' + t.id);
+}
+function adminTifSection(t, have) {
+  const c = t.cap || {}, st = t.status, cap = HAS_CAP();
+  const info = (c.statusTif || c.estimasi || c.reffId) ? `<div class="hr"></div>
+    ${[['Reff Capital', c.reffId], ['Status TIF', c.statusTif], ['Estimasi', fmtEst(c.estimasi)], ['TMT Pensiun', c.tmt], ['Instansi juru bayar', c.instansi], ['Persetujuan', c.persetujuan]].filter(x => x[1]).map(([k, v]) => `<div class="row small" style="gap:12px;align-items:flex-start"><span class="k" style="flex-shrink:0">${k}</span><span style="text-align:right">${esc(v)}</span></div>`).join('')}
+    ${c.at ? `<span class="xs muted">Diambil otomatis dari Capital · ${dShort(new Date(c.at))} ${hm(new Date(c.at))}</span>` : ''}` : '';
+  let body = '', btns = '';
+  if (st === 'Diproses') {
+    body = c.submitted ? 'Sudah diajukan ke Capital, hasil belum diambil.' : `Tekan <b>Ajukan ke Capital</b>: form terisi otomatis, Anda cek lalu tekan SAVE, hasil diambil otomatis. Bisa juga unggah capture manual (${(t.files ? Object.keys(t.files).length : 0)}/2).`;
+    btns = cap ? (c.submitted ? `<button class="btn" id="capchk">Cek hasil lagi</button><button class="btn out sm" id="capsub">Ajukan ulang ke Capital</button>` : `<button class="btn" id="capsub">${svg('share', 18)} Ajukan ke Capital</button>`)
+      : '<div class="note">Ajukan ke Capital hanya tersedia di aplikasi Android.</div>';
+  } else if (st === 'Siap') {
+    body = 'Kedua capture lengkap dan <b>belum terlihat staff</b>. Periksa, lalu kirim.';
+    btns = `<button class="btn" id="tsend2">${svg('check', 18)} Kirim ke staff</button>` + (cap && c.submitted ? '<button class="btn out sm" id="capchk">Ambil ulang dari Capital</button>' : '');
+  } else if (st === 'Cek') {
+    body = '<span style="color:var(--bad)"><b>Data tidak ditemukan di Capital.</b> NIP / No Pensiun kemungkinan salah (status TIF kosong atau tidak ada data estimasi).</span>';
+    btns = (cap ? '<button class="btn" id="capfix">Perbaiki NIP &amp; ajukan ulang</button><button class="btn out sm" id="capchk">Ambil ulang</button>' : '') + '<button class="btn ghost sm" id="tsend2">Tetap kirim ke staff</button>';
+  } else if (st === 'Selesai') body = 'Sudah dikirim ke staff.';
+  else body = 'Pengajuan ini <b>ditolak</b>. Staff sudah melihat alasannya.';
+  const rej = st === 'Cek' ? 'NIP/No Pensiun tidak ditemukan di sistem, mohon cek kembali nomor nasabah.' : '';
+  return `<section class="card" style="gap:10px"><h2>STATUS PENGAJUAN</h2><p class="small muted" style="margin:0">${body}</p>${info}${btns}
+    ${st === 'Ditolak' ? `<div class="note" style="color:var(--bad)">Alasan: ${esc(t.catatan || '-')}</div><button class="btn out sm" id="tunrej">Batalkan penolakan</button>`
+      : st === 'Selesai' ? '' : `<label class="f">Tolak pengajuan<textarea id="tnote" rows="2" placeholder="Ketik alasan, contoh: NIP tidak ditemukan di portal capbnk" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:14px">${esc(rej)}</textarea></label>
+      <button class="btn sm danger" id="trej"${rej ? '' : ' disabled'}>Tolak dengan alasan ini</button>`}</section>`;
+}
+function wireTifAdmin(t) {
+  const on = (id, f) => { const b = $('#' + id); if (b) b.onclick = f; };
+  on('capsub', () => capOpenTif(t, 'submit'));
+  on('capchk', () => capOpenTif(t, 'check'));
+  on('capfix', () => fixNip(t));
+  on('tsend2', () => askBox('Kirim hasil TIF ' + t.nama + ' ke staff? Staff akan melihat kedua capture.', 'Kirim', () => setTifStatus(t, 'Selesai', '')));
+}
+function fixNip(t) {
+  const el = document.createElement('div'); el.className = 'sheet';
+  el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="fnt"><h2 id="fnt" style="margin:0;font-size:17px">Perbaiki NIP / No Pensiun</h2>
+    <div class="small muted" style="margin-top:-6px">${esc(t.nama)} · NIP lama ${esc(t.nip)}</div>
+    <label class="f">NIP / No Pensiun yang benar<input id="fnv" inputmode="numeric" value="${esc(t.nip)}" autocomplete="off"></label>
+    <span class="xs muted" id="fnm" role="status"></span>
+    <button class="btn" id="fno">Simpan &amp; ajukan ulang ke Capital</button><button class="btn ghost sm" id="fnc">Batal</button></div>`;
+  document.body.appendChild(el);
+  const close = () => el.remove();
+  el.addEventListener('click', e => { if (e.target === el) close(); }); $('#fnc').onclick = close;
+  $('#fnv').oninput = e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 20); };
+  $('#fno').onclick = async () => {
+    const v = $('#fnv').value; if (!/^\d{8,20}$/.test(v)) return ($('#fnm').textContent = 'NIP harus 8–20 angka.');
+    try {
+      await db.collection('tif').doc(t.id).update({ nip: v, status: 'Diproses', cap: firebase.firestore.FieldValue.delete() });
+      addLog('TIF', 'NIP diperbaiki', t.nama + ' · ' + t.nip + ' → ' + v); Object.assign(t, { nip: v, status: 'Diproses' }); delete t.cap; close(); capOpenTif(t, 'submit');
+    } catch (x) { $('#fnm').textContent = 'Gagal: ' + errText(x); }
+  };
+}
+
+/* ---------- Data Approval Capital (admin) ---------- */
+let APR = null, APR_Q = '', APR_F = null, MKTMAP = null;
+const EN_M = { JAN: 0, FEB: 1, MAR: 2, APR: 3, MAY: 4, MEI: 4, JUN: 5, JUL: 6, AUG: 7, AGU: 7, SEP: 8, OCT: 9, OKT: 9, NOV: 10, DEC: 11, DES: 11 };
+const enDate = s => { const m = String(s || '').match(/(\d{1,2})[\s-]+([A-Za-z]{3})[A-Za-z]*[\s-]+(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/); if (!m) return null; const mo = EN_M[m[2].toUpperCase()]; return mo == null ? null : new Date(+m[3], mo, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)); };
+const nameKey = s => String(s || '').toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim();
+const aprGet = (r, k) => { if (r[k] != null) return r[k]; const key = Object.keys(r).find(h => h.includes(k)); return key ? r[key] : ''; };
+function aprRow(r) {
+  const tp = aprGet(r, 'TIPE PENSIUN');
+  return { ticket: r.TICKET, tApr: enDate(aprGet(r, 'TANGGAL APPROVAL')), nama: aprGet(r, 'NAMA NASABAH'), nik: String(aprGet(r, 'NIK')).replace(/\D/g, ''), taspen: String(aprGet(r, 'NO TASPEN')).replace(/\D/g, ''),
+    lahir: enDate(aprGet(r, 'TANGGAL LAHIR')), mitra: aprGet(r, 'PERUSAHAAN MITRA'), tipe: /pra/i.test(tp) ? 'Pra Pensiun' : 'Pensiun', tipeRaw: tp, produk: aprGet(r, 'TIPE PRODUK'), visit: aprGet(r, 'TIPE VISIT'),
+    kota: aprGet(r, 'KOTA'), pic: aprGet(r, 'PIC'), to: /^(yes|ya|y)$/i.test(String(aprGet(r, 'TAKE OVER')).trim()), bank: aprGet(r, 'KODE BANK'), plafon: parseFloat(String(aprGet(r, 'PLAFON')).replace(/,/g, '')) || 0,
+    status: r.STATUS || 'Approved', oleh: aprGet(r, 'DIAJUKAN OLEH'), tPertama: enDate(aprGet(r, 'TANGGAL DIAJUKAN PERTAMA')), tUbah: enDate(aprGet(r, 'TANGGAL PERUBAHAN DATA')), stPensiun: r['STATUS PENSIUN'] || '',
+    mkt: r.MKT || '', catApr: r.CAT_APR || '', catCair: r.CAT_CAIR || '' };
+}
+// Staff CND yang membawa nasabah: 1) Nama Marketing Mitra, 2) pengajuan TIF (NIK / No Taspen), 3) simulasi (nama + tanggal lahir)
+function aprStaff(a) {
+  const users = USERS.filter(u => u.aktif && !u.movedTo);
+  if (a.mkt) {
+    const k = nameKey(a.mkt), mapped = MKTMAP && MKTMAP[k];
+    if (mapped && USERS.some(u => u.uid === mapped)) return { uid: mapped, src: 'Marketing' };
+    let u = users.filter(x => nameKey(x.nama) === k); if (u.length === 1) return { uid: u[0].uid, src: 'Marketing' };
+    u = users.filter(x => nameKey(x.nama).split(' ')[0] === k.split(' ')[0]); if (k && u.length === 1) return { uid: u[0].uid, src: 'Marketing' };
+  }
+  const t = TIFS.find(x => (a.taspen && x.nip === a.taspen) || (a.nik && x.nik === a.nik)); if (t) return { uid: t.by, src: 'TIF' };
+  const s = a.lahir && SIMS.find(x => x.inp && nameKey(x.inp.nama) === nameKey(a.nama) && x.inp.tglLahir === iso(a.lahir)); if (s) return { uid: s.by, src: 'Simulasi' };
+  return null;
+}
+const aprStaffName = a => { const s = aprStaff(a); return s ? (userName(s.uid) || '(akun lama)') : '—'; };
+function capAprResult(r) {
+  if (!r.ok) return alertBox(r.cancel ? 'Pengambilan Data Approval dibatalkan.' : 'Capital: ' + (r.err || 'gagal'));
+  const cache = local.get('mkt', {});
+  const rows = (r.rows || []).map(x => {
+    const c = cache[x.TICKET];
+    if (x.MKT === undefined && c) Object.assign(x, { MKT: c.m, CAT_APR: c.a, CAT_CAIR: c.c });
+    else if (x.MKT) cache[x.TICKET] = { m: x.MKT, a: x.CAT_APR || '', c: x.CAT_CAIR || '' };
+    return aprRow(x);
+  });
+  local.set('mkt', cache);
+  APR = { from: r.from, to: r.to, at: Date.now(), rows: rows.sort((a, b) => (b.tApr || 0) - (a.tApr || 0)) }; APR_Q = '';
+  addLog('Laporan', 'Ambil Data Approval Capital', r.from + ' s.d. ' + r.to + ' · ' + rows.length + ' data');
+  if (location.hash === '#a-apr') render(true); else go('a-apr');
+}
+const aprGroups = key => { const m = new Map(); APR.rows.forEach(a => { const k = key(a) || '—', g = m.get(k) || { n: 0, p: 0 }; g.n++; g.p += a.plafon; m.set(k, g); }); return [...m.entries()].sort((x, y) => y[1].n - x[1].n || y[1].p - x[1].p || x[0].localeCompare(y[0])); };
+routes['a-apr'] = () => {
+  if (MKTMAP === null) { MKTMAP = {}; db.collection('config').doc('mktmap').get().then(d => { MKTMAP = (d.exists && d.data().map) || {}; if (location.hash === '#a-apr' && APR) render(true); }).catch(() => {}); }
+  const t0 = today();
+  const per = { hari: [t0, t0], '7': [new Date(t0.getTime() - 6 * 864e5), t0], bulan: [new Date(t0.getFullYear(), t0.getMonth(), 1), t0], lalu: [new Date(t0.getFullYear(), t0.getMonth() - 1, 1), new Date(t0.getFullYear(), t0.getMonth(), 0)] };
+  if (!APR_F) APR_F = { p: 'bulan', from: iso(per.bulan[0]), to: iso(per.bulan[1]), q: '' };
+  const fmtD = s => { const d = pd(s); return d ? dShort(d) : s; };
+  let res = '';
+  if (APR) {
+    const L = APR.rows, tot = L.reduce((a, x) => a + x.plafon, 0), pra = L.filter(x => x.tipe === 'Pra Pensiun').length, un = L.filter(x => !aprStaff(x)).length;
+    const bars = (title, list) => { const max = Math.max(1, ...list.map(x => x[1].n)); return `<section class="card" style="gap:9px"><h2>${title}</h2>${list.map(([k, g]) => `<div style="display:flex;flex-direction:column;gap:4px"><div class="row small" style="gap:8px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(k)}</span><b style="flex-shrink:0">${g.n} · Rp ${jt(g.p)}</b></div><div style="height:7px;border-radius:4px;background:#E8EEF9"><div style="height:7px;border-radius:4px;background:${k === '—' ? '#9FB1C9' : 'var(--blue)'};width:${Math.max(4, Math.round(g.n / max * 100))}%"></div></div></div>`).join('')}</section>`; };
+    const q = APR_Q.toLowerCase(), list = L.filter(a => !q || (a.nama + ' ' + a.ticket + ' ' + aprStaffName(a) + ' ' + a.kota).toLowerCase().includes(q));
+    res = L.length ? `<div class="g2"><div class="kpi"><span class="l">Approved</span><span class="v">${L.length}</span><span class="s">${fmtD(APR.from)} – ${fmtD(APR.to)}</span></div><div class="kpi"><span class="l">Total plafon</span><span class="v">Rp ${jt(tot)}</span><span class="s">rata-rata Rp ${jt(tot / L.length)}</span></div></div>
+      <div class="g2"><div class="kpi"><span class="l">Pra Pensiun</span><span class="v">${pra}</span></div><div class="kpi"><span class="l">Pensiun</span><span class="v">${L.length - pra}</span></div></div>
+      ${un ? `<div class="note">${un} nasabah belum cocok dengan staff CND (—). Buka nasabahnya untuk memasangkan Nama Marketing Mitra ke akun staff.</div>` : ''}
+      ${bars('PER STAFF CND', aprGroups(aprStaffName))}${bars('PER PIC BANK', aprGroups(a => a.pic))}${bars('PER KOTA (DATI 2)', aprGroups(a => a.kota))}
+      <button class="btn out" id="aprx">${svg('table', 18)} Ekspor Excel</button>
+      <div class="sec">DAFTAR NASABAH APPROVED</div>
+      <div class="srch">${svg('search', 18)}<input id="aprq" type="search" value="${esc(APR_Q)}" placeholder="Cari nama, tiket, staff, kota" aria-label="Cari data approval" autocomplete="off"></div>
+      <div id="aprl" style="display:flex;flex-direction:column;gap:8px">${list.map(a => `<a class="item" href="#a-aprd/${encodeURIComponent(a.ticket)}" style="flex-direction:column;align-items:stretch;gap:4px">
+        <span class="row"><b style="font-size:14px">${esc(a.nama)}</b><span class="tag t-ok">${esc(String(a.status).toUpperCase())}</span></span>
+        <b style="font-size:15px">${rp(a.plafon)}</b>
+        <span class="xs muted">${a.tipe}${a.to ? ' · Take Over' : ''} · ${a.tApr ? dShort(a.tApr) + ' ' + hm(a.tApr) : '-'}</span>
+        <span class="xs" style="color:var(--blue)">Staff: ${esc(aprStaffName(a))}${a.pic ? ' · PIC Bank ' + esc(a.pic) : ''}</span></a>`).join('') || '<div class="empty">Tidak ada yang cocok.</div>'}</div>`
+      : `<div class="empty">Tidak ada data approval pada ${fmtD(APR.from)} – ${fmtD(APR.to)}.</div>`;
+  }
+  app(hdr('Data Approval Capital', APR ? `${APR.rows.length} data · diambil ${hm(new Date(APR.at))}` : 'Dari calc.capbnk.net › Inquiry › Data Approval', 'admin') + `<main>
+    <section class="card" style="gap:10px"><h2>PERIODE TANGGAL APPROVAL</h2>
+      <div class="chips" id="aprp">${[['hari', 'Hari ini'], ['7', '7 hari'], ['bulan', 'Bulan ini'], ['lalu', 'Bulan lalu']].map(([k, l]) => `<button class="chip${APR_F.p === k ? ' on' : ''}" data-k="${k}">${l}</button>`).join('')}</div>
+      <div class="g2"><label class="f">Dari<input type="date" id="aprf" value="${APR_F.from}"></label><label class="f">Sampai<input type="date" id="aprt" value="${APR_F.to}"></label></div>
+      <label class="f">Nama debitur / Ticket No (opsional)<input id="aprn" value="${esc(APR_F.q)}" placeholder="Kosongkan untuk semua" autocomplete="off"></label>
+      <button class="btn" id="aprgo"${HAS_CAP() ? '' : ' disabled'}>Ambil data dari Capital</button>
+      <span class="xs muted">${HAS_CAP() ? 'Membuka calc.capbnk.net di dalam aplikasi (login bila sesi habis), lalu membaca tabel Data Approval. Halaman detail dibuka hanya untuk Nama Marketing Mitra dan catatan. Data tidak disimpan ke server.' : 'Hanya tersedia di aplikasi Android.'}</span></section>
+    ${res}</main>`);
+  document.querySelectorAll('#aprp .chip').forEach(b => b.onclick = () => { const [f, t] = per[b.dataset.k]; Object.assign(APR_F, { p: b.dataset.k, from: iso(f), to: iso(t) }); $('#aprf').value = APR_F.from; $('#aprt').value = APR_F.to; document.querySelectorAll('#aprp .chip').forEach(x => x.classList.toggle('on', x === b)); });
+  $('#aprf').onchange = e => { APR_F.from = e.target.value; APR_F.p = ''; }; $('#aprt').onchange = e => { APR_F.to = e.target.value; APR_F.p = ''; };
+  $('#aprn').oninput = e => { APR_F.q = e.target.value.trim(); };
+  $('#aprgo').onclick = () => {
+    if (!APR_F.from || !APR_F.to || APR_F.from > APR_F.to) return alertBox('Periksa rentang tanggal.');
+    const q = APR_F.q, cache = local.get('mkt', {}), known = {}; Object.keys(cache).forEach(k => { if (cache[k].m) known[k] = 1; });
+    Android.capitalOpen(JSON.stringify({ mode: 'approval', from: APR_F.from, to: APR_F.to, nama: /^\d{6,}/.test(q) ? '' : q.toUpperCase(), ticket: /^\d{6,}/.test(q) ? q.toUpperCase() : '', known }));
+  };
+  const x = $('#aprx'); if (x) x.onclick = () => aprExport();
+  const qi = $('#aprq'); if (qi) qi.oninput = () => { APR_Q = qi.value.trim(); const y = window.scrollY; render(true); window.scrollTo(0, y); const n = $('#aprq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
+};
+routes['a-aprd'] = tk => {
+  const a = APR && APR.rows.find(x => x.ticket === decodeURIComponent(tk || '')); if (!a) return go('a-apr');
+  const s = aprStaff(a), dt = d => d ? dShort(d) + ' ' + hm(d) : '-';
+  const kv = [['Ticket No', a.ticket], ['Tanggal approval', dt(a.tApr)], ['Plafon diajukan', rp(a.plafon)], ['Tipe pensiun', a.tipeRaw], ['Status pensiun', a.stPensiun], ['Produk', a.produk], ['Tanggal lahir', a.lahir ? dShort(a.lahir) : '-'],
+    ['Kota (Dati 2)', a.kota], ['PIC Bank', a.pic], ['Tipe visit', a.visit], ['Take over', a.to ? 'Ya' : 'Tidak'], ['Kode bank tujuan', a.bank], ['Diajukan oleh (akun web)', a.oleh], ['Diajukan pertama', dt(a.tPertama)], ['Perubahan data', dt(a.tUbah)]];
+  const cat = [['Nama Marketing Mitra', a.mkt], ['Catatan approval', a.catApr], ['Catatan pencairan', a.catCair]];
+  const staff = USERS.filter(u => u.aktif && !u.movedTo && u.role !== 'admin').sort((x, y) => x.nama.localeCompare(y.nama));
+  app(hdr(a.nama, 'Tiket ' + a.ticket, 'a-apr') + `<main>
+    <section class="card" style="gap:6px">${kv.map(([k, v]) => `<div class="row small" style="gap:12px;padding:3px 0;border-bottom:1px solid var(--line)"><span class="k" style="flex-shrink:0">${k}</span><b style="text-align:right">${esc(v || '-')}</b></div>`).join('')}</section>
+    <section class="card" style="gap:6px"><h2>DARI HALAMAN DETAIL</h2>${cat.map(([k, v]) => `<div class="row small" style="gap:12px"><span class="k" style="flex-shrink:0">${k}</span><span style="text-align:right">${esc(v || '-')}</span></div>`).join('')}</section>
+    <section class="card" style="gap:8px"><h2>STAFF CND</h2>
+      ${s ? `<div class="row"><b>${esc(userName(s.uid) || '(akun lama)')}</b><span class="tag t-blu">${s.src.toUpperCase()}</span></div><span class="xs muted">${s.src === 'Marketing' ? 'Dicocokkan dari Nama Marketing Mitra.' : s.src === 'TIF' ? 'Dicocokkan dari pengajuan TIF (NIK / No Taspen sama).' : 'Dicocokkan dari simulasi (nama + tanggal lahir sama).'}</span>` : '<span class="small muted">Belum cocok dengan staff mana pun.</span>'}
+      ${a.mkt && (!s || s.src !== 'Marketing') ? `<label class="f">Pasangkan "${esc(a.mkt)}" ke akun staff<select id="mksel" style="height:44px;border:1px solid var(--field);border-radius:10px;padding:0 10px;font:inherit;background:#fff"><option value="">Pilih staff…</option>${staff.map(u => `<option value="${u.uid}">${esc(u.nama)}</option>`).join('')}</select></label><button class="btn out sm" id="mkok">Simpan pasangan nama</button><span class="xs muted">Berlaku untuk semua nasabah dengan Nama Marketing Mitra yang sama.</span>` : ''}
+    </section></main>`);
+  const ok = $('#mkok'); if (ok) ok.onclick = async () => {
+    const uid = $('#mksel').value; if (!uid) return alertBox('Pilih staff dulu.');
+    const k = nameKey(a.mkt);
+    try { await db.collection('config').doc('mktmap').set({ map: { [k]: uid } }, { merge: true }); MKTMAP = Object.assign({}, MKTMAP, { [k]: uid }); addLog('Pengguna', 'Pasangkan Nama Marketing Mitra', a.mkt + ' → ' + userName(uid)); alertBox('Tersimpan.'); render(true); }
+    catch (x) { alertBox('Gagal: ' + errText(x)); }
+  };
+};
+function aprExport() {
+  if (!APR || !APR.rows.length) return alertBox('Tidak ada data untuk diekspor.');
+  const el = document.createElement('div'); el.className = 'sheet';
+  el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="axt"><h2 id="axt" style="margin:0;font-size:17px">Ekspor Data Approval</h2>
+    <div class="small muted" style="margin-top:-6px">${APR.rows.length} data · sheet Ringkasan + Data Approval · tanpa NIK, No Taspen, alamat, NPWP, rekening</div>
+    <div id="axs" class="xs muted" role="status" style="min-height:16px;text-align:center"></div>
+    <button class="btn" id="axb">${svg('share', 18)} Bagikan file Excel</button><button class="btn out" id="axv">Simpan ke HP (Download)</button><button class="btn ghost sm" id="axc">Tutup</button></div>`;
+  document.body.appendChild(el);
+  const close = () => el.remove(); el.addEventListener('click', e => { if (e.target === el) close(); }); $('#axc').onclick = close;
+  const run = mode => {
+    $('#axs').textContent = 'Menyiapkan file Excel…';
+    setTimeout(() => {
+      try {
+        const p2 = n => String(n).padStart(2, '0'), f0 = pd(APR.from), f1 = pd(APR.to);
+        const f = { name: `Data_Approval_Capital_${p2(f0.getDate())}-${p2(f0.getMonth() + 1)}_sd_${p2(f1.getDate())}-${p2(f1.getMonth() + 1)}-${f1.getFullYear()}.xlsx`, mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', b64: buildAprXlsx(APR) };
+        if (mode === 'save') saveFile(f); else shareFile(f, 'Data approval Bank Capital · ' + APR.rows.length + ' data');
+        addLog('Laporan', 'Ekspor Excel Data Approval', APR.rows.length + ' data'); close();
+      } catch (e) { $('#axs').textContent = 'Gagal membuat Excel: ' + (e.message || e); }
+    }, 30);
+  };
+  $('#axb').onclick = () => run('share'); $('#axv').onclick = () => run('save');
+}
+function buildAprXlsx(D) {
+  const X = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+  const col = n => { let s = ''; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+  const ser = d => d ? (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()) - Date.UTC(1899, 11, 30)) / 864e5 : null;
+  const cell = (r, c, v, st, f) => {
+    const ref = col(c) + r;
+    if (f) return `<c r="${ref}" s="${st}"${typeof v === 'string' ? ' t="str"' : ''}><f>${X(f)}</f>${v == null || v === '' ? '' : `<v>${X(v)}</v>`}</c>`;
+    if (v == null || v === '') return `<c r="${ref}" s="${st}"/>`;
+    return typeof v === 'number' ? `<c r="${ref}" s="${st}"><v>${v}</v></c>` : `<c r="${ref}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${X(v)}</t></is></c>`;
+  };
+  const row = (r, cells, ht) => `<row r="${r}"${ht ? ` ht="${ht}" customHeight="1"` : ''}>${cells.join('')}</row>`;
+  const now = new Date(), p2 = n => String(n).padStart(2, '0'), L = D.rows;
+  const per = `Periode approval ${dShort(pd(D.from))} – ${dShort(pd(D.to))}`;
+  const stampTxt = `Diambil dari calc.capbnk.net › Inquiry › Data Approval · diekspor ${p2(now.getDate())} ${BLN[now.getMonth()]} ${now.getFullYear()} ${p2(now.getHours())}.${p2(now.getMinutes())} oleh ${ME ? ME.nama : '-'}`;
+  // Gaya: 1 judul, 2 subjudul, 3 header, 4/5 teks, 6/7 uang, 8/9 tanggal, 10/11 angka, 12 Approved, 13 label total, 14 uang total, 15 angka total, 16/17 teks tengah, 18/19 tanggal-jam, 20 label KPI, 21 KPI uang, 22 KPI angka
+  const heads = ['No', 'Ticket No', 'Tanggal Approval', 'Nama Nasabah', 'Tanggal Lahir', 'Tipe Pensiun', 'Status Pensiun', 'Produk', 'Tipe Visit', 'Kota (Dati 2)', 'PIC Bank', 'Take Over', 'Kode Bank Tujuan', 'Plafon Diajukan', 'Status', 'Diajukan Oleh', 'Diajukan Pertama', 'Perubahan Data', 'Nama Marketing Mitra', 'Staff CND', 'Sumber Cocok', 'Catatan Approval'];
+  const kinds = ['n', 't', 'dt', 't', 'd', 'c', 't', 'c', 't', 't', 'c', 'c', 'c', 'm', 's', 't', 'dt', 'dt', 't', 't', 'c', 't'];
+  const widths = [6, 19, 18, 26, 13, 13, 16, 11, 14, 20, 12, 10, 11, 18, 11, 18, 18, 18, 22, 20, 12, 30];
+  const S = { t: 4, m: 6, d: 8, n: 10, c: 16, dt: 18 }, z = (k, i) => S[k] + (i % 2);
+  const H0 = 4, first = H0 + 1, last = H0 + L.length, tot = last + 1;
+  const staffN = a => { const s = aprStaff(a); return s ? (userName(s.uid) || '(akun lama)') : '—'; }, srcN = a => { const s = aprStaff(a); return s ? s.src : ''; };
+  const dataRows = L.map((a, i) => {
+    const r = first + i, vals = [i + 1, a.ticket, ser(a.tApr), a.nama, ser(a.lahir), a.tipe, a.stPensiun, a.produk, a.visit, a.kota, a.pic, a.to ? 'Ya' : 'Tidak', a.bank, a.plafon, a.status, a.oleh, ser(a.tPertama), ser(a.tUbah), a.mkt, staffN(a), srcN(a), a.catApr];
+    return row(r, vals.map((v, j) => cell(r, j, v, kinds[j] === 's' ? 12 : z(kinds[j], i))), 20);
+  });
+  const sumP = L.reduce((x, a) => x + a.plafon, 0);
+  const totRow = row(tot, heads.map((_, j) => j === 0 ? cell(tot, 0, 'TOTAL', 13) : j === 1 ? cell(tot, 1, L.length, 15, `SUBTOTAL(103,B${first}:B${last})`) : j === 13 ? cell(tot, 13, sumP, 14, `SUBTOTAL(109,N${first}:N${last})`) : cell(tot, j, '', 13)), 22);
+  const colsXml = ws => `<cols>${ws.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`;
+  const sheet = (view, cols, rows, extra, orient) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>${view}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rows.join('')}</sheetData>${extra}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${orient}" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+  const data = sheet(`<sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane xSplit="4" ySplit="${H0}" topLeftCell="E${first}" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>`, colsXml(widths), [
+    row(1, [cell(1, 0, 'DATA APPROVAL BANK CAPITAL', 1)], 26), row(2, [cell(2, 0, per + ' · ' + stampTxt, 2)], 18), row(3, []),
+    row(H0, heads.map((h, j) => cell(H0, j, h, 3)), 30), ...dataRows, totRow],
+    `<autoFilter ref="A${H0}:${col(heads.length - 1)}${last}"/><mergeCells count="2"><mergeCell ref="A1:N1"/><mergeCell ref="A2:N2"/></mergeCells>`, 'landscape');
+  // Ringkasan dengan rumus ke sheet Data Approval
+  const rng = c2 => `'Data Approval'!$${c2}$${first}:$${c2}$${last}`;
+  const rows = [row(1, [cell(1, 0, 'RINGKASAN DATA APPROVAL CAPITAL', 1)], 26), row(2, [cell(2, 0, per, 2)], 18), row(3, [cell(3, 0, stampTxt, 2)], 18), row(4, [])];
+  const pra = L.filter(a => a.tipe === 'Pra Pensiun').length, to = L.filter(a => a.to).length;
+  rows.push(row(5, [cell(5, 0, 'Jumlah approval', 20), cell(5, 1, '', 20), cell(5, 2, 'Total plafon (Rp)', 20), cell(5, 3, '', 20), cell(5, 4, 'Rata-rata plafon (Rp)', 20)], 20));
+  rows.push(row(6, [cell(6, 0, L.length, 22, `COUNTA(${rng('B')})`), cell(6, 1, '', 22), cell(6, 2, sumP, 21, `SUM(${rng('N')})`), cell(6, 3, '', 21), cell(6, 4, Math.round(sumP / L.length), 21, 'IF(A6=0,0,ROUND(C6/A6,0))')], 28));
+  rows.push(row(7, []));
+  rows.push(row(8, [cell(8, 0, 'Pra Pensiun', 20), cell(8, 1, '', 20), cell(8, 2, 'Pensiun', 20), cell(8, 3, '', 20), cell(8, 4, 'Take Over', 20)], 20));
+  rows.push(row(9, [cell(9, 0, pra, 22, `COUNTIF(${rng('F')},"Pra Pensiun")`), cell(9, 1, '', 22), cell(9, 2, L.length - pra, 22, `COUNTIF(${rng('F')},"Pensiun")`), cell(9, 3, '', 22), cell(9, 4, to, 22, `COUNTIF(${rng('L')},"Ya")`)], 28));
+  let r = 11; const merges = ['A1:E1', 'A2:E2', 'A3:E3', 'A5:B5', 'C5:D5', 'A6:B6', 'C6:D6', 'A8:B8', 'C8:D8', 'A9:B9', 'C9:D9'];
+  const table = (title, head, key, c2) => {
+    rows.push(row(r, [cell(r, 0, title, 1)], 22)); r++;
+    rows.push(row(r, [cell(r, 0, head, 3), cell(r, 1, 'Jumlah', 3), cell(r, 2, 'Total Plafon (Rp)', 3)], 24)); r++;
+    const g = aprGroups(key), r1 = r;
+    g.forEach(([k, v], i) => { rows.push(row(r, [cell(r, 0, k, 4 + i % 2), cell(r, 1, v.n, 10 + i % 2, `COUNTIF(${rng(c2)},A${r})`), cell(r, 2, v.p, 6 + i % 2, `SUMIF(${rng(c2)},A${r},${rng('N')})`)], 20)); r++; });
+    rows.push(row(r, [cell(r, 0, 'Total', 13), cell(r, 1, L.length, 15, `SUM(B${r1}:B${r - 1})`), cell(r, 2, sumP, 14, `SUM(C${r1}:C${r - 1})`)], 22)); r += 2;
+  };
+  table('Per Staff CND', 'Staff CND', staffN, 'T'); table('Per PIC Bank', 'PIC Bank', a => a.pic, 'K'); table('Per Kota (Dati 2)', 'Kota (Dati 2)', a => a.kota, 'J');
+  rows.push(row(r, [cell(r, 0, 'Staff "—" = belum cocok dengan akun staff di aplikasi. Angka dihitung dengan rumus dari sheet "Data Approval". Tidak memuat NIK, No Taspen, alamat, NPWP, atau rekening.', 2)], 30)); merges.push(`A${r}:E${r}`);
+  const ring = sheet(`<sheetViews><sheetView workbookViewId="0" showGridLines="0" tabSelected="1"/></sheetViews>`, colsXml([30, 12, 22, 4, 24]), rows,
+    `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>`, 'portrait');
+  const NAVY = 'FF031B3F', LINE = 'FFC9D3E0';
+  const bd = top => `<border><left style="thin"><color rgb="${LINE}"/></left><right style="thin"><color rgb="${LINE}"/></right><top style="${top}"><color rgb="${top === 'thin' ? LINE : NAVY}"/></top><bottom style="thin"><color rgb="${LINE}"/></bottom><diagonal/></border>`;
+  const xf = (num, font, fill, border, al) => `<xf numFmtId="${num}" fontId="${font}" fillId="${fill}" borderId="${border}" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment ${al}/></xf>`;
+  const Lf = 'horizontal="left" vertical="center" indent="1"', Rt = 'horizontal="right" vertical="center" indent="1"', C = 'horizontal="center" vertical="center"', W = 'horizontal="center" vertical="center" wrapText="1"', T_ = 'vertical="center"';
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="4"><numFmt numFmtId="164" formatCode="#,##0;\\-#,##0;&quot;-&quot;"/><numFmt numFmtId="165" formatCode="dd\\ mmm\\ yyyy"/><numFmt numFmtId="166" formatCode="#,##0"/><numFmt numFmtId="167" formatCode="dd\\ mmm\\ yyyy\\ hh:mm"/></numFmts>
+<fonts count="8"><font><sz val="10"/><color rgb="FF1B2B47"/><name val="Arial"/><family val="2"/></font><font><b/><sz val="14"/><color rgb="${NAVY}"/><name val="Arial"/><family val="2"/></font><font><sz val="9"/><color rgb="FF4A6283"/><name val="Arial"/><family val="2"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/><family val="2"/></font><font><b/><sz val="10"/><color rgb="FF0E6B3B"/><name val="Arial"/><family val="2"/></font><font><b/><sz val="9"/><color rgb="FF4A6283"/><name val="Arial"/><family val="2"/></font><font><b/><sz val="10"/><color rgb="${NAVY}"/><name val="Arial"/><family val="2"/></font><font><b/><sz val="16"/><color rgb="${NAVY}"/><name val="Arial"/><family val="2"/></font></fonts>
+<fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="${NAVY}"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF5F8FC"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDF3E6"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAF0F8"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="4"><border><left/><right/><top/><bottom/><diagonal/></border>${bd('thin')}${bd('medium')}<border><left style="thick"><color rgb="FF123E8C"/></left><right/><top/><bottom/><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="23"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>${xf(0, 1, 0, 0, T_)}${xf(0, 2, 0, 0, T_)}${xf(0, 3, 2, 1, W)}${xf(0, 0, 0, 1, Lf)}${xf(0, 0, 3, 1, Lf)}${xf(164, 0, 0, 1, Rt)}${xf(164, 0, 3, 1, Rt)}${xf(165, 0, 0, 1, C)}${xf(165, 0, 3, 1, C)}${xf(166, 0, 0, 1, C)}${xf(166, 0, 3, 1, C)}${xf(0, 4, 4, 1, C)}${xf(0, 3, 2, 2, Lf)}${xf(164, 3, 2, 2, Rt)}${xf(166, 3, 2, 2, C)}${xf(0, 0, 0, 1, C)}${xf(0, 0, 3, 1, C)}${xf(167, 0, 0, 1, C)}${xf(167, 0, 3, 1, C)}${xf(0, 5, 5, 3, Lf)}${xf(164, 7, 5, 3, Lf)}${xf(166, 7, 5, 3, Lf)}</cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const files = {
+    '[Content_Types].xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
+    '_rels/.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="0"/></bookViews><sheets><sheet name="Ringkasan" sheetId="1" r:id="rId1"/><sheet name="Data Approval" sheetId="2" r:id="rId2"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">'Data Approval'!$A$${H0}:$${col(heads.length - 1)}$${last}</definedName><definedName name="_xlnm.Print_Titles" localSheetId="1">'Data Approval'!$${H0}:$${H0}</definedName></definedNames><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+    'xl/styles.xml': styles, 'xl/worksheets/sheet1.xml': ring, 'xl/worksheets/sheet2.xml': data
+  };
+  return zipStore(files);
+}
+
+/* ---------- Update aplikasi ---------- */
+const UPD_URL = 'https://github.com/AnandaPutraRamadhan/simulasi-cnd/releases/latest/download/SimulasiCND.apk';
+let UPD = null;
+const verNum = v => String(v || '0').split('.').slice(0, 3).reduce((a, n, i) => a + (parseInt(n, 10) || 0) * Math.pow(1000, 2 - i), 0);
+const updNew = () => !!(UPD && UPD.ver && verNum(UPD.ver) > verNum(APP_VERSION));
+function updBanner() {
+  if (!updNew() || local.get('updSkip', '') === UPD.ver + '|' + iso(today())) return '';
+  return `<button class="item" id="updb" style="background:#E8EEF9;border:1px solid #B9C9E6;text-align:left;font:inherit;color:inherit;width:100%;cursor:pointer;box-shadow:0 6px 18px rgba(3,27,63,.18)">
+    <span class="av" style="background:var(--blue);color:#fff;width:40px;height:40px;font-size:18px;font-weight:700">⬇</span>
+    <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b style="font-size:14px">Versi ${esc(UPD.ver)} tersedia</b><span class="xs muted">Versi Anda ${APP_VERSION}${UPD.wajib ? ' · wajib update' : ''}</span></span>
+    <b class="small" style="color:var(--blue)">Update ›</b></button>`;
+}
+function updGate() {
+  const lock = updNew() && UPD.wajib && ME && ME.role !== 'admin';
+  const cur = document.querySelector('.sheet.lock');
+  if (lock && !cur) updSheet(true); else if (!lock && cur) cur.remove();
+}
+function updSheet(force) {
+  if (!UPD) return;
+  document.querySelectorAll('.sheet.upd').forEach(x => x.remove());
+  const el = document.createElement('div'); el.className = 'sheet upd' + (force ? ' lock' : '');
+  if (force) el.style.alignItems = 'center';
+  el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="updt"${force ? ' style="border-radius:22px;margin:16px;width:calc(100% - 32px)"' : ''}>
+    <h2 id="updt" style="margin:0;font-size:18px">${force ? 'Wajib update ke versi ' + esc(UPD.ver) : 'Update aplikasi tersedia'}</h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="tag t-pen">Versi Anda ${APP_VERSION}</span><span class="tag t-ok">Terbaru ${esc(UPD.ver)}</span></div>
+    ${force ? `<div class="small muted">Versi ${APP_VERSION} sudah tidak didukung. Silakan update untuk melanjutkan.</div>` : ''}
+    ${UPD.note ? `<div class="sec">YANG BARU</div><div class="small" style="white-space:pre-line">${esc(UPD.note)}</div>` : ''}
+    <div class="note">Pasang langsung di atas aplikasi lama, tidak perlu menghapus aplikasi. Data dan login tetap aman.<br><b>Update pertama:</b> bila muncul izin "Instal aplikasi tidak dikenal", tekan <b>Setelan</b> › nyalakan <b>Izinkan dari sumber ini</b>, lalu kembali. Bila Play Protect memberi peringatan, pilih <b>Tetap instal</b>.</div>
+    <div id="updp" class="small b" role="status" style="text-align:center;min-height:18px;color:var(--blue)"></div>
+    <button class="btn" id="updgo">⬇ Unduh &amp; pasang</button>${force ? '' : '<button class="btn ghost sm" id="updl">Nanti saja</button>'}</div>`;
+  document.body.appendChild(el);
+  if (!force) { el.addEventListener('click', e => { if (e.target === el) el.remove(); }); $('#updl').onclick = () => { local.set('updSkip', UPD.ver + '|' + iso(today())); el.remove(); render(true); }; }
+  $('#updgo').onclick = () => {
+    if (!(window.Android && Android.downloadUpdate)) { location.href = UPD_URL; return; }
+    if (Android.canInstall && !Android.canInstall()) { $('#updp').innerHTML = 'Izinkan dulu: <b>Izinkan dari sumber ini</b>, lalu kembali dan tekan Unduh &amp; pasang lagi.'; Android.openInstallSettings(); return; }
+    $('#updgo').disabled = true; $('#updp').textContent = 'Mengunduh… 0%'; Android.downloadUpdate(UPD_URL);
+  };
+}
+window.onUpd = p => {
+  const el = $('#updp'), b = $('#updgo'); if (!el) return;
+  if (typeof p === 'number') el.textContent = p >= 0 ? 'Mengunduh… ' + p + '%' : 'Mengunduh…';
+  else if (p === 'install') { el.textContent = 'Selesai diunduh. Tekan "Update" / "Instal" di layar Android.'; if (b) { b.disabled = false; b.textContent = 'Unduh & pasang lagi'; } }
+  else if (String(p).startsWith('error')) { el.textContent = 'Gagal mengunduh (' + String(p).slice(6) + '). Periksa internet, lalu coba lagi.'; if (b) b.disabled = false; }
+};
+routes['a-upd'] = () => {
+  const u = UPD || {};
+  app(hdr('Update Aplikasi', 'Umumkan versi baru ke semua pengguna', 'admin') + `<main>
+    <section class="card" style="gap:8px"><div class="row"><span class="k">Versi di HP ini</span><b>${APP_VERSION}</b></div><div class="hr"></div><div class="row"><span class="k">Terakhir diumumkan</span><b>${esc(u.ver || '-')}${u.wajib ? ' (wajib)' : ''}</b></div>
+      ${u.t ? `<span class="xs muted">${dShort(new Date(u.t))} ${hm(new Date(u.t))} oleh ${esc(u.byNama || '-')}</span>` : ''}</section>
+    <section class="card" style="gap:12px"><h2>UMUMKAN VERSI BARU</h2>
+      <label class="f">Versi terbaru<input id="uv" value="${esc(u.ver && verNum(u.ver) >= verNum(APP_VERSION) ? u.ver : APP_VERSION)}" placeholder="contoh 1.3.1" inputmode="decimal" autocomplete="off"></label>
+      <label class="f">Catatan update (tampil ke staff)<textarea id="un" rows="3" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:14px" placeholder="Contoh: Perbaikan pengajuan TIF & tampilan cetak.">${esc(u.note || '')}</textarea></label>
+      <label class="row" style="gap:12px;align-items:center;cursor:pointer"><span><b class="small">Wajib update</b><br><span class="xs muted">Versi lama tidak bisa dipakai sampai update (admin tidak terkunci).</span></span><input type="checkbox" id="uw" ${u.wajib ? 'checked' : ''} style="width:22px;height:22px;flex-shrink:0"></label>
+      <div class="note">Tautan unduh otomatis: APK terbaru di GitHub Releases (diterbitkan setiap build). Umumkan setelah build selesai.</div>
+      <span class="xs muted" id="um" role="status"></span>
+      <button class="btn" id="uok">Umumkan ke semua pengguna</button></section></main>`);
+  $('#uok').onclick = async () => {
+    const ver = $('#uv').value.trim(); if (!/^\d+\.\d+\.\d+$/.test(ver)) return ($('#um').textContent = 'Format versi: angka.angka.angka (contoh 1.3.1).');
+    const d = { ver, note: $('#un').value.trim(), wajib: $('#uw').checked, t: Date.now(), by: ME.uid, byNama: ME.nama };
+    try { await db.collection('config').doc('update').set(d); UPD = d; addLog('Parameter', 'Umumkan update aplikasi', ver + (d.wajib ? ' (wajib)' : '')); alertBox('Update ' + ver + ' diumumkan.'); render(true); }
+    catch (x) { $('#um').textContent = 'Gagal: ' + errText(x); }
+  };
+};
 function boot(tries) {
   if (window.firebase && firebase.auth && firebase.firestore) { initFirebase(); return render(); }
   if (tries === 0) { // salinan lokal tidak ada: ambil dari CDN

@@ -128,6 +128,63 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        // Hasil dari portal Capital (CapitalActivity) → beri tahu halaman aplikasi
+        if (CapitalActivity.pendingResult != null && webView != null)
+            webView.evaluateJavascript("window.onCapital && window.onCapital()", null);
+    }
+
+    private void js(String code) { runOnUiThread(() -> webView.evaluateJavascript(code, null)); }
+
+    /** Unduh APK terbaru lalu buka layar pasang Android. Progres dikirim ke window.onUpd(persen|'error:..'|'install'). */
+    private void downloadApk(String url) {
+        new Thread(() -> {
+            try {
+                File dir = new File(getCacheDir(), "updates");
+                if (!dir.exists() && !dir.mkdirs()) throw new Exception("folder");
+                File f = new File(dir, "SimulasiCND.apk");
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                c.setInstanceFollowRedirects(true);
+                c.setConnectTimeout(20000);
+                c.setReadTimeout(60000);
+                // GitHub mengalihkan ke host unduhan lain; ikuti manual bila perlu
+                int code = c.getResponseCode(), hops = 0;
+                while ((code == 301 || code == 302 || code == 303 || code == 307 || code == 308) && hops++ < 5) {
+                    String loc = c.getHeaderField("Location");
+                    c.disconnect();
+                    c = (java.net.HttpURLConnection) new java.net.URL(new java.net.URL(c.getURL(), loc).toString()).openConnection();
+                    c.setConnectTimeout(20000);
+                    c.setReadTimeout(60000);
+                    code = c.getResponseCode();
+                }
+                if (code != 200) throw new Exception("HTTP " + code);
+                long total = c.getContentLengthLong(), got = 0;
+                int last = -1;
+                try (java.io.InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(f)) {
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n);
+                        got += n;
+                        int pct = total > 0 ? (int) (got * 100 / total) : -1;
+                        if (pct != last && (pct < 0 ? got % (512 * 1024) < 16384 : true)) { last = pct; final int p = pct; js("window.onUpd && window.onUpd(" + p + ")"); }
+                    }
+                }
+                js("window.onUpd && window.onUpd('install')");
+                Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".files", f);
+                Intent i = new Intent(Intent.ACTION_VIEW);
+                i.setDataAndType(uri, "application/vnd.android.package-archive");
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+            } catch (Exception e) {
+                String m = String.valueOf(e.getMessage()).replaceAll("[^A-Za-z0-9 .:_-]", "");
+                js("window.onUpd && window.onUpd('error:" + m + "')");
+            }
+        }).start();
+    }
+
+    @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         webView.saveState(outState);
@@ -143,6 +200,40 @@ public class MainActivity extends AppCompatActivity {
 
     /** Fungsi yang dipanggil dari JavaScript (window.Android). */
     private class Bridge {
+        // ===== Portal Capital (admin) =====
+        @JavascriptInterface
+        public void capitalOpen(String taskJson) {
+            CapitalActivity.pendingResult = null;
+            Intent i = new Intent(MainActivity.this, CapitalActivity.class);
+            i.putExtra("task", taskJson);
+            runOnUiThread(() -> startActivity(i));
+        }
+
+        @JavascriptInterface
+        public String capitalResult() {
+            String r = CapitalActivity.pendingResult;
+            CapitalActivity.pendingResult = null;
+            return r == null ? "" : r;
+        }
+
+        // ===== Update aplikasi =====
+        @JavascriptInterface
+        public boolean canInstall() {
+            return Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls();
+        }
+
+        @JavascriptInterface
+        public void openInstallSettings() {
+            if (Build.VERSION.SDK_INT >= 26)
+                runOnUiThread(() -> startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))));
+        }
+
+        @JavascriptInterface
+        public void downloadUpdate(String url) {
+            if (url == null || !url.startsWith("https://github.com/AnandaPutraRamadhan/simulasi-cnd/")) return;
+            downloadApk(url);
+        }
+
         // ===== Notifikasi pengajuan TIF untuk admin =====
         @JavascriptInterface
         public void notifyTif(String title, String text, int id) {

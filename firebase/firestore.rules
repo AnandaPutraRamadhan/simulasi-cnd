@@ -22,7 +22,8 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Parameter produk dan template cetak: dibaca semua pengguna aktif, diubah admin saja.
+    // Parameter produk, template cetak, pengumuman update (update), pasangan nama marketing (mktmap):
+    // dibaca semua pengguna aktif, diubah admin saja.
     match /config/{doc} {
       allow read: if isActive();
       allow write: if isAdmin() && doc != 'setup';
@@ -82,8 +83,10 @@ service cloud.firestore {
       allow delete: if isAdmin();
 
       match /files/{file} {
-        allow read: if isActive()
-          && (get(/databases/$(database)/documents/tif/$(id)).data.by == request.auth.uid || isAdmin());
+        // Staff baru bisa membuka capture setelah admin menekan "Kirim ke staff" (status Selesai)
+        allow read: if isAdmin() || (isActive()
+          && get(/databases/$(database)/documents/tif/$(id)).data.by == request.auth.uid
+          && get(/databases/$(database)/documents/tif/$(id)).data.status == 'Selesai');
         allow write: if isAdmin() && file in ['flagging', 'estimasi']
           && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
       }

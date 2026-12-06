@@ -1,0 +1,210 @@
+/* Simulasi CND x Capital — otomatisasi baca-saja di calc.capbnk.net (dijalankan CapitalActivity).
+   Aturan: TIDAK pernah menekan SAVE/Submit/Approve/Delete. Form Pengajuan TIF hanya DIISI; SAVE ditekan admin.
+   Data yang dibaca: Report TIF (hasil & 2 capture) dan Data Approval (tabel + Nama Marketing Mitra/catatan). */
+(function () {
+  if (window.__capRun) return;
+  window.__capRun = true;
+  var T = window.__CAPTASK || {};
+  var B = window.CapBridge || { status: function () {}, phase: function () {}, done: function () {} };
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var say = function (m) { try { B.status(m); } catch (e) {} };
+  var $q = function (s, root) { return (root || document).querySelector(s); };
+  var vis = function (e) { return !!(e && e.offsetParent !== null); };
+  async function waitFor(fn, ms, step) {
+    var end = Date.now() + (ms || 20000);
+    while (Date.now() < end) { try { var v = fn(); if (v) return v; } catch (e) {} await sleep(step || 250); }
+    return null;
+  }
+  var isLogin = function () { return /^\/login/i.test(location.pathname) || !!$q('input[type=password]'); };
+  var closeSwal = function () { var b = $q('.swal2-confirm'); if (vis(b)) b.click(); };
+  var ymd = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  var norm = function (s) { return String(s || '').replace(/\s+/g, '').toUpperCase(); };
+  var finish = function (o) { try { B.done(JSON.stringify(o)); } catch (e) {} };
+
+  async function post(url, data) {
+    var body = new URLSearchParams();
+    Object.keys(data).forEach(function (k) { body.append(k, data[k] == null ? '' : data[k]); });
+    var r = await fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest' }, body: body });
+    if (r.status === 401 || (r.redirected && /login/i.test(r.url))) throw { expired: true };
+    var txt = await r.text(), j;
+    try { j = JSON.parse(txt); } catch (e) { throw { msg: 'Respons Capital tidak terbaca (' + r.status + ').' }; }
+    if (j && j.Code === 95) throw { expired: true };
+    return j;
+  }
+  async function getHtml(url) {
+    var r = await fetch(url, { credentials: 'include', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    if (r.status === 401 || (r.redirected && /login/i.test(r.url))) throw { expired: true };
+    return r.text();
+  }
+  async function goView(code, sel) {
+    closeSwal();
+    if (typeof window.GoToView === 'function') window.GoToView(code);
+    else { var a = $q('#a-' + code); if (a) a.click(); }
+    var el = await waitFor(function () { return $q(sel); }, 20000);
+    if (!el) throw { msg: 'Menu ' + code + ' tidak terbuka.' };
+    await sleep(600); closeSwal(); await sleep(200); closeSwal();
+    return el;
+  }
+
+  /* ---------- Pengajuan TIF ---------- */
+  function fill(sel, v) {
+    var e = $q('#ModalForm ' + sel); if (!e) return;
+    var val = String(v || '').toUpperCase();
+    if (window.jQuery) window.jQuery(e).val(val).trigger('input').trigger('change').trigger('blur');
+    else { e.value = val; ['input', 'change', 'blur'].forEach(function (t) { e.dispatchEvent(new Event(t, { bubbles: true })); }); }
+  }
+  function waitSave() {
+    return new Promise(function (res) {
+      var done = false, clicked = false;
+      var fin = function (j) {
+        if (done) return;
+        if (j && j.Success) { done = true; res(j); }
+        else say('Capital menolak: ' + ((j && j.Message) || 'gagal menyimpan') + '. Perbaiki data lalu tekan SAVE lagi.');
+      };
+      document.addEventListener('click', function (e) {
+        if (e.target && e.target.closest && e.target.closest('#btn-SaveModal')) {
+          clicked = true;
+          // NIP yang benar-benar disimpan (admin boleh membetulkan di form)
+          var n = $q('#ModalForm #NIP'); if (n && n.value.trim()) T.nip = n.value.trim();
+          say('Menyimpan di Capital…');
+        }
+      }, true);
+      if (window.jQuery) window.jQuery(document).ajaxComplete(function (ev, xhr, o) {
+        if (!/SaveEditRequest/i.test((o && o.url) || '')) return;
+        var j = xhr.responseJSON; if (!j) { try { j = JSON.parse(xhr.responseText); } catch (e) { j = null; } }
+        fin(j || { Success: false, Message: 'HTTP ' + xhr.status });
+      });
+      var iv = setInterval(function () {
+        if (done) return clearInterval(iv);
+        if (clicked && vis($q('.swal2-icon-success'))) fin({ Success: true });
+      }, 500);
+    });
+  }
+  var COLS = [null, null, 'ReffId', 'NoPensiun', 'NamaNasabah', 'PerusahaanMitra', 'Entitas', 'StatusTif', 'TMTPensiun', 'Gaji', 'InstansiJuruBayar', 'StatusPersetujuan', 'DiajukanOleh', 'TanggalDiajukan', 'DisetujuiOleh', 'DisetujuiTanggal'];
+  async function reportRows(a, b, nip, mitra) {
+    var J = window.jQuery;
+    // Cara utama: pakai tabel DataTables milik halaman (parameter persis seperti tombol LOAD)
+    if (J && J.fn && J.fn.dataTable && J('#list-report-request-tif-table').length) {
+      J('#TanggalPengajuanStart').val(a); J('#TanggalPengajuanEnd').val(b); J('#NoTas').val(nip);
+      var dt = J('#list-report-request-tif-table').DataTable();
+      var json = await new Promise(function (res) {
+        var t = setTimeout(function () { res(null); }, 20000);
+        dt.one('xhr.dt', function (e, s, j) { clearTimeout(t); res(j || {}); });
+        dt.ajax.reload(null, false);
+      });
+      setTimeout(closeSwal, 300); setTimeout(closeSwal, 900);
+      if (json && json.Code === 95) throw { expired: true };
+      if (json) return json.data || json.Data || [];
+    }
+    // Cadangan: kirim permintaan yang sama langsung
+    var d = { draw: 1, start: 0, length: 100, 'search[value]': '', 'search[regex]': 'false', 'order[0][column]': 13, 'order[0][dir]': 'desc', TanggalPengajuanStart: a, TanggalPengajuanEnd: b, NamaDebitur: '', Status: 'All', NoTas: nip, CompanyMitraId: mitra };
+    COLS.forEach(function (c, i) {
+      d['columns[' + i + '][data]'] = c == null ? '' : c; d['columns[' + i + '][name]'] = ''; d['columns[' + i + '][searchable]'] = 'true';
+      d['columns[' + i + '][orderable]'] = c ? 'true' : 'false'; d['columns[' + i + '][search][value]'] = ''; d['columns[' + i + '][search][regex]'] = 'false';
+    });
+    var j2 = await post('/Dashboard/TIF/GetDataReportRequest', d);
+    return (j2 && (j2.data || j2.Data)) || [];
+  }
+  var notFound = function (r) {
+    var st = String(r.StatusTif || '').trim(), est = String(r.Gaji || '') + ' ' + String(r.EstimasiTHT || ''), tmt = String(r.TMTPensiun || '').trim();
+    return !st || /tidak ada status/i.test(st) || /tidak ada data/i.test(est) || /^-\d*$/.test(tmt);
+  };
+  async function check() {
+    say('Pengajuan tersimpan. Menunggu hasil di Report TIF…');
+    await goView('RPT-TIF', '#list-report-request-tif-table');
+    var mitra = ($q('#CompanyMitraId') || {}).value || T.mitra || '';
+    var today = new Date(), from = new Date(today.getTime() - (T.days || 0) * 864e5);
+    var tries = T.tries || 14, every = T.every || 15000;
+    for (var i = 1; i <= tries; i++) {
+      var rows = await reportRows(ymd(from), ymd(today), T.nip, mitra);
+      var mine = rows.filter(function (r) { return norm(r.NoPensiun) === norm(T.nip); })
+        .sort(function (x, y) { return String(y.TanggalDiajukan || '').localeCompare(String(x.TanggalDiajukan || '')); })[0];
+      if (!mine) say('Menunggu data muncul di Report TIF… (cek ' + i + '/' + tries + ')');
+      else if (!/approved/i.test(mine.StatusPersetujuan || '')) say('Status Capital: ' + (mine.StatusPersetujuan || '-') + '… (cek ' + i + '/' + tries + ')');
+      else {
+        var j = await post('/Dashboard/Template/GetDetailViewCaptureTIF', { ReffId: mine.ReffId });
+        var files = (j && j.Files) || [];
+        var f = files.filter(function (x) { return /^flagging/i.test(x.Text || ''); })[0];
+        var e = files.filter(function (x) { return /^estimasi/i.test(x.Text || ''); })[0];
+        if (f && e) {
+          return finish({ ok: true, nip: T.nip, reffId: mine.ReffId, statusTif: mine.StatusTif || '', estimasi: mine.Gaji || mine.EstimasiTHT || '', tmt: mine.TMTPensiun || '',
+            instansi: mine.InstansiJuruBayar || '', persetujuan: mine.StatusPersetujuan || '', disetujui: mine.DisetujuiTanggal || '', notFound: notFound(mine),
+            flagName: f.Text, estName: e.Text, flagUrl: f.Id, estUrl: e.Id });
+        }
+        say('Approved. Menunggu gambar (' + files.length + '/2)… (cek ' + i + '/' + tries + ')');
+      }
+      if (i < tries) await sleep(every);
+    }
+    finish({ ok: false, timeout: true, nip: T.nip });
+  }
+  async function tif() {
+    if ((T.phase || 'submit') === 'submit') {
+      say('Membuka Pengajuan TIF…');
+      await goView('DE-TIF', '#btnAdd');
+      T.mitra = ($q('#CompanyMitraId') || {}).value || '';
+      $q('#btnAdd').click();
+      var nip = await waitFor(function () { var e = $q('#ModalForm #NIP'); return vis(e) && e; }, 10000);
+      if (!nip) throw { msg: 'Form Request Pengajuan TIF tidak terbuka.' };
+      await sleep(400);
+      fill('#NIP', T.nip); fill('#Nama', T.nama); fill('#NIK', T.nik);
+      say('Data sudah diisi. Periksa, lalu tekan SAVE di form ini.');
+      await waitSave();
+      T.phase = 'check'; try { B.phase('check'); B.put('nip', T.nip); } catch (e) {}
+      await sleep(1200); closeSwal();
+    }
+    await check();
+  }
+
+  /* ---------- Data Approval ---------- */
+  async function approval() {
+    say('Membuka Data Approval…');
+    await goView('INQ-APRV', '#TanggalApprovalStart');
+    var mitra = ($q('#CompanyMitraId') || {}).value || '', st = ($q('#StatusApproval') || {}).value || '4';
+    say('Mengambil data approval ' + T.from + ' s.d. ' + T.to + '…');
+    var j = await post('/Dashboard/Inquiry/GetListInquiryDataApproval', { TanggalApprovalStart: T.from, TanggalApprovalEnd: T.to, NamaDebitur: T.nama || '', CompanyMitraId: mitra, StatusApproval: st, NomorKontrakMitra: T.ticket || '' });
+    if (!j || !j.Data || !j.Data.TableBody) {
+      if (j && (j.Code === 98 || /tidak ditemukan/i.test(j.Message || ''))) return finish({ ok: true, from: T.from, to: T.to, heads: [], rows: [] });
+      throw { msg: (j && j.Message) || 'Data approval tidak terbaca.' };
+    }
+    var doc = new DOMParser().parseFromString('<table>' + (j.Data.TableHeader || '') + (j.Data.TableBody || '') + '</table>', 'text/html');
+    var heads = Array.prototype.map.call(doc.querySelectorAll('thead th'), function (th) { return th.textContent.replace(/\s+/g, ' ').trim().toUpperCase(); });
+    var rows = Array.prototype.map.call(doc.querySelectorAll('tbody tr'), function (tr) {
+      var td = Array.prototype.map.call(tr.children, function (x) { return x.textContent.replace(/\s+/g, ' ').trim(); });
+      var o = {}; heads.forEach(function (h, i) { o[h] = td[i] == null ? '' : td[i]; });
+      var det = tr.querySelector('[id^="det-"]'); o.TICKET = (det && det.id.slice(4)) || o['TICKET NO'] || '';
+      return o;
+    }).filter(function (o) { return o.TICKET; });
+    // Halaman DETAIL dibuka hanya untuk Nama Marketing Mitra & catatan (tanpa alamat, NPWP, rekening, dll.)
+    var known = T.known || {}, need = rows.filter(function (r) { return !known[r.TICKET]; }), k = 0;
+    for (var n = 0; n < need.length; n++) {
+      var r = need[n]; k++;
+      say('Membaca Nama Marketing Mitra ' + k + '/' + need.length + '…');
+      try {
+        var q = new URLSearchParams({ ticketNo: r.TICKET, TanggalApprovalStart: T.from, TanggalApprovalEnd: T.to, NamaDebitur: '', CompanyMitraId: mitra, StatusApproval: st, NomorKontrakMitra: '' });
+        var d = new DOMParser().parseFromString(await getHtml('/Dashboard/Inquiry/DetailDataInquiryDataApproval?' + q.toString()), 'text/html');
+        var v = function (s) { var e = d.querySelector(s); return e ? String(e.getAttribute('value') || e.value || '').trim() : ''; };
+        r.MKT = v('#nama_marketing_mitra'); r.CAT_APR = v('#catatan_approval'); r.CAT_CAIR = v('#catatan_pencairan');
+      } catch (e) { if (e && e.expired) throw e; r.MKT = ''; }
+    }
+    finish({ ok: true, from: T.from, to: T.to, heads: heads, rows: rows });
+  }
+
+  async function main() {
+    if (isLogin()) { say('Silakan login ke Capital. Setelah masuk, proses berlanjut otomatis.'); return; }
+    if (!/\/dashboard/i.test(location.pathname)) { location.href = '/Dashboard/Home'; return; }
+    await waitFor(function () { return typeof window.GoToView === 'function' || $q('#a-DE-TIF'); }, 15000);
+    try {
+      if (T.mode === 'tif') await tif();
+      else if (T.mode === 'approval') await approval();
+    } catch (e) {
+      if (e && e.expired) {
+        say('Sesi Capital habis. Silakan login lagi, proses akan dilanjutkan.');
+        window.__capRun = false;
+        setTimeout(function () { location.href = '/Dashboard/Home'; }, 1800);
+        return;
+      }
+      finish({ ok: false, err: (e && (e.msg || e.message)) || String(e), phase: T.phase || 'submit', nip: T.nip });
+    }
+  }
+  main();
+})();
