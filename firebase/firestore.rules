@@ -64,6 +64,16 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Perjalanan nasabah (v1.4.0): ringkasan minimal dari Capital (tanpa NIK/alamat/rekening).
+    // Admin menulis; staff hanya membaca miliknya dan boleh menandai sudah dilihat (seen).
+    match /nasabah/{id} {
+      allow read: if isActive() && (isAdmin() || resource.data.by == request.auth.uid);
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (isActive() && resource.data.by == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']));
+    }
+
     match /logs/{id} {
       allow read: if isAdmin();
       allow create: if isActive() && request.resource.data.uid == request.auth.uid;

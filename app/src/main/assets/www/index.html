@@ -65,6 +65,17 @@ label.f input.ro{background:#EEF1F5;color:#4A5A70;border-style:dashed;pointer-ev
 .seg button{flex:1;height:44px;border:0;border-radius:9px;font-weight:600;font-size:14px;background:transparent;color:var(--muted);cursor:pointer}
 .seg button.on{background:#fff;color:var(--navy)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
+.stbar{display:grid;grid-template-columns:repeat(5,1fr);background:#fff;border-radius:14px;padding:4px 4px 0;box-shadow:0 1px 0 var(--line)}
+.stbar button{position:relative;border:0;background:none;font:inherit;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 2px 10px;cursor:pointer;border-bottom:3px solid transparent}
+.stbar button b{font-size:18px;color:var(--navy)}.stbar button span{font-size:11px;font-weight:600;white-space:nowrap}
+.stbar button.on{color:var(--blue);border-bottom-color:var(--blue)}.stbar .dot{position:absolute;top:8px;right:18%;width:8px;height:8px;border-radius:50%;background:var(--bad)}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.steps li{display:flex;gap:12px;align-items:flex-start;position:relative;padding:0 0 14px}
+.steps li:not(:last-child)::before{content:'';position:absolute;left:11px;top:24px;bottom:0;width:2px;background:var(--line)}
+.steps li.ok:not(:last-child)::before{background:var(--ok)}
+.steps i{flex-shrink:0;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700;background:#EEF2F7;color:var(--muted)}
+.steps li.ok i{background:var(--ok);color:#fff}.steps li.cur i{background:var(--blue);color:#fff}.steps li.bad i{background:var(--bad);color:#fff}
+.steps li>span{display:flex;flex-direction:column;gap:1px;padding-top:3px}.steps li b{font-size:13px}.steps li:not(.ok):not(.cur):not(.bad) b{color:var(--muted);font-weight:600}
 .chip{height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--field);background:#fff;font-size:12px;font-weight:600;cursor:pointer}
 .chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
 .row{display:flex;justify-content:space-between;gap:10px;font-size:14px}
@@ -220,7 +231,7 @@ function initFirebase() {
   try { db.enablePersistence({ synchronizeTabs: false }).catch(() => {}); } catch (e) {}
   db.collection('config').doc('setup').onSnapshot(d => { SETUP_DONE = d.exists; if (!ME) render(true); }, () => { SETUP_DONE = true; });
   auth.onAuthStateChanged(u => {
-    stopListeners(); ME = null; USERS = []; SIMS = []; LOG = []; TIFS = []; READY.sims = false; READY.tif = false;
+    stopListeners(); ME = null; USERS = []; SIMS = []; LOG = []; TIFS = []; NAS = []; READY.sims = false; READY.tif = false;
     if (!u) { READY.auth = true; return render(); }
     unsub.push(db.collection('users').doc(u.uid).onSnapshot(d => {
       const first = !ME;
@@ -266,7 +277,9 @@ function startListeners() {
   const isAdmin = ME.role === 'admin';
   unsub.push(db.collection('config').doc('params').onSnapshot(d => { P = Object.assign({}, DEF_PARAMS, d.exists ? d.data() : {}); refresh(); }, () => {}));
   unsub.push(db.collection('config').doc('update').onSnapshot(d => { UPD = d.exists ? d.data() : null; updGate(); refresh(); }, () => {}));
-  if (isAdmin) unsub.push(db.collection('config').doc('capital').onSnapshot(d => { CAPCFG = Object.assign({}, DEF_CAPCFG, d.exists ? d.data() : {}); }, () => {}));
+  unsub.push(db.collection('config').doc('capital').onSnapshot(d => { CAPCFG = Object.assign({}, DEF_CAPCFG, d.exists ? d.data() : {}); refresh(); }, () => {}));
+  const nq = isAdmin ? db.collection('nasabah').orderBy('tUpd', 'desc').limit(1500) : db.collection('nasabah').where('by', '==', ME.uid);
+  unsub.push(nq.onSnapshot(snap => { NAS = snap.docs.map(d => Object.assign({ id: d.id }, d.data())); refresh(); }, () => {}));
   unsub.push(db.collection('config').doc('tpl').onSnapshot(d => { T = Object.assign({}, DEF_TPL, d.exists ? d.data() : {}); refresh(); }, () => {}));
   const q = isAdmin ? db.collection('sims').orderBy('t', 'desc').limit(1000) : db.collection('sims').where('by', '==', ME.uid);
   unsub.push(q.onSnapshot(snap => { SIMS = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.t - a.t); READY.sims = true; refresh(); },
@@ -280,7 +293,7 @@ function startListeners() {
     unsub.push(db.collection('logs').orderBy('t', 'desc').limit(300).onSnapshot(snap => { LOG = snap.docs.map(d => d.data()); refresh(); }, () => {}));
   }
 }
-const LIVE = ['home', 'riwayat', 'notif', 'admin', 'a-sim', 'a-lap', 'a-log', 'a-user', 'hasil', 'jadwal', 'cetak', 'tif', 'tifd'];
+const LIVE = ['home', 'riwayat', 'notif', 'admin', 'a-sim', 'a-lap', 'a-log', 'a-user', 'hasil', 'jadwal', 'cetak', 'tif', 'tifd', 'a-nas', 'a-nasd'];
 function refresh() { const r = location.hash.replace(/^#\/?/, '').split('/')[0] || 'home'; if (ME && LIVE.includes(r) && !document.querySelector('.sheet')) render(true); }
 const userName = uid => { const u = USERS.find(x => x.uid === uid); return u ? u.nama : null; };
 let LOGIN_MSG = '', PENDING_LOGIN_LOG = false;
@@ -321,6 +334,7 @@ const ic = {
   out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>', print: '<path d="M6 9V3h12v6"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
   share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
   sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>', users: '<circle cx="9" cy="8" r="4"/><path d="M2 21c1-4 4-6 7-6s6 2 7 6M17 4a4 4 0 0 1 0 8M22 21c-.5-2.5-2-4.3-4-5.2"/>',
+  sync: '<path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M3 21v-5h5"/>',
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>', plus: '<path d="M12 5v14M5 12h14"/>', table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>'
 };
 const svg = (k, s = 20, w = 2) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic[k]}</svg>`;
@@ -776,10 +790,12 @@ routes.hasil = id => {
       <div class="row"><span>Plafon maks cicil</span><span>${rp(c.plafonMaxCicil)}</span></div>
       <div class="row"><span>Tenor maksimal</span><span>${c.tenorMax} bln</span></div>
     </section>
+    ${nasBerkasCard(s, c)}
     <nav class="nextrow" aria-label="Langkah berikutnya"><a href="#input" id="nsim">${svg('plus', 17)} Simulasi baru</a><span aria-hidden="true"></span><a href="#${rootRoute()}" id="done">${svg('check', 17)} Selesai</a></nav>
     </main><div class="foot"><div class="g2"><a class="btn out" href="#jadwal/${s.id}">Jadwal Angsuran</a><a class="btn" href="#cetak/${s.id}">Cetak / Bagikan</a></div></div>`);
   $('#nsim').onclick = e => { e.preventDefault(); DRAFT = null; save(); location.replace('#input'); };
   $('#done').onclick = e => { e.preventDefault(); navBack(rootRoute()); };
+  nasBerkasWire(s, c);
 };
 routes.jadwal = id => {
   const s = getSim(id); if (!s) return; const c = calc(s.inp); if (c.terima === undefined) return go('hasil/' + id);
@@ -1048,8 +1064,8 @@ routes.profil = () => {
 /* ---------- admin ---------- */
 routes.admin = () => {
   const items = [['tif', 'Pengajuan TIF', 'Unggah capture hasil', 'table', '#FDEBD7', '#8A4A0B'], ['a-param', 'Parameter Produk', 'Rate, biaya, batas usia', 'sliders', '#DCE8F8', 'var(--blue)'], ['a-user', 'Kelola Pengguna', 'Staff mitra & akses', 'users', '#DDF3E6', 'var(--ok)'],
-    ['a-sim', 'Data Simulasi', 'Semua simulasi', 'table', '#FDEBD7', '#8A4A0B'], ['a-apr', 'Data Approval Capital', 'Ambil dari calc.capbnk.net', 'check', '#DDF3E6', 'var(--ok)'], ['a-pcm', 'Pencairan Mitra Capital', 'Nasabah akad, Excel per bulan', 'chart', '#DCE8F8', 'var(--blue)'], ['a-lap', 'Laporan', 'Rekap per bulan', 'chart', '#EDE6F8', '#5B3A99'],
-    ['a-tpl', 'Template Cetak', 'Judul, label, biaya', 'print', '#E2E9F2', 'var(--navy)'], ['a-log', 'Log Aktivitas', 'Riwayat perubahan', 'clock', '#FCE4E2', 'var(--bad)'], ['a-upd', 'Update Aplikasi', 'Umumkan versi baru', 'bell', '#E8EEF9', 'var(--blue)'], ['a-cap', 'Pengaturan Capital', 'SAVE otomatis & cegah ganda', 'sliders', '#DDF3E6', 'var(--ok)']];
+    ['a-sim', 'Data Simulasi', 'Semua simulasi', 'table', '#FDEBD7', '#8A4A0B'], ['a-apr', 'Data Approval Capital', 'Ambil dari calc.capbnk.net', 'check', '#DDF3E6', 'var(--ok)'], ['a-nas', 'Perjalanan Nasabah', 'Berkas sampai cair', 'sync', '#FDEBD7', '#8A4A0B'], ['a-pcm', 'Pencairan Mitra Capital', 'Nasabah akad, Excel per bulan', 'chart', '#DCE8F8', 'var(--blue)'], ['a-lap', 'Laporan', 'Rekap per bulan', 'chart', '#EDE6F8', '#5B3A99'],
+    ['a-tpl', 'Template Cetak', 'Judul, label, biaya', 'print', '#E2E9F2', 'var(--navy)'], ['a-log', 'Log Aktivitas', 'Riwayat perubahan', 'clock', '#FCE4E2', 'var(--bad)'], ['a-upd', 'Update Aplikasi', 'Umumkan versi baru', 'bell', '#E8EEF9', 'var(--blue)'], ['a-cap', 'Pengaturan Capital', 'SAVE otomatis, kode tolak, libur', 'sliders', '#DDF3E6', 'var(--ok)']];
   app(`<header style="background:var(--navy);color:#fff;padding:14px 16px 52px;display:flex;flex-direction:column;gap:12px;box-shadow:inset 0 -4px 0 var(--red)">
       <div style="display:flex;justify-content:space-between;align-items:center"><a class="ibtn soft" href="#profil" aria-label="Kembali">${svg('back')}</a><span class="tag" style="background:var(--red);color:#fff;font-size:11px;padding:5px 10px">ADMIN</span></div>
       <div><h1 style="margin:0;font-size:20px">Panel Admin</h1><div class="small" style="color:#C3CEDF">Kelola produk, pengguna &amp; data simulasi</div></div></header>
@@ -1677,7 +1693,7 @@ window.onCapital = () => {
     if (Android.capitalResults) list = JSON.parse(Android.capitalResults() || '[]');
     else { const r = JSON.parse(Android.capitalResult() || 'null'); if (r) list = [r]; }
   } catch (e) {}
-  (async () => { for (const r of list) { if (r.mode === 'tif') await capTifResult(r, list.length > 1); else if (r.mode === 'approval') capAprResult(r); else if (r.mode === 'pcm') capPcmResult(r); } })();
+  (async () => { for (const r of list) { if (r.mode === 'tif') await capTifResult(r, list.length > 1); else if (r.mode === 'approval') capAprResult(r); else if (r.mode === 'pcm') capPcmResult(r); else if (r.mode === 'sync') capSyncResult(r); } })();
 };
 async function capTifResult(r, many) {
   const t = TIFS.find(x => x.id === r.tifId); if (!t) return alertBox('Pengajuan TIF tidak ditemukan.');
@@ -1814,7 +1830,7 @@ function aprStaff(a) {
   return null;
 }
 const aprStaffName = a => { const s = aprStaff(a); return s ? (userName(s.uid) || '(akun lama)') : '—'; };
-function capAprResult(r) {
+function capAprResult(r, stay) {
   if (!r.ok) return alertBox(r.cancel ? 'Pengambilan Data Approval dibatalkan.' : 'Capital: ' + (r.err || 'gagal'));
   const cache = local.get('mkt', {});
   const rows = (r.rows || []).map(x => {
@@ -1825,6 +1841,7 @@ function capAprResult(r) {
   });
   local.set('mkt', cache);
   APR = { from: r.from, to: r.to, at: Date.now(), rows: rows.sort((a, b) => (b.tApr || 0) - (a.tApr || 0)) }; APR_Q = ''; APR_V = 'all';
+  if (stay) return;
   addLog('Laporan', 'Ambil Data Approval Capital', r.from + ' s.d. ' + r.to + ' · ' + rows.length + ' data');
   if (location.hash === '#a-apr') render(true); else go('a-apr');
 }
@@ -1944,7 +1961,7 @@ function pcmStaff(o, nik) {
   const c = local.get('mkt', {})[o.ticket];
   return aprStaff({ mkt: (c && c.m) || '', nik, taspen: '', nama: o.namaCap, lahir: null });
 }
-function capPcmResult(r) {
+function capPcmResult(r, stay) {
   if (!r.ok) return alertBox(r.cancel ? 'Pengambilan Pencairan Mitra dibatalkan.' : 'Capital: ' + (r.err || 'gagal'));
   const old = pcmLoad() || { months: {}, rows: [] }, now = Date.now(), got = {};
   (r.ranges || []).forEach(([a]) => { got[a.slice(0, 7)] = now; });
@@ -1962,6 +1979,7 @@ function capPcmResult(r) {
   PCM = { at: now, months: Object.assign({}, old.months, got), rows: keep.concat(fresh).filter(o => !o.tAkad || monKey(o.tAkad) >= cut).sort((a, b) => (b.tAkad || 0) - (a.tAkad || 0)) };
   Object.keys(PCM.months).forEach(k => { if (k < cut) delete PCM.months[k]; });
   pcmSave(); PCM_Q = '';
+  if (stay) return;
   addLog('Laporan', 'Ambil Pencairan Mitra Capital', (r.ranges || []).map(x => x[0].slice(0, 7)).join(', ') + ' · ' + fresh.length + ' data');
   if (location.hash === '#a-pcm') render(true); else go('a-pcm');
 }
@@ -2136,6 +2154,227 @@ function buildReportXlsx(R) {
   return zipStore(files);
 }
 
+/* ===================== v1.4.0 · Perjalanan Nasabah ===================== */
+// 8 tahap: TIF → Simulasi → Berkas diajukan → Proses Bank → Approved → Akad selesai → Proses Cair → Cair.
+// Disimpan minimal di Firestore `nasabah` (tanpa NIK, alamat, rekening). Staff hanya melihat miliknya.
+let NAS = [], NAS_TAB = 'berkas', NAS_Q = '', NAS_UN = false;
+const DEF_KODE = { PM1: { arti: 'Data pada KTP tidak sesuai dengan KK, SK, buku tabungan, atau NPWP.', langkah: 'Cocokkan nama, tanggal lahir, dan NIK di KTP dengan KK, SK pensiun, buku tabungan, dan NPWP. Perbaiki dokumen yang berbeda, lalu kirim ulang berkas ke admin lewat grup WhatsApp.' } };
+const KODE = () => Object.assign({}, DEF_KODE, (CAPCFG && CAPCFG.kode) || {});
+const LIBUR = () => new Set((CAPCFG && CAPCFG.libur) || []);
+const NAS_TABS = [['berkas', 'Berkas'], ['bank', 'Proses Bank'], ['approved', 'Approved'], ['proses', 'Proses Cair'], ['cair', 'Cair']];
+const NAS_STEPS = ['TIF', 'Simulasi', 'Berkas diajukan', 'Proses Bank', 'Approved', 'Akad selesai', 'Proses Cair', 'Cair'];
+function nasStage(d) {
+  if (d.batal) return 'batal';
+  if (d.tCair) return 'cair';
+  if (d.tAkad) return 'proses';
+  if (d.tApr) return 'approved';
+  if (d.ticket) return 'bank';
+  return 'berkas';
+}
+const nasRej = d => !!(d.cap && d.cap.rej) && nasStage(d) === 'bank';
+const kodeOf = s => [...new Set((String(s || '').toUpperCase().match(/PM\s?\d+/g) || []).map(x => x.replace(/\s/g, '')))];
+// tambah n hari kerja (Senin–Jumat, kecuali libur nasional yang diisi admin)
+function addWork(d, n) { const L = LIBUR(); const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); let k = 0; while (k < n) { x.setDate(x.getDate() + 1); const w = x.getDay(); if (w && w !== 6 && !L.has(iso(x))) k++; } return x; }
+const cairEst = d => d.tAkad ? [addWork(new Date(d.tAkad), 7), addWork(new Date(d.tAkad), 14)] : null;
+function nasStatusLine(d) {
+  const st = nasStage(d), k = KODE();
+  if (st === 'batal') return { t: 'Batal' + (d.batalAlasan ? ' · ' + d.batalAlasan : ''), c: 'var(--muted)' };
+  if (st === 'cair') return { t: 'Sudah cair ' + dShort(new Date(d.tCair)), c: 'var(--ok)' };
+  if (st === 'proses') { const e = cairEst(d); return { t: `Akad ${dShort(new Date(d.tAkad))} · perkiraan cair ${dShort(e[0])} – ${dShort(e[1])}`, c: 'var(--blue)' }; }
+  if (st === 'approved') return { t: 'Approved ' + dShort(new Date(d.tApr)) + ' · menunggu akad', c: 'var(--ok)' };
+  if (st === 'bank') {
+    if (nasRej(d)) { const ks = d.cap.kode || []; return { t: 'Ditolak bank' + (ks.length ? ' · ' + ks.join(', ') + (k[ks[0]] ? ' — ' + k[ks[0]].arti : '') : ''), c: 'var(--bad)' }; }
+    return { t: 'Di bank: ' + ((d.cap && d.cap.status) || 'Open'), c: 'var(--navy)' };
+  }
+  return { t: 'Berkas diajukan ' + (d.tBerkas ? dShort(new Date(d.tBerkas)) : ''), c: 'var(--navy)' };
+}
+const nasTag = d => { const st = nasStage(d); if (nasRej(d)) return '<span class="tag t-bad">DITOLAK</span>'; const m = { berkas: ['t-pen', 'BERKAS'], bank: ['t-blu', 'PROSES BANK'], approved: ['t-ok', 'APPROVED'], proses: ['t-or', 'PROSES CAIR'], cair: ['t-ok', 'CAIR'], batal: ['t-bad', 'BATAL'] }[st]; return `<span class="tag ${m[0]}">${m[1]}</span>`; };
+function nasStageBar(counts, on, id) {
+  return `<nav class="stbar" id="${id}" aria-label="Tahap perjalanan">${NAS_TABS.map(([k, l]) => `<button class="${on === k ? 'on' : ''}" data-k="${k}"><b>${counts[k] || 0}</b><span>${l}</span>${k === 'bank' && counts.rej ? '<i class="dot" aria-label="ada yang ditolak"></i>' : ''}</button>`).join('')}</nav>`;
+}
+const nasCounts = L => { const c = { rej: 0 }; L.forEach(d => { const s = nasStage(d); c[s] = (c[s] || 0) + 1; if (nasRej(d)) c.rej++; }); return c; };
+const nasEv = (text, k) => ({ t: Date.now(), s: text, k: k || 'info', by: ME ? ME.nama : '' });
+async function nasWrite(id, patch, ev) {
+  const ref = id ? db.collection('nasabah').doc(id) : db.collection('nasabah').doc();
+  const cur = id ? (NAS.find(x => x.id === id) || {}) : {};
+  const evs = (cur.ev || []).concat(ev ? [ev] : []).slice(-40);
+  const d = Object.assign({}, cur, patch, { ev: evs, tUpd: Date.now() }); delete d.id;
+  d.stage = nasStage(d);
+  await ref.set(d);
+  const i = NAS.findIndex(x => x.id === ref.id); const row = Object.assign({ id: ref.id }, d);
+  if (i >= 0) NAS[i] = row; else NAS.unshift(row);
+  return ref.id;
+}
+function nasRow(d) {
+  const s = nasStatusLine(d);
+  return `<a class="item" href="#${ME.role === 'admin' ? 'a-nasd' : 'nasd'}/${d.id}" style="flex-direction:column;align-items:stretch;gap:5px">
+    <span class="row"><b style="font-size:14px">${esc(d.nama)}</b>${nasTag(d)}</span>
+    <span class="row small"><span class="muted">${d.plafon ? rp(d.plafon) : '-'}</span><span class="muted">${d.tUpd ? dShort(new Date(d.tUpd)) : ''}</span></span>
+    <span class="xs" style="color:${s.c}">${esc(s.t)}</span>
+    ${ME.role === 'admin' ? `<span class="xs muted">Staff: ${d.by ? esc(userName(d.by) || '(akun lama)') : '<b style="color:var(--bad)">belum dipasangkan</b>'}</span>` : ''}</a>`;
+}
+routes['a-nas'] = () => {
+  const L = NAS.filter(d => d.stage !== 'batal' || NAS_TAB === 'batal'), un = NAS.filter(d => !d.by && !d.batal), c = nasCounts(NAS);
+  const q = NAS_Q.toLowerCase(), list = (NAS_UN ? un : L.filter(d => nasStage(d) === NAS_TAB)).filter(d => !q || (d.nama + ' ' + (d.ticket || '') + ' ' + userName(d.by)).toLowerCase().includes(q))
+    .sort((a, b) => (nasRej(b) - nasRej(a)) || (b.tUpd || 0) - (a.tUpd || 0));
+  app(hdr('Perjalanan Nasabah', NAS_SYNC_AT() ? 'Data Capital diperbarui ' + NAS_SYNC_AT() : 'Berkas sampai cair', 'admin', `<button class="ibtn" id="nsync" aria-label="Perbarui data Capital"${HAS_CAP() ? '' : ' disabled'}>${svg('sync', 21)}</button>`) + `<main>
+    ${nasStageBar(c, NAS_UN ? '' : NAS_TAB, 'nst')}
+    ${un.length ? `<button class="note" id="nun" style="text-align:left;border:0;font:inherit;cursor:pointer;color:var(--bad)">${un.length} nasabah dari Capital belum dipasangkan ke staff. ${NAS_UN ? 'Tampilkan per tahap ›' : 'Lihat ›'}</button>` : ''}
+    <div class="srch">${svg('search', 18)}<input id="nq" type="search" value="${esc(NAS_Q)}" placeholder="Cari nama, tiket, staff" aria-label="Cari nasabah" autocomplete="off"></div>
+    <div style="display:flex;flex-direction:column;gap:8px">${list.map(nasRow).join('') || `<div class="empty">${NAS.length ? 'Tidak ada nasabah di tahap ini.' : 'Belum ada perjalanan nasabah. Tandai "Berkas diajukan" di hasil simulasi, atau tekan ⟳ untuk membaca data Capital.'}</div>`}</div>
+    ${c.batal ? `<button class="btn ghost sm" id="nbt">${NAS_TAB === 'batal' ? 'Kembali ke tahap' : 'Lihat nasabah batal (' + c.batal + ')'}</button>` : ''}
+    <span class="xs muted">⟳ membaca Data Pengajuan (60 hari), Data Approval &amp; Pencairan Mitra (bulan ini + lalu) dengan sekali login, lalu menampilkan perubahan sebelum disimpan.</span></main>`);
+  document.querySelectorAll('#nst button').forEach(b => b.onclick = () => { NAS_TAB = b.dataset.k; NAS_UN = false; render(true); });
+  const nu = $('#nun'); if (nu) nu.onclick = () => { NAS_UN = !NAS_UN; render(true); };
+  const nb = $('#nbt'); if (nb) nb.onclick = () => { NAS_TAB = NAS_TAB === 'batal' ? 'berkas' : 'batal'; NAS_UN = false; render(true); };
+  $('#nsync').onclick = nasSyncOpen;
+  const qi = $('#nq'); qi.oninput = () => { NAS_Q = qi.value.trim(); render(true); const n = $('#nq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
+};
+const NAS_SYNC_AT = () => { const t = CAPCFG && CAPCFG.syncAt; return t ? dShort(new Date(t)) + ' ' + hm(new Date(t)) : ''; };
+function nasSyncOpen() {
+  if (!HAS_CAP()) return alertBox('Hanya tersedia di aplikasi Android.');
+  const t0 = today(), d = n => iso(new Date(t0.getTime() - n * 864e5)), cache = local.get('mkt', {}), known = {};
+  Object.keys(cache).forEach(k => { if (cache[k].m) known[k] = 1; });
+  Android.capitalOpen(JSON.stringify({ mode: 'sync', title: 'Capital · Perbarui data', peng: [[d(61), d(31)], [d(30), iso(t0)]], apr: [iso(new Date(t0.getFullYear(), t0.getMonth() - 1, 1)), iso(t0)], pcm: pcmRanges('dua'), known }));
+}
+// Gabungkan tiga sumber per Ticket No, cocokkan ke perjalanan yang ada, susun daftar perubahan
+function capSyncResult(r) {
+  if (!r.ok) return alertBox(r.cancel ? 'Perbarui data Capital dibatalkan.' : 'Capital: ' + (r.err || 'gagal'));
+  capAprResult(Object.assign({ ok: true }, r.apr), true);
+  capPcmResult(Object.assign({ ok: true }, r.pcm), true);
+  const T = new Map(), get = (x, k) => aprGet(x, k);
+  (r.peng || []).forEach(x => T.set(x.TICKET, { ticket: x.TICKET, nama: get(x, 'NAMA NASABAH'), nik: String(get(x, 'NIK')).replace(/\D/g, ''), taspen: String(get(x, 'NO TASPEN')).replace(/\D/g, ''), lahir: enDate(get(x, 'TANGGAL LAHIR')),
+    plafon: parseFloat(String(get(x, 'PLAFON')).replace(/,/g, '')) || 0, tipe: /pra/i.test(get(x, 'TIPE PENSIUN')) ? 'Pra Pensiun' : 'Pensiun', status: String(x.STATUS || '').trim(), tAju: enDate(get(x, 'TANGGAL PENGAJUAN')) }));
+  (APR ? APR.rows : []).forEach(a => { const o = T.get(a.ticket) || { ticket: a.ticket, nama: a.nama, nik: a.nik, taspen: a.taspen, lahir: a.lahir, plafon: a.plafon, tipe: a.tipe, status: 'Approved' }; Object.assign(o, { tApr: a.tApr, mkt: a.mkt, approved: true }); T.set(a.ticket, o); });
+  (PCM ? PCM.rows : []).filter(p => p.tAkad).forEach(p => { const o = T.get(p.ticket) || { ticket: p.ticket, nama: p.nama, plafon: p.plafon, tipe: p.tipe, status: 'Approved', uid0: p.uid }; Object.assign(o, { tAkad: p.tAkad, approved: true, plafon: p.plafon || o.plafon }); if (masked(o.nama)) o.nama = p.nama; T.set(p.ticket, o); });
+  const used = new Set(), changes = [];
+  const free = NAS.filter(d => !d.ticket && !d.batal);
+  T.forEach(o => {
+    let d = NAS.find(x => x.ticket === o.ticket);
+    if (!d) d = free.find(x => !used.has(x.id) && ((x.tifId && o.nik && (TIFS.find(t => t.id === x.tifId) || {}).nik === o.nik) || (x.simId && (s => s && nameKey(s.inp.nama) === nameKey(o.nama) && (!o.lahir || s.inp.tglLahir === iso(o.lahir)))(SIMS.find(s => s.id === x.simId)))));
+    const st = o.status, rej = /reject|tolak/i.test(st) || kodeOf(st).length > 0, dead = /deleted|expired/i.test(st), open = !st || /^open$/i.test(st);
+    if (!d && (dead || (open && !o.approved))) return; // tiket "Open" tanpa berkas = hanya simulasi di web Capital
+    // setelah "Berkas diajukan ulang", status tolak yang sama di Capital tidak dihitung tolak lagi
+    const p = { ticket: o.ticket, cap: { status: st || 'Approved', kode: kodeOf(st), rej: rej && !o.approved && !(d && d.cap && d.cap.ulang && d.cap.ulang === st), dead } };
+    if (o.tAju) p.tBank = +o.tAju; if (o.tApr) p.tApr = +o.tApr; if (o.tAkad) p.tAkad = +o.tAkad; if (o.plafon) p.plafon = o.plafon;
+    let text = '', kind = 'info';
+    if (!d) {
+      const s = aprStaff({ mkt: o.mkt || '', nik: o.nik, taspen: o.taspen, nama: o.nama, lahir: o.lahir }) || (o.uid0 ? { uid: o.uid0 } : null);
+      Object.assign(p, { nama: masked(o.nama) ? o.nama : nameKey(o.nama), by: s ? s.uid : '', tipe: o.tipe });
+      const nd = Object.assign({}, p); text = 'Masuk dari Capital · ' + nasStatusLine(nd).t; if (p.cap.rej) kind = 'rej';
+      changes.push({ id: null, nama: p.nama, by: p.by, from: '', to: nasStage(nd), text, kind, patch: p });
+      return;
+    }
+    used.add(d.id);
+    const nd = Object.assign({}, d, p, { cap: Object.assign({}, d.cap, p.cap) }), a = nasStage(d), b = nasStage(nd);
+    const rejNew = nasRej(nd) && !nasRej(d), kodeNew = JSON.stringify((nd.cap || {}).kode || []) !== JSON.stringify((d.cap || {}).kode || []);
+    if (a === b && !rejNew && !kodeNew && (d.cap || {}).status === p.cap.status && d.ticket) return;
+    text = rejNew ? 'Ditolak bank' + (p.cap.kode.length ? ' · ' + p.cap.kode.join(', ') : '') : b !== a ? ({ bank: 'Masuk Proses Bank', approved: 'Approved bank', proses: 'Akad selesai, masuk Proses Cair', cair: 'Cair' }[b] || 'Diperbarui') : 'Status bank: ' + p.cap.status;
+    kind = rejNew ? 'rej' : b === 'approved' || b === 'proses' ? 'ok' : 'info';
+    changes.push({ id: d.id, nama: d.nama, by: d.by, from: a, to: b, text, kind, patch: p });
+  });
+  nasSyncSheet(changes);
+}
+function nasSyncSheet(changes) {
+  const el = document.createElement('div'); el.className = 'sheet';
+  const n = k => changes.filter(c => c.kind === k).length, baru = changes.filter(c => !c.id).length, un = changes.filter(c => !c.id && !c.by).length;
+  el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="nst2"><h2 id="nst2" style="margin:0;font-size:17px">${changes.length ? changes.length + ' perubahan dari Capital' : 'Tidak ada perubahan'}</h2>
+    ${changes.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${n('ok') ? `<span class="tag t-ok">${n('ok')} approved/akad</span>` : ''}${n('rej') ? `<span class="tag t-bad">${n('rej')} ditolak</span>` : ''}${baru ? `<span class="tag t-blu">${baru} baru</span>` : ''}${un ? `<span class="tag t-or">${un} belum cocok staff</span>` : ''}</div>
+    <div style="max-height:46vh;overflow:auto;display:flex;flex-direction:column;gap:6px">${changes.map(c => `<div class="row small" style="gap:10px;align-items:flex-start;border-bottom:1px solid var(--line);padding:6px 0"><span style="min-width:0"><b>${esc(c.nama)}</b><br><span class="xs muted">${c.by ? esc(userName(c.by) || '-') : 'belum cocok staff'}</span></span><span class="xs" style="text-align:right;color:${c.kind === 'rej' ? 'var(--bad)' : c.kind === 'ok' ? 'var(--ok)' : 'var(--navy)'}">${esc(c.text)}</span></div>`).join('')}</div>
+    <span class="xs muted" id="nsm" role="status">Staff akan melihat perubahan nasabahnya di aplikasi.</span>
+    <button class="btn" id="nsok">Simpan &amp; kabari staff</button>` : '<span class="small muted">Semua perjalanan nasabah sudah sesuai dengan Capital. Data Approval &amp; Pencairan Mitra di HP ini sudah diperbarui.</span>'}
+    <button class="btn ghost sm" id="nsc">${changes.length ? 'Batal' : 'Tutup'}</button></div>`;
+  document.body.appendChild(el);
+  const close = () => { el.remove(); if (location.hash === '#a-nas') render(true); else go('a-nas'); };
+  $('#nsc').onclick = close;
+  const ok = $('#nsok'); if (ok) ok.onclick = async () => {
+    ok.disabled = true; $('#nsm').textContent = 'Menyimpan…';
+    try {
+      for (const c of changes) await nasWrite(c.id, c.patch, nasEv(c.text, c.kind));
+      const at = Date.now(); await db.collection('config').doc('capital').set(Object.assign({}, CAPCFG, { syncAt: at })); CAPCFG.syncAt = at;
+      addLog('Laporan', 'Perbarui data Capital', changes.length + ' perubahan'); el.remove(); alertBox(changes.length + ' perubahan disimpan.'); if (location.hash === '#a-nas') render(true); else go('a-nas');
+    } catch (x) { ok.disabled = false; $('#nsm').textContent = 'Gagal: ' + errText(x); }
+  };
+}
+// Langkah perjalanan (dipakai admin & staff)
+function nasSteps(d) {
+  const t = d.tifId && TIFS.find(x => x.id === d.tifId), s = d.simId && SIMS.find(x => x.id === d.simId), st = nasStage(d), e = cairEst(d);
+  const dt = v => v ? dShort(new Date(v)) : '';
+  const done = [!!t || !!s || !!d.ticket, !!s || !!d.ticket, !!(d.tBerkas || d.ticket), !!d.ticket, !!d.tApr, !!d.tAkad, !!d.tCair, !!d.tCair];
+  const when = [t ? dt(t.t) : '', s ? dt(s.t) : '', dt(d.tBerkas), dt(d.tBank), dt(d.tApr), dt(d.tAkad), e && !d.tCair ? 'perkiraan ' + dShort(e[0]) + ' – ' + dShort(e[1]) : '', dt(d.tCair)];
+  const cur = done.lastIndexOf(true) + 1;
+  return `<ol class="steps">${NAS_STEPS.map((l, i) => { const bad = i === 3 && nasRej(d); const cls = bad ? 'bad' : done[i] ? 'ok' : i === cur && st !== 'batal' ? 'cur' : ''; return `<li class="${cls}"><i>${done[i] && !bad ? svg('check', 12, 3) : bad ? svg('x', 12, 3) : i + 1}</i><span><b>${l}</b>${when[i] ? `<span class="xs muted">${when[i]}</span>` : ''}</span></li>`; }).join('')}</ol>`;
+}
+function nasKodeCard(d) {
+  if (!nasRej(d)) return '';
+  const k = KODE(), ks = (d.cap.kode || []);
+  return `<section class="card" style="gap:8px;border:1px solid #F3C2BE"><h2 style="color:var(--bad)">DITOLAK BANK</h2>
+    <span class="small">Status di Capital: <b>${esc(d.cap.status || '-')}</b></span>
+    ${ks.length ? ks.map(c => `<div style="display:flex;flex-direction:column;gap:3px"><b class="small">${esc(c)} · ${esc((k[c] || {}).arti || 'Kode belum ada di kamus')}</b>${(k[c] || {}).langkah ? `<span class="small muted">Langkah perbaikan: ${esc(k[c].langkah)}</span>` : ''}</div>`).join('') : '<span class="small muted">Alasan tidak tertulis di kolom status Capital. Tanyakan ke admin.</span>'}</section>`;
+}
+routes['a-nasd'] = id => {
+  const d = NAS.find(x => x.id === id); if (!d) return go('a-nas');
+  const staff = USERS.filter(u => u.aktif && !u.movedTo && u.role !== 'admin').sort((x, y) => x.nama.localeCompare(y.nama)), st = nasStage(d);
+  app(hdr(d.nama, d.ticket ? 'Tiket ' + d.ticket : 'Belum ada tiket Capital', 'a-nas') + `<main>
+    <section class="card" style="gap:8px"><div class="row"><span class="k">Status</span>${nasTag(d)}</div><span class="small" style="color:${nasStatusLine(d).c}">${esc(nasStatusLine(d).t)}</span>
+      <div class="hr"></div>${[['Plafon', d.plafon ? rp(d.plafon) : '-'], ['Tipe', d.tipe || '-'], ['Staff', d.by ? userName(d.by) || '(akun lama)' : 'belum dipasangkan']].map(([k, v]) => `<div class="row small"><span class="k">${k}</span><b>${esc(v)}</b></div>`).join('')}
+      ${d.simId ? `<a class="small b" href="#hasil/${d.simId}">Buka simulasi ›</a>` : ''}</section>
+    ${nasKodeCard(d)}
+    <section class="card" style="gap:6px"><h2>PERJALANAN</h2>${nasSteps(d)}</section>
+    ${!d.by ? `<section class="card" style="gap:8px"><h2>PASANGKAN KE STAFF</h2><select id="nby" style="height:44px;border:1px solid var(--field);border-radius:10px;padding:0 10px;font:inherit;background:#fff"><option value="">Pilih staff…</option>${staff.map(u => `<option value="${u.uid}">${esc(u.nama)}</option>`).join('')}</select><button class="btn out sm" id="nbyok">Pasangkan</button></section>` : ''}
+    <section class="card" style="gap:8px"><h2>TINDAKAN</h2>
+      ${st === 'proses' ? '<button class="btn" id="ncair">Tandai sudah cair</button>' : ''}
+      ${nasRej(d) || st === 'berkas' ? '<button class="btn out" id="nulang">Berkas diajukan ulang</button>' : ''}
+      <button class="btn out sm" id="nnote">Tambah catatan</button>
+      ${st === 'batal' ? '<button class="btn ghost sm" id="nunb">Batalkan status batal</button>' : st !== 'cair' ? '<button class="btn ghost sm" id="nbtl" style="color:var(--bad)">Nasabah batal</button>' : ''}</section>
+    <section class="card" style="gap:6px"><h2>RIWAYAT</h2>${(d.ev || []).slice().reverse().map(e => `<div style="display:flex;flex-direction:column;gap:2px;padding:6px 0;border-bottom:1px solid var(--line)"><span class="small" style="color:${e.k === 'rej' ? 'var(--bad)' : e.k === 'ok' ? 'var(--ok)' : 'var(--navy)'}">${esc(e.s)}</span><span class="xs muted">${dShort(new Date(e.t))} ${hm(new Date(e.t))}${e.by ? ' · ' + esc(e.by) : ''}</span></div>`).join('') || '<span class="small muted">Belum ada.</span>'}</section></main>`);
+  const on = (i, f) => { const b = $('#' + i); if (b) b.onclick = f; };
+  const save = async (patch, ev) => { try { await nasWrite(d.id, patch, ev); alertBox('Tersimpan.'); routes['a-nasd'](d.id); } catch (x) { alertBox('Gagal: ' + errText(x)); } };
+  on('nbyok', () => { const u = $('#nby').value; if (!u) return alertBox('Pilih staff dulu.'); save({ by: u }, nasEv('Dipasangkan ke ' + userName(u))); });
+  on('ncair', () => nasAsk('Tanggal cair', 'date', iso(today()), v => save({ tCair: +pd(v) }, nasEv('Cair ' + dShort(pd(v)), 'ok'))));
+  on('nulang', () => nasAsk('Catatan berkas ulang (opsional)', 'text', '', v => save({ tBerkas: Date.now(), cap: Object.assign({}, d.cap, { rej: false, ulang: (d.cap || {}).status || '' }) }, nasEv('Berkas diajukan ulang' + (v ? ' · ' + v : '')))));
+  on('nnote', () => nasAsk('Catatan', 'text', '', v => v && save({}, nasEv('Catatan: ' + v, 'note'))));
+  on('nbtl', () => nasAsk('Alasan batal', 'text', '', v => save({ batal: true, batalAlasan: v || '' }, nasEv('Nasabah batal' + (v ? ' · ' + v : ''), 'rej'))));
+  on('nunb', () => save({ batal: false, batalAlasan: '' }, nasEv('Status batal dibatalkan')));
+};
+function nasAsk(label, type, val, cb) {
+  const el = document.createElement('div'); el.className = 'sheet';
+  el.innerHTML = `<div role="dialog" aria-modal="true"><label class="f">${esc(label)}<input id="nav" type="${type}" value="${esc(val)}" autocomplete="off"></label><button class="btn" id="naok">Simpan</button><button class="btn ghost sm" id="nac">Batal</button></div>`;
+  document.body.appendChild(el); const close = () => el.remove();
+  el.addEventListener('click', e => { if (e.target === el) close(); }); $('#nac').onclick = close;
+  $('#naok').onclick = () => { const v = $('#nav').value.trim(); if (type === 'date' && !v) return; close(); cb(v); };
+  setTimeout(() => $('#nav').focus(), 50);
+}
+// Admin menandai "Berkas diajukan" dari hasil simulasi
+function nasBerkasCard(s, c) {
+  if (!ME || ME.role !== 'admin') return '';
+  const d = NAS.find(x => x.simId === s.id && !x.batal);
+  if (d) return `<a class="item" href="#a-nasd/${d.id}" style="gap:10px"><span style="flex:1;display:flex;flex-direction:column;gap:3px"><b class="small">Perjalanan nasabah</b><span class="xs" style="color:${nasStatusLine(d).c}">${esc(nasStatusLine(d).t)}</span></span>${nasTag(d)}</a>`;
+  return `<button class="btn out" id="nberkas">${svg('check', 18)} Tandai berkas diajukan</button>`;
+}
+function nasBerkasWire(s, c) {
+  const b = $('#nberkas'); if (!b) return;
+  b.onclick = () => {
+    const el = document.createElement('div'); el.className = 'sheet';
+    el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="nbt2"><h2 id="nbt2" style="margin:0;font-size:17px">Berkas diajukan</h2>
+      <div class="small muted" style="margin-top:-6px">${esc(s.inp.nama)} · ${rp(c.plafon)} · ${c.tenor} bln · simulasi ${dShort(new Date(s.diubah || s.t))} · staff ${esc(userName(s.by) || '-')}</div>
+      <label class="f">Tanggal berkas diterima<input id="nbd" type="date" value="${iso(today())}"></label>
+      <label class="f">Catatan (opsional)<input id="nbn" placeholder="contoh: berkas lengkap via grup WA" autocomplete="off"></label>
+      <span class="xs muted" id="nbm" role="status">Staff ${esc(userName(s.by) || '')} akan melihat nasabah ini di tahap Berkas.</span>
+      <button class="btn" id="nbok">Simpan</button><button class="btn ghost sm" id="nbc">Batal</button></div>`;
+    document.body.appendChild(el); const close = () => el.remove();
+    el.addEventListener('click', e => { if (e.target === el) close(); }); $('#nbc').onclick = close;
+    $('#nbok').onclick = async () => {
+      const v = $('#nbd').value, note = $('#nbn').value.trim(); if (!v) return;
+      const tif = TIFS.find(t => t.by === s.by && nameKey(t.nama) === nameKey(s.inp.nama));
+      try {
+        const id = await nasWrite(null, { nama: nameKey(s.inp.nama), by: s.by, simId: s.id, tifId: tif ? tif.id : '', plafon: c.plafon, tenor: c.tenor, tipe: c.pra ? 'Pra Pensiun' : 'Pensiun', simVer: s.diubah || s.t, tBerkas: +pd(v), cap: {} }, nasEv('Berkas diajukan' + (note ? ' · ' + note : '')));
+        addLog('TIF', 'Berkas diajukan', s.inp.nama); close(); alertBox('Berkas ditandai diajukan.'); go('a-nasd/' + id);
+      } catch (x) { $('#nbm').textContent = 'Gagal: ' + errText(x); }
+    };
+  };
+}
+
 /* ---------- Update aplikasi ---------- */
 const UPD_URL = 'https://github.com/AnandaPutraRamadhan/simulasi-cnd/releases/latest/download/SimulasiCND.apk';
 let UPD = null;
@@ -2207,10 +2446,22 @@ routes['a-cap'] = () => {
       <div class="hr"></div>
       ${tg('cdd', c.dedupe, 'Cegah pengajuan ganda', 'Sebelum SAVE, Report TIF hari ini diperiksa. Bila NIP sudah ada, tidak diajukan lagi, langsung diambil hasilnya.')}
       <div class="note">Setelah SAVE, hasil diambil di latar belakang (cek tiap 15 detik, maksimal ±5 menit). Halaman Capital boleh ditutup. Password tidak pernah disimpan aplikasi.</div>
-      <span class="xs muted" id="cm" role="status"></span>
-      <button class="btn" id="cok">Simpan pengaturan</button></section></main>`);
+      </section>
+    <section class="card" style="gap:10px"><h2>KAMUS KODE TOLAK BANK</h2>
+      <span class="xs muted">Satu kode per baris: <b>KODE | arti | langkah perbaikan</b>. Kode dikenali dari kolom STATUS Data Pengajuan (contoh PM1). Arti &amp; langkah tampil ke staff.</span>
+      <textarea id="ckd" rows="5" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:13px">${esc(Object.entries(KODE()).map(([k, v]) => k + ' | ' + v.arti + ' | ' + (v.langkah || '')).join('\n'))}</textarea></section>
+    <section class="card" style="gap:10px"><h2>LIBUR NASIONAL (PERKIRAAN CAIR)</h2>
+      <span class="xs muted">Proses cair 7–14 hari kerja (Senin–Jumat) setelah akad. Isi tanggal libur, satu per baris, format tahun-bulan-tanggal (contoh 2026-12-25).</span>
+      <textarea id="clb" rows="4" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:13px" placeholder="2026-12-25">${esc((c.libur || []).join('\n'))}</textarea></section>
+    <span class="xs muted" id="cm" role="status"></span>
+    <button class="btn" id="cok">Simpan pengaturan</button></main>`);
   $('#cok').onclick = async () => {
-    const d = { autoSave: $('#cas').checked, dedupe: $('#cdd').checked, t: Date.now(), by: ME.uid };
+    const kode = {}, bad = [];
+    $('#ckd').value.split('\n').map(l => l.trim()).filter(Boolean).forEach(l => { const [k, a, g] = l.split('|').map(x => (x || '').trim()); const kk = k.toUpperCase().replace(/\s/g, ''); if (/^PM\d+$/.test(kk) && a) kode[kk] = { arti: a, langkah: g || '' }; else bad.push(l); });
+    const libur = $('#clb').value.split(/[\s,]+/).map(x => x.trim()).filter(Boolean);
+    if (bad.length) return ($('#cm').textContent = 'Baris kamus tidak sesuai format: ' + bad[0]);
+    if (libur.some(x => !/^\d{4}-\d{2}-\d{2}$/.test(x))) return ($('#cm').textContent = 'Tanggal libur harus berformat 2026-12-25.');
+    const d = Object.assign({}, CAPCFG, { autoSave: $('#cas').checked, dedupe: $('#cdd').checked, kode, libur: [...new Set(libur)].sort(), t: Date.now(), by: ME.uid });
     try { await db.collection('config').doc('capital').set(d); CAPCFG = Object.assign({}, DEF_CAPCFG, d); addLog('Parameter', 'Pengaturan Capital', (d.autoSave ? 'SAVE otomatis' : 'SAVE manual') + ' · ' + (d.dedupe ? 'cegah ganda' : 'tanpa cek ganda')); alertBox('Pengaturan disimpan.'); }
     catch (x) { $('#cm').textContent = 'Gagal: ' + errText(x); }
   };
