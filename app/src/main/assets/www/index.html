@@ -212,7 +212,7 @@ async function loginEmail(uname) {
   try { const d = await db.collection('logins').doc(uname).get({ source: 'server' }); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
   return toEmail(uname);
 }
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.4.1';
 const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
 const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true, graceMaks: 48 };
@@ -2245,7 +2245,7 @@ function nasSyncOpen() {
   if (!HAS_CAP()) return alertBox('Hanya tersedia di aplikasi Android.');
   const t0 = today(), d = n => iso(new Date(t0.getTime() - n * 864e5)), cache = local.get('mkt', {}), known = {};
   Object.keys(cache).forEach(k => { if (cache[k].m) known[k] = 1; });
-  Android.capitalOpen(JSON.stringify({ mode: 'sync', title: 'Capital · Perbarui data', peng: [[d(61), d(31)], [d(30), iso(t0)]], apr: [iso(new Date(t0.getFullYear(), t0.getMonth() - 1, 1)), iso(t0)], pcm: pcmRanges('dua'), known }));
+  Android.capitalOpen(JSON.stringify({ mode: 'sync', title: 'Capital · Perbarui data', peng: [[d(59), d(30)], [d(29), iso(t0)]], apr: [iso(new Date(t0.getFullYear(), t0.getMonth() - 1, 1)), iso(t0)], pcm: pcmRanges('dua'), known }));
 }
 // Gabungkan tiga sumber per Ticket No, cocokkan ke perjalanan yang ada, susun daftar perubahan
 function capSyncResult(r) {

@@ -19,6 +19,31 @@
   var closeSwal = function () { var b = $q('.swal2-confirm'); if (vis(b)) b.click(); };
   var ymd = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   var norm = function (s) { return String(s || '').replace(/\s+/g, '').toUpperCase(); };
+  /* Capital menolak pencarian lebih dari 30 hari ("Tanggal pencarian melebihi batas 30 hari").
+     Setiap rentang dipecah menjadi potongan maksimal 30 hari inklusif (awal..awal+29). */
+  var MAX_HARI = 30;
+  var pdate = function (s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+  function splitRange(a, b) {
+    var s = pdate(a), e = pdate(b);
+    if (!s || !e) return [[a, b]];
+    if (s > e) { var x = s; s = e; e = x; }
+    var out = [];
+    while (s <= e) {
+      var t = new Date(s.getFullYear(), s.getMonth(), s.getDate() + MAX_HARI - 1);
+      if (t > e) t = e;
+      out.push([ymd(s), ymd(t)]);
+      s = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1);
+    }
+    return out;
+  }
+  var splitAll = function (ranges) { var out = []; (ranges || []).forEach(function (r) { out = out.concat(splitRange(r[0], r[1])); }); return out; };
+  var part = function (i, n) { return n > 1 ? ' (potongan ' + (i + 1) + '/' + n + ')' : ''; };
+  // Beri tahu bagian & potongan mana yang gagal; sesi habis tetap diteruskan apa adanya
+  function failAt(label, a, b, i, n, e) {
+    if (e && e.expired) return e;
+    var m = (e && (e.msg || e.message)) || String(e);
+    return { msg: label + ' ' + a + ' s.d. ' + b + part(i, n) + ': ' + m };
+  }
   var finish = function (o) { try { B.done(JSON.stringify(o)); } catch (e) {} };
 
   async function post(url, data) {
@@ -199,26 +224,35 @@
     opt = opt || {};
     await goView('INQ-APRV', '#TanggalApprovalStart');
     var mitra = ($q('#CompanyMitraId') || {}).value || '', st = ($q('#StatusApproval') || {}).value || '4';
-    say('Mengambil data approval ' + from + ' s.d. ' + to + '…');
-    var j = await post('/Dashboard/Inquiry/GetListInquiryDataApproval', { TanggalApprovalStart: from, TanggalApprovalEnd: to, NamaDebitur: opt.nama || '', CompanyMitraId: mitra, StatusApproval: st, NomorKontrakMitra: opt.ticket || '' });
-    if (!j || !j.Data || !j.Data.TableBody) {
-      if (j && (String(j.Code) === '98' || /tidak ditemukan/i.test(j.Message || ''))) return { heads: [], rows: [] };
-      throw { msg: (j && j.Message) || 'Data approval tidak terbaca.' };
+    var ranges = splitRange(from, to), heads = [], rows = [], seen = {};
+    for (var i = 0; i < ranges.length; i++) {
+      var a = ranges[i][0], b = ranges[i][1];
+      say('Mengambil data approval ' + a + ' s.d. ' + b + part(i, ranges.length) + '…');
+      try {
+        var j = await post('/Dashboard/Inquiry/GetListInquiryDataApproval', { TanggalApprovalStart: a, TanggalApprovalEnd: b, NamaDebitur: opt.nama || '', CompanyMitraId: mitra, StatusApproval: st, NomorKontrakMitra: opt.ticket || '' });
+        if (!j || !j.Data || !j.Data.TableBody) {
+          if (j && (String(j.Code) === '98' || /tidak ditemukan/i.test(j.Message || ''))) continue;
+          throw { msg: (j && j.Message) || 'Data approval tidak terbaca.' };
+        }
+      } catch (e) { throw failAt('Data Approval', a, b, i, ranges.length, e); }
+      var t = parseTable(j.Data.TableHeader, j.Data.TableBody); heads = t.heads;
+      // potongan diingat per tiket: halaman detail dibuka dengan rentang tempat tiket itu ditemukan
+      t.rows.forEach(function (r) { if (!seen[r.TICKET]) { seen[r.TICKET] = 1; r.__a = a; r.__b = b; rows.push(r); } });
     }
-    var t = parseTable(j.Data.TableHeader, j.Data.TableBody);
     // Halaman DETAIL dibuka hanya untuk Nama Marketing Mitra & catatan (tanpa alamat, NPWP, rekening, dll.)
-    var known = opt.known || {}, need = t.rows.filter(function (r) { return !known[r.TICKET]; }), k = 0;
+    var known = opt.known || {}, need = rows.filter(function (r) { return !known[r.TICKET]; }), k = 0;
     for (var n = 0; n < need.length; n++) {
       var r = need[n]; k++;
       say('Membaca Nama Marketing Mitra ' + k + '/' + need.length + '…');
       try {
-        var q = new URLSearchParams({ ticketNo: r.TICKET, TanggalApprovalStart: from, TanggalApprovalEnd: to, NamaDebitur: '', CompanyMitraId: mitra, StatusApproval: st, NomorKontrakMitra: '' });
+        var q = new URLSearchParams({ ticketNo: r.TICKET, TanggalApprovalStart: r.__a, TanggalApprovalEnd: r.__b, NamaDebitur: '', CompanyMitraId: mitra, StatusApproval: st, NomorKontrakMitra: '' });
         var d = new DOMParser().parseFromString(await getHtml('/Dashboard/Inquiry/DetailDataInquiryDataApproval?' + q.toString()), 'text/html');
         var v = function (s) { var e = d.querySelector(s); return e ? String(e.getAttribute('value') || e.value || '').trim() : ''; };
         r.MKT = v('#nama_marketing_mitra'); r.CAT_APR = v('#catatan_approval'); r.CAT_CAIR = v('#catatan_pencairan');
       } catch (e) { if (e && e.expired) throw e; r.MKT = ''; }
     }
-    return t;
+    rows.forEach(function (r) { delete r.__a; delete r.__b; });
+    return { heads: heads, rows: rows };
   }
   async function approval() {
     say('Membuka Data Approval…');
@@ -230,13 +264,17 @@
   async function pengData(ranges) {
     await goView('INQ-BY', '#TanggalPengajuanStart');
     var mitra = ($q('#CompanyMitraId') || {}).value || '', seen = {}, heads = [], all = [];
+    ranges = splitAll(ranges);
     for (var i = 0; i < ranges.length; i++) {
-      say('Membaca Data Pengajuan ' + ranges[i][0] + ' s.d. ' + ranges[i][1] + '…');
-      var j = await post('/Dashboard/Inquiry/GetListInquiry', { TanggalPengajuanStart: ranges[i][0], TanggalPengajuanEnd: ranges[i][1], NamaDebitur: '', CompanyMitraId: mitra, StatusApproval: 'All', NomorKontrakMitra: '' });
-      if (!j || !j.Data || !j.Data.TableBody) {
-        if (j && String(j.Code) === '98') continue;
-        throw { msg: (j && j.Message) || 'Data Pengajuan tidak terbaca.' };
-      }
+      var a = ranges[i][0], b = ranges[i][1];
+      say('Membaca Data Pengajuan ' + a + ' s.d. ' + b + part(i, ranges.length) + '…');
+      try {
+        var j = await post('/Dashboard/Inquiry/GetListInquiry', { TanggalPengajuanStart: a, TanggalPengajuanEnd: b, NamaDebitur: '', CompanyMitraId: mitra, StatusApproval: 'All', NomorKontrakMitra: '' });
+        if (!j || !j.Data || !j.Data.TableBody) {
+          if (j && String(j.Code) === '98') continue;
+          throw { msg: (j && j.Message) || 'Data Pengajuan tidak terbaca.' };
+        }
+      } catch (e) { throw failAt('Data Pengajuan', a, b, i, ranges.length, e); }
       var t = parseTable(j.Data.TableHeader, j.Data.TableBody); heads = t.heads;
       t.rows.forEach(function (r) { if (!seen[r.TICKET]) { seen[r.TICKET] = 1; all.push(r); } });
     }
@@ -247,21 +285,28 @@
      Filter "Tanggal Pengajuan" di menu ini sebenarnya menyaring Tanggal Approval Pencairan (= tanggal akad). */
   async function pcmData(ranges) {
     await goView('RPT-PCM', '#TanggalPengajuanStart');
-    var uid = ($q('#sessionuserid') || {}).value || '', heads = [], all = [];
+    var uid = ($q('#sessionuserid') || {}).value || '', heads = [], all = [], seen = {};
+    ranges = splitAll(ranges);
     for (var i = 0; i < ranges.length; i++) {
-      var a = ranges[i][0], b = ranges[i][1];
-      say('Mengambil pencairan ' + a + ' s.d. ' + b + (ranges.length > 1 ? ' (' + (i + 1) + '/' + ranges.length + ')' : '') + '…');
-      var fp = 'TanggalPengajuanStart:' + a + ';TanggalPengajuanEnd:' + b + ';NamaDebitur:;Nik:;sessionuserid:' + uid;
-      var html = await getHtml('/Dashboard/Maintenance/ScreenMenuPage?Id=RPT-PCM&autoLoad=1&hasFilter=3&filterParam=' + encodeURIComponent(fp));
-      var doc = new DOMParser().parseFromString(html, 'text/html'), tb = doc.querySelector('#table-screen-menu');
-      if (!tb) { if (doc.querySelector('input[type=password]')) throw { expired: true }; throw { msg: 'Tabel Report Pencairan Mitra tidak terbaca.' }; }
+      var a = ranges[i][0], b = ranges[i][1], doc, tb;
+      say('Mengambil pencairan ' + a + ' s.d. ' + b + part(i, ranges.length) + '…');
+      try {
+        var fp = 'TanggalPengajuanStart:' + a + ';TanggalPengajuanEnd:' + b + ';NamaDebitur:;Nik:;sessionuserid:' + uid;
+        var html = await getHtml('/Dashboard/Maintenance/ScreenMenuPage?Id=RPT-PCM&autoLoad=1&hasFilter=3&filterParam=' + encodeURIComponent(fp));
+        doc = new DOMParser().parseFromString(html, 'text/html'); tb = doc.querySelector('#table-screen-menu');
+        if (!tb) {
+          if (doc.querySelector('input[type=password]')) throw { expired: true };
+          var pesan = (/[^.]*melebihi batas[^.<]*/i.exec(doc.body ? doc.body.textContent : '') || [])[0];
+          throw { msg: pesan ? pesan.trim() : 'Tabel Report Pencairan Mitra tidak terbaca.' };
+        }
+      } catch (e) { throw failAt('Pencairan Mitra', a, b, i, ranges.length, e); }
       heads = Array.prototype.map.call(tb.querySelectorAll('thead th'), function (th) { return th.textContent.replace(/\s+/g, ' ').trim().toUpperCase(); });
       Array.prototype.forEach.call(tb.querySelectorAll('tbody tr'), function (tr) {
         var td = Array.prototype.map.call(tr.children, function (x) { return x.textContent.replace(/\s+/g, ' ').trim(); });
         if (td.length < heads.length - 1) return; // "No data available"
         var o = {}; heads.forEach(function (h, k) { if (h) o[h] = td[k] == null ? '' : td[k]; });
         var cb = tr.querySelector('input[type=checkbox]'); o.TICKET = o['TICKET NO'] || (cb && cb.id) || '';
-        if (o.TICKET) all.push(o);
+        if (o.TICKET && !seen[o.TICKET]) { seen[o.TICKET] = 1; all.push(o); }
       });
     }
     return { heads: heads, rows: all };
