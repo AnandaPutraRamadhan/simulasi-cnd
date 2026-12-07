@@ -54,14 +54,20 @@ service cloud.firestore {
     }
 
     match /sims/{id} {
+      // v1.4.2: simulasi yang berkasnya sudah diajukan dikunci (kolom kunci terisi)
+      function locked() { return resource.data.get('kunci', null) != null; }
+      function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
       allow read: if isActive() && (resource.data.by == request.auth.uid || isAdmin());
-      allow create: if isActive() && request.resource.data.by == request.auth.uid;
-      // Staff boleh mengedit simulasinya sendiri (isi, hasil, tanda diedit), tetapi tidak boleh mengubah pemilik (by) atau waktu dibuat (t).
-      allow update: if isAdmin()
+      allow create: if isActive() && request.resource.data.by == request.auth.uid
+        && request.resource.data.get('kunci', null) == null;
+      // Staff boleh mengedit simulasinya sendiri bila belum terkunci (tanpa mengubah pemilik, waktu dibuat, atau kunci).
+      // Simulasi terkunci: staff hanya boleh menyembunyikan (dismissed); admin hanya boleh mengubah kunci, log kunci,
+      // dismissed, dan pemilik (pindah akun saat ganti password).
+      allow update: if (isAdmin() && (!locked() || changed().hasOnly(['kunci', 'kunciLog', 'dismissed', 'by'])))
         || (isActive() && resource.data.by == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['dismissed', 'inp', 'ok', 'reasons', 'hint', 'terima', 'diubah', 'diubahOleh']));
-      allow delete: if isAdmin();
+            && (locked() ? changed().hasOnly(['dismissed'])
+                : changed().hasOnly(['dismissed', 'inp', 'ok', 'reasons', 'hint', 'terima', 'diubah', 'diubahOleh'])));
+      allow delete: if isAdmin() && !locked();
     }
 
     // Perjalanan nasabah (v1.4.0): ringkasan minimal dari Capital (tanpa NIK/alamat/rekening).

@@ -212,7 +212,7 @@ async function loginEmail(uname) {
   try { const d = await db.collection('logins').doc(uname).get({ source: 'server' }); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
   return toEmail(uname);
 }
-const APP_VERSION = '1.4.1';
+const APP_VERSION = '1.4.2';
 const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
 const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true, graceMaks: 48 };
@@ -237,7 +237,7 @@ function initFirebase() {
       const first = !ME;
       if (!d.exists) { READY.auth = true; LOGIN_MSG = 'Akun ini belum terdaftar di aplikasi. Hubungi admin.'; return auth.signOut(); }
       const data = d.data();
-      if (!data.aktif) { READY.auth = true; LOGIN_MSG = data.movedTo ? 'Password akun Anda sudah diubah oleh admin. Silakan masuk dengan password baru.' : 'Akun dinonaktifkan. Hubungi admin.'; return auth.signOut(); }
+      if (!data.aktif) { READY.auth = true; LOGIN_MSG = data.dihapus ? 'Akun sudah dihapus. Hubungi admin.' : data.movedTo ? 'Password akun Anda sudah diubah oleh admin. Silakan masuk dengan password baru.' : 'Akun dinonaktifkan. Hubungi admin.'; return auth.signOut(); }
       ME = Object.assign({ uid: u.uid }, data); READY.auth = true;
       if (first && PENDING_LOGIN_LOG) { PENDING_LOGIN_LOG = false; addLog('Login', 'Masuk ke aplikasi', data.role === 'admin' ? 'Admin' : 'Staff Mitra'); }
       if (first) { startListeners(); startTifWatch(); if (!location.hash || location.hash === '#login') go('home'); else render(); }
@@ -290,13 +290,14 @@ function startListeners() {
   unsub.push(tq.onSnapshot(snap => { TIF_ERR = ''; const was = READY.tif; TIFS = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.t - a.t); READY.tif = true; if (isAdmin) tifNotify(snap, was); refresh(); },
     err => { READY.tif = true; TIF_ERR = errText(err); refresh(); }));
   if (isAdmin) {
+    unsub.push(db.collection('config').doc('mktmap').onSnapshot(d => { MKTMAP = (d.exists && d.data().map) || {}; }, () => {}));
     unsub.push(db.collection('users').onSnapshot(snap => { USERS = snap.docs.map(d => Object.assign({ uid: d.id }, d.data())); refresh(); }, () => {}));
     unsub.push(db.collection('logs').orderBy('t', 'desc').limit(300).onSnapshot(snap => { LOG = snap.docs.map(d => d.data()); refresh(); }, () => {}));
   }
 }
 const LIVE = ['nas', 'nasd', 'a-target', 'home', 'riwayat', 'notif', 'admin', 'a-sim', 'a-lap', 'a-log', 'a-user', 'hasil', 'jadwal', 'cetak', 'tif', 'tifd', 'a-nas', 'a-nasd'];
 function refresh() { const r = location.hash.replace(/^#\/?/, '').split('/')[0] || 'home'; if (ME && LIVE.includes(r) && !document.querySelector('.sheet')) render(true); }
-const userName = uid => { const u = USERS.find(x => x.uid === uid); return u ? u.nama : null; };
+const userName = uid => { const u = USERS.find(x => x.uid === uid); return u ? u.nama + (u.dihapus ? ' (akun dihapus)' : '') : null; };
 let LOGIN_MSG = '', PENDING_LOGIN_LOG = false;
 function addLog(kind, what, detail) { if (!db || !auth.currentUser) return; db.collection('logs').doc().set({ t: Date.now(), uid: auth.currentUser.uid, who: ME ? ME.nama : '-', kind, what, detail: detail || '' }).catch(() => {}); }
 
@@ -618,7 +619,7 @@ routes.home = () => {
         ${list.length ? list.slice(0, 3).map(simRow).join('') : !READY.sims ? skel(2) : '<div class="empty">Belum ada simulasi. Mulai dengan Simulasi Baru.</div>'}</section>
     </main>${nav('home')}`);
   const ub = $('#updb'); if (ub) ub.onclick = () => updSheet(false);
-  if (u.role === 'admin') setTimeout(() => tifCleanup(), 1500);
+  if (u.role === 'admin') { setTimeout(() => tifCleanup(), 1500); setTimeout(() => kunciMigrate(), 2500); }
 };
 function simRow(s) {
   return `<a href="#hasil/${s.id}" class="item" style="padding:10px 0;border-top:1px solid #EEF2F7;border-radius:0">
@@ -633,6 +634,7 @@ routes.input = arg => {
   // Mode edit: #input/<id> membuka simulasi tersimpan; menyimpan akan MENGGANTI simulasi itu (bukan membuat baru).
   const src = arg ? SIMS.find(s => s.id === arg) : null;
   if (arg && !src && !READY.sims) return splash('Memuat data…');
+  if (src && simLocked(src)) return location.replace('#hasil/' + src.id); // simulasi terkunci tidak bisa diedit
   const editId = src && (src.by === ME.uid || ME.role === 'admin') ? src.id : null;
   let f = editId ? (DRAFT && DRAFT._edit === editId ? Object.assign({}, DRAFT) : Object.assign({}, src.inp, { _edit: editId }))
     : Object.assign(base, DRAFT && !DRAFT._edit ? DRAFT : {});
@@ -768,12 +770,12 @@ routes.hasil = id => {
     app(hdr('Hasil Simulasi', s.inp.nama, ret) + `<main><div class="hero bad"><div class="small">PENGAJUAN BELUM BISA DIPROSES</div><div style="font-size:22px;font-weight:700">${esc(s.inp.nama || '-')}</div></div>
       ${(c.reasons.length ? c.reasons : s.reasons).map(x => `<div class="warn">${svg('x', 16, 2.4)}<span>${esc(x)}</span></div>`).join('')}
       ${s.hint ? `<div class="note" style="color:var(--navy)">${esc(s.hint)}</div>` : ''}
-      ${s.by === ME.uid || ME.role === 'admin' ? `<a class="btn" href="#input/${s.id}">${svg('edit', 18)} Edit data &amp; hitung ulang</a>` : ''}</main>`); return;
+      ${simLocked(s) ? simLockCard(s) : s.by === ME.uid || ME.role === 'admin' ? `<a class="btn" href="#input/${s.id}">${svg('edit', 18)} Edit data &amp; hitung ulang</a>` : ''}</main>`); simLockWire(s); return;
   }
-  const canEdit = s.by === ME.uid || ME.role === 'admin';
+  const canEdit = (s.by === ME.uid || ME.role === 'admin') && !simLocked(s);
   app(hdr('Hasil Simulasi', (s.inp.nama || '-') + ' · ' + (c.pra ? 'PRAPEN' : 'PENSIUN'), ret, canEdit ? `<a class="ibtn" href="#input/${s.id}" aria-label="Edit simulasi">${svg('edit', 20)}</a>` : '') + `<main>
     ${s.diubah ? `<div class="xs muted" style="display:flex;gap:6px;align-items:center">${svg('edit', 13)} Diedit ${dShort(new Date(s.diubah))}${s.diubahOleh ? ' oleh ' + esc(s.diubahOleh) : ''}</div>` : ''}
-    ${pd(s.inp.tglAju) < today() ? `<div class="note" style="color:var(--navy)">Dihitung per tanggal pengajuan <b>${dShort(pd(s.inp.tglAju))}</b>. Hasil bisa berbeda bila dihitung hari ini. <a href="#input/${s.id}" class="b">Hitung ulang dengan tanggal hari ini</a></div>` : ''}
+    ${pd(s.inp.tglAju) < today() ? `<div class="note" style="color:var(--navy)">Dihitung per tanggal pengajuan <b>${dShort(pd(s.inp.tglAju))}</b>. Hasil bisa berbeda bila dihitung hari ini.${canEdit ? ` <a href="#input/${s.id}" class="b">Hitung ulang dengan tanggal hari ini</a>` : ''}</div>` : ''}
     <section class="hero hero2">
       <div class="small" style="color:#C9D8EE;letter-spacing:.4px">TERIMA BERSIH</div>
       <div class="cu" style="font-size:32px;font-weight:800;line-height:1.1">${rp(c.terima)}</div>
@@ -795,12 +797,13 @@ routes.hasil = id => {
       <div class="row"><span>Plafon maks cicil</span><span>${rp(c.plafonMaxCicil)}</span></div>
       <div class="row"><span>Tenor maksimal</span><span>${c.tenorMax} bln</span></div>
     </section>
+    ${simLockCard(s)}
     ${nasBerkasCard(s, c)}
     <nav class="nextrow" aria-label="Langkah berikutnya"><a href="#input" id="nsim">${svg('plus', 17)} Simulasi baru</a><span aria-hidden="true"></span><a href="#${rootRoute()}" id="done">${svg('check', 17)} Selesai</a></nav>
     </main><div class="foot"><div class="g2"><a class="btn out" href="#jadwal/${s.id}">Jadwal Angsuran</a><a class="btn" href="#cetak/${s.id}">Cetak / Bagikan</a></div></div>`);
   $('#nsim').onclick = e => { e.preventDefault(); DRAFT = null; save(); location.replace('#input'); };
   $('#done').onclick = e => { e.preventDefault(); navBack(rootRoute()); };
-  nasBerkasWire(s, c);
+  nasBerkasWire(s, c); simLockWire(s);
 };
 routes.jadwal = id => {
   const s = getSim(id); if (!s) return; const c = calc(s.inp); if (c.terima === undefined) return go('hasil/' + id);
@@ -1109,11 +1112,17 @@ routes['a-user'] = () => {
     e.preventDefault(); const f = e.target, uname = f.u.value.trim().toLowerCase(); $('#nub').disabled = true;
     try {
       // akun dibuat lewat instance kedua agar admin tidak ikut ter-logout
+      if (USERS.some(u => u.username === uname && !u.movedTo && !u.dihapus)) throw { code: 'email-already-in-use' };
       const sec = firebase.apps.find(x => x.name === 'sec') || firebase.initializeApp(FB_CONFIG, 'sec');
-      const cred = await sec.auth().createUserWithEmailAndPassword(toEmail(uname), f.p.value);
-      await db.collection('users').doc(cred.user.uid).set({ username: uname, nama: f.nama.value.trim(), role: f.role.value, aktif: true, dibuat: Date.now() });
+      // Username bekas akun yang dihapus: akun login lama masih ada, jadi dibuat email login baru dan logins/{username} menunjuk ke sana
+      const reuse = USERS.some(u => u.username === uname && u.dihapus), email = reuse ? `${uname}.n${Date.now().toString(36)}@${EMAIL_DOMAIN}` : toEmail(uname);
+      const cred = await sec.auth().createUserWithEmailAndPassword(email, f.p.value), nama = f.nama.value.trim(), now = Date.now();
+      const role = f.role.value;
+      await db.collection('users').doc(cred.user.uid).set({ username: uname, nama, role, aktif: true, dibuat: now });
+      if (reuse) await db.collection('logins').doc(uname).set({ email, uid: cred.user.uid, t: now });
       await sec.auth().signOut();
-      addLog('Pengguna', 'Pengguna ditambahkan', f.nama.value.trim() + ' (@' + uname + ')'); f.reset(); alertBox('Pengguna ditambahkan.');
+      addLog('Pengguna', 'Pengguna ditambahkan', nama + ' (@' + uname + ')'); f.reset(); alertBox('Pengguna ditambahkan.');
+      if (role === 'staff') setTimeout(() => mktAutoNew(cred.user.uid, nama), 600);
     } catch (x) { alertBox(/email-already-in-use/.test(x.code || '') ? 'Username sudah dipakai.' : 'Gagal: ' + (x.message || x.code)); }
     $('#nub').disabled = false;
   };
@@ -1121,12 +1130,53 @@ routes['a-user'] = () => {
 };
 function drawUsers() {
   const el = $('#ul'); if (!el) return;
-  const list = USERS.filter(u => !u.movedTo);
+  const list = USERS.filter(u => !u.movedTo && !u.dihapus), admins = list.filter(u => u.role === 'admin' && u.aktif).length;
   el.innerHTML = list.length ? list.sort((a, b) => (a.nama || '').localeCompare(b.nama || '')).map(u => `<div class="item">${avatar(u, 40)}<span style="flex:1;min-width:0"><b style="font-size:14px">${esc(u.nama)}</b><div class="xs muted">${u.role === 'admin' ? 'Admin' : 'Staff Mitra'} · @${esc(u.username)} · ${SIMS.filter(s => s.by === u.uid).length} simulasi</div></span>
-    ${u.uid === ME.uid ? '<span class="tag t-ok">ANDA</span>' : `<span style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">${u.role === 'staff' ? `<button class="chip" data-pw="${esc(u.uid)}">Ubah password</button>` : ''}${u.foto ? `<button class="chip" data-nofoto="${esc(u.uid)}">Hapus foto</button>` : ''}<button class="chip ${u.aktif ? '' : 'on'}" data-uid="${esc(u.uid)}">${u.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button></span>`}</div>`).join('') : '<div class="empty">Memuat pengguna…</div>';
+    ${u.uid === ME.uid ? '<span class="tag t-ok">ANDA</span>' : `<span style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">${u.role === 'staff' ? `<button class="chip" data-pw="${esc(u.uid)}">Ubah password</button>` : ''}${u.foto ? `<button class="chip" data-nofoto="${esc(u.uid)}">Hapus foto</button>` : ''}<button class="chip ${u.aktif ? '' : 'on'}" data-uid="${esc(u.uid)}">${u.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button>${u.role !== 'admin' || admins > 1 ? `<button class="chip" data-hapus="${esc(u.uid)}" style="color:var(--bad)">Hapus akun</button>` : ''}</span>`}</div>`).join('') : '<div class="empty">Memuat pengguna…</div>';
   document.querySelectorAll('[data-pw]').forEach(b => b.onclick = () => resetPassword(USERS.find(x => x.uid === b.dataset.pw)));
+  document.querySelectorAll('[data-hapus]').forEach(b => b.onclick = () => hapusAkun(USERS.find(x => x.uid === b.dataset.hapus)));
   document.querySelectorAll('[data-nofoto]').forEach(b => b.onclick = () => askBox('Hapus foto profil ' + (userName(b.dataset.nofoto) || '') + '?', 'Hapus foto', () => setFoto(null, b.dataset.nofoto), true));
   document.querySelectorAll('[data-uid]').forEach(b => b.onclick = () => { const u = USERS.find(x => x.uid === b.dataset.uid); db.collection('users').doc(u.uid).update({ aktif: !u.aktif }).then(() => addLog('Pengguna', 'Pengguna ' + (!u.aktif ? 'diaktifkan' : 'dinonaktifkan'), u.nama)).catch(x => alertBox(x.message)); });
+}
+/* v1.4.2 · Pindahkan nasabah & pasangan Nama Marketing dari satu akun ke akun lain ('' = belum dipasangkan) */
+async function nasMoveOwner(from, to, ev) {
+  const snap = await db.collection('nasabah').where('by', '==', from).get();
+  for (const d of snap.docs) { const x = NAS.find(y => y.id === d.id); if (x) await nasWrite(d.id, { by: to }, ev); else await d.ref.update({ by: to }); }
+  const m = Object.assign({}, MKTMAP || ((await db.collection('config').doc('mktmap').get()).data() || {}).map || {}); let ch = false;
+  Object.keys(m).forEach(k => { if (m[k] === from) { ch = true; if (to) m[k] = to; else delete m[k]; } });
+  if (ch) { await db.collection('config').doc('mktmap').set({ map: m }); MKTMAP = m; }
+  return snap.docs.length;
+}
+/* v1.4.2 · Hapus akun staff. Profil ditandai dihapus (nama tetap di riwayat & laporan), login ditolak, username bisa dipakai lagi.
+   Akun login Firebase Authentication tidak bisa dihapus dari aplikasi (butuh server); tanpa profil aktif ia tidak bisa membuka data. */
+function hapusAkun(u) {
+  if (!u || u.uid === ME.uid) return;
+  const nN = NAS.filter(d => d.by === u.uid && !d.batal).length, sN = SIMS.filter(x => x.by === u.uid).length, tN = TIFS.filter(x => x.by === u.uid).length;
+  const staff = liveUsers().filter(x => x.role !== 'admin' && x.uid !== u.uid).sort((a, b) => a.nama.localeCompare(b.nama));
+  const sh = document.createElement('div'); sh.className = 'sheet';
+  sh.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="hat"><h2 id="hat" style="margin:0;font-size:17px;color:var(--bad)">Hapus akun ${esc(u.nama)}</h2>
+    <p class="small muted" style="margin:0">@${esc(u.username)} · ${nN} nasabah · ${sN} simulasi · ${tN} TIF</p>
+    ${nN ? `<label class="f">Nasabah milik akun ini<select id="hato" style="height:44px;border:1px solid var(--field);border-radius:10px;padding:0 10px;font:inherit;background:#fff"><option value="">Jadikan belum dipasangkan</option>${staff.map(x => `<option value="${x.uid}">Pindahkan ke ${esc(x.nama)}</option>`).join('')}</select></label>` : ''}
+    <div class="note">Simulasi dan TIF tetap disimpan sebagai arsip dengan nama "${esc(u.nama)} (akun dihapus)". Akun tidak bisa masuk lagi dan tidak bisa dikembalikan. Username bisa dipakai lagi untuk akun baru.</div>
+    <label class="f">Ketik username <b>${esc(u.username)}</b> untuk konfirmasi<input id="hau" autocomplete="off" autocapitalize="none"></label>
+    <div id="hae" class="xs" role="status" style="color:var(--bad)"></div>
+    <button class="btn" id="hab" style="background:var(--bad)">Hapus akun</button><button class="btn ghost sm" id="hac">Batal</button></div>`;
+  document.body.appendChild(sh); const close = () => sh.remove();
+  sh.querySelector('#hac').onclick = close; sh.onclick = e => { if (e.target === sh) close(); };
+  sh.querySelector('#hab').onclick = async () => {
+    const b = sh.querySelector('#hab'), to = (sh.querySelector('#hato') || {}).value || '';
+    if (sh.querySelector('#hau').value.trim().toLowerCase() !== u.username) return (sh.querySelector('#hae').textContent = 'Username tidak sama.');
+    b.disabled = true; b.textContent = 'Menghapus…';
+    try {
+      const n = await nasMoveOwner(u.uid, to, nasEv(to ? 'Dipindah dari ' + u.nama + ' (akun dihapus) ke ' + userName(to) : 'Staff ' + u.nama + ' dihapus · belum dipasangkan'));
+      const now = Date.now();
+      await db.collection('users').doc(u.uid).update({ aktif: false, dihapus: true, tHapus: now, hapusOleh: ME.nama });
+      const lg = await db.collection('logins').doc(u.username).get();
+      if (lg.exists && (!lg.data().uid || lg.data().uid === u.uid)) await db.collection('logins').doc(u.username).delete();
+      addLog('Pengguna', 'Akun dihapus', u.nama + ' (@' + u.username + ') · ' + n + ' nasabah ' + (to ? 'dipindah ke ' + userName(to) : 'jadi belum dipasangkan'));
+      close(); alertBox('Akun ' + u.nama + ' dihapus.');
+    } catch (x) { b.disabled = false; b.textContent = 'Hapus akun'; sh.querySelector('#hae').textContent = errText(x); }
+  };
 }
 /* Admin mengganti password staff.
    Firebase (paket gratis, tanpa server) tidak mengizinkan admin mengganti password akun lain secara langsung.
@@ -1172,6 +1222,7 @@ function resetPassword(u) {
           const bb = db.batch(); snap.docs.slice(i, i + 400).forEach(d => bb.update(d.ref, { by: nu })); await bb.commit();
         }
       }
+      await nasMoveOwner(u.uid, nu, null);
     } catch (x) { return fail('Akun login baru sudah dibuat, tetapi data belum dipindah. ' + errText(x)); }
     addLog('Pengguna', 'Password staff diubah admin', u.nama + ' (@' + uname + ')');
     close(); alertBox('Password ' + u.nama + ' sudah diubah. Beri tahu staff password barunya.');
@@ -1309,6 +1360,7 @@ function zipStore(files) {
 /* Hapus simulasi: hanya admin (Rules juga hanya mengizinkan admin). */
 function delSim(sim, after) {
   if (!sim || ME.role !== 'admin') return;
+  if (simLocked(sim)) return alertBox('Simulasi terkunci karena berkas sudah diajukan. Buka kunci dulu bila memang perlu dihapus.');
   askBox(`Hapus simulasi ${sim.inp.nama || '(tanpa nama)'} milik ${userName(sim.by) || sim.byNama || '-'}? Tidak bisa dibatalkan.`, 'Hapus', async () => {
     try { await Promise.race([db.collection('sims').doc(sim.id).delete(), new Promise((_, rej) => setTimeout(() => rej({ code: 'timeout' }), 20000))]); }
     catch (x) { return alertBox('Simulasi belum terhapus. ' + errText(x)); }
@@ -1324,7 +1376,7 @@ routes['a-sim'] = staffUid => {
   const who = s => userName(s.by) || s.byNama || '(tanpa nama)';
   const match = s => (tab === 'all' || (tab === 'ok' ? s.ok : !s.ok)) && (!q || (s.inp.nama || '').toLowerCase().includes(q));
   const simItem = s => `<div class="item" style="padding:0;gap:0;align-items:stretch"><a href="#hasil/${s.id}" style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;padding:12px;text-decoration:none;color:inherit"><span class="row"><b style="font-size:14px">${esc(s.inp.nama || '(tanpa nama)')}</b><span class="tag ${s.ok ? 't-ok' : 't-bad'}">${s.ok ? 'BISA' : 'DITOLAK'}</span></span><span class="row small"><span class="muted">${s.inp.tipe === 'pra' ? 'Pra Pensiun' : 'Pensiun'}${s.diubah ? ' · <i>diedit</i>' : ''}</span><b>Rp ${jt(num(s.inp.plafon))}</b></span><span class="xs muted">${dShort(new Date(s.t))} · terima ${s.terima == null ? '-' : 'Rp ' + jt(s.terima)}</span></a>
-    <button class="del-b" data-del="${s.id}" aria-label="Hapus simulasi ${esc(s.inp.nama || '')}">${svg('trash', 18)}</button></div>`;
+    ${simLocked(s) ? `<span class="del-b" title="Terkunci: berkas sudah diajukan" aria-label="Terkunci">🔒</span>` : `<button class="del-b" data-del="${s.id}" aria-label="Hapus simulasi ${esc(s.inp.nama || '')}">${svg('trash', 18)}</button>`}</div>`;
   const groups = () => { const m = new Map(); SIMS.forEach(s => { if (!m.has(s.by)) m.set(s.by, []); m.get(s.by).push(s); }); return [...m.entries()].sort((a, b) => b[1].length - a[1].length); };
   const draw = () => {
     document.querySelectorAll('#ac .chip').forEach(b => b.classList.toggle('on', b.dataset.k === tab));
@@ -1826,17 +1878,30 @@ function aprRow(r) {
     mkt: r.MKT || '', catApr: r.CAT_APR || '', catCair: r.CAT_CAIR || '' };
 }
 // Staff CND yang membawa nasabah: 1) Nama Marketing Mitra, 2) pengajuan TIF (NIK / No Taspen), 3) simulasi (nama + tanggal lahir)
-function aprStaff(a) {
-  const users = USERS.filter(u => u.aktif && !u.movedTo);
+// Nama tanpa gelar/sapaan dan tanda baca: "H. Budi Santoso, S.Pd." → "BUDI SANTOSO"
+const GELAR = new Set('H HJ HAJI HAJAH DRS DRA DR IR PROF SPD SAG SH SE SKM SKEP SSOS SIP SKOM ST SS SP MM MPD MSI MH MT MAG MKES AMD AMDKEB AMDKEP BA BSC SPDI SHI SPSI SKED APT NS BPK IBU'.split(' '));
+const nameLoose = s => String(s || '').toUpperCase().replace(/,/g, ' ').split(/\s+/).filter(t => !GELAR.has(t.replace(/[^A-Z]/g, '')))
+  .map(t => t.split('.').filter(x => !GELAR.has(x.replace(/[^A-Z]/g, ''))).join(' ')).join(' ').replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim();
+const liveUsers = () => USERS.filter(u => u.aktif && !u.movedTo && !u.dihapus);
+// Staff CND yang membawa nasabah (otomatis hanya bila pasti):
+// 1) Nama Marketing Mitra: pasangan tersimpan admin, atau nama akun sama persis (tanpa gelar) dan hanya satu akun bernama itu
+// 2) pengajuan TIF (NIK / No Taspen), 3) simulasi (nama + tanggal lahir)
+function staffFor(a) {
+  const users = liveUsers();
   if (a.mkt) {
     const k = nameKey(a.mkt), mapped = MKTMAP && MKTMAP[k];
-    if (mapped && USERS.some(u => u.uid === mapped)) return { uid: mapped, src: 'Marketing' };
-    let u = users.filter(x => nameKey(x.nama) === k); if (u.length === 1) return { uid: u[0].uid, src: 'Marketing' };
-    u = users.filter(x => nameKey(x.nama).split(' ')[0] === k.split(' ')[0]); if (k && u.length === 1) return { uid: u[0].uid, src: 'Marketing' };
+    if (mapped && users.some(u => u.uid === mapped)) return { uid: mapped, src: 'Marketing' };
+    const L = nameLoose(a.mkt), u = users.filter(x => nameLoose(x.nama) === L); if (L && u.length === 1) return { uid: u[0].uid, src: 'Marketing' };
   }
-  const t = TIFS.find(x => (a.taspen && x.nip === a.taspen) || (a.nik && x.nik === a.nik)); if (t) return { uid: t.by, src: 'TIF' };
-  const s = a.lahir && SIMS.find(x => x.inp && nameKey(x.inp.nama) === nameKey(a.nama) && x.inp.tglLahir === iso(a.lahir)); if (s) return { uid: s.by, src: 'Simulasi' };
+  const t = (a.taspen || a.nik) && TIFS.find(x => (a.taspen && x.nip === a.taspen) || (a.nik && x.nik === a.nik)); if (t) return { uid: t.by, src: 'TIF' };
+  const s = a.lahir && a.nama && SIMS.find(x => x.inp && nameKey(x.inp.nama) === nameKey(a.nama) && x.inp.tglLahir === iso(a.lahir)); if (s) return { uid: s.by, src: 'Simulasi' };
   return null;
+}
+const aprStaff = staffFor;
+// Saran (tidak otomatis): nama depan sama, atau nama satu memuat nama lainnya
+function mktSuggest(mkt) {
+  const L = nameLoose(mkt), f = L.split(' ')[0]; if (!L) return [];
+  return liveUsers().filter(u => u.role !== 'admin').filter(u => { const n = nameLoose(u.nama); return n && (n === L || n.split(' ')[0] === f || n.includes(L) || L.includes(n)); });
 }
 const aprStaffName = a => { const s = aprStaff(a); return s ? (userName(s.uid) || '(akun lama)') : '—'; };
 function capAprResult(r, stay) {
@@ -2207,8 +2272,10 @@ const nasEv = (text, k) => ({ t: Date.now(), s: text, k: k || 'info', by: ME ? M
 async function nasWrite(id, patch, ev) {
   const ref = id ? db.collection('nasabah').doc(id) : db.collection('nasabah').doc();
   const cur = id ? (NAS.find(x => x.id === id) || {}) : {};
-  const evs = (cur.ev || []).concat(ev ? [ev] : []).slice(-40);
+  patch = Object.assign({}, patch); const extra = patch._ev || []; delete patch._ev;
+  const evs = (cur.ev || []).concat(extra).sort((a, b) => (a.t || 0) - (b.t || 0)).concat(ev ? [ev] : []).slice(-40);
   const d = Object.assign({}, cur, patch, { ev: evs, tUpd: Date.now() }); delete d.id;
+  Object.keys(d).forEach(k => { if (d[k] === null && /^t[A-Z]/.test(k)) delete d[k]; });
   d.stage = nasStage(d);
   await ref.set(d);
   const i = NAS.findIndex(x => x.id === ref.id); const row = Object.assign({ id: ref.id }, d);
@@ -2230,6 +2297,7 @@ routes['a-nas'] = () => {
   app(hdr('Perjalanan Nasabah', NAS_SYNC_AT() ? 'Data Capital diperbarui ' + NAS_SYNC_AT() : 'Berkas sampai cair', 'admin', `<button class="ibtn" id="nsync" aria-label="Perbarui data Capital"${HAS_CAP() ? '' : ' disabled'}>${svg('sync', 21)}</button>`) + `<main>
     ${nasStageBar(c, NAS_UN ? '' : NAS_TAB, 'nst')}
     ${un.length ? `<button class="note" id="nun" style="text-align:left;border:0;font:inherit;cursor:pointer;color:var(--bad)">${un.length} nasabah dari Capital belum dipasangkan ke staff. ${NAS_UN ? 'Tampilkan per tahap ›' : 'Lihat ›'}</button>` : ''}
+    ${un.length ? `<a class="btn out sm" href="#a-mkt">Pasangkan per Nama Marketing</a>` : ''}
     <div class="srch">${svg('search', 18)}<input id="nq" type="search" value="${esc(NAS_Q)}" placeholder="Cari nama, tiket, staff" aria-label="Cari nasabah" autocomplete="off"></div>
     <div style="display:flex;flex-direction:column;gap:8px">${list.map(nasRow).join('') || `<div class="empty">${NAS.length ? 'Tidak ada nasabah di tahap ini.' : 'Belum ada perjalanan nasabah. Tandai "Berkas diajukan" di hasil simulasi, atau tekan ⟳ untuk membaca data Capital.'}</div>`}</div>
     ${c.batal ? `<button class="btn ghost sm" id="nbt">${NAS_TAB === 'batal' ? 'Kembali ke tahap' : 'Lihat nasabah batal (' + c.batal + ')'}</button>` : ''}
@@ -2247,49 +2315,90 @@ function nasSyncOpen() {
   Object.keys(cache).forEach(k => { if (cache[k].m) known[k] = 1; });
   Android.capitalOpen(JSON.stringify({ mode: 'sync', title: 'Capital · Perbarui data', peng: [[d(59), d(30)], [d(29), iso(t0)]], apr: [iso(new Date(t0.getFullYear(), t0.getMonth() - 1, 1)), iso(t0)], pcm: pcmRanges('dua'), known }));
 }
-// Gabungkan tiga sumber per Ticket No, cocokkan ke perjalanan yang ada, susun daftar perubahan
+// Gabungkan tiga sumber per Ticket No, cocokkan ke perjalanan yang ada, susun daftar perubahan.
+// v1.4.2: tiket Expired/Deleted tidak pernah dipakai untuk catatan baru; catatan yang tertaut ke tiket mati
+// dipindah ke tiket hidup milik orang yang sama; catatan ganda "Masuk dari Capital" digabung; staff dipasangkan ulang.
+const capDead = o => !!o && /deleted|expired/i.test(o.status || '') && !o.approved;
+const capRank = o => (o.tAkad ? 3 : o.approved ? 2 : 1) * 1e13 + +(o.tAkad || o.tApr || o.tAju || 0);
+const nasFromApp = x => !!(x.simId || x.tifId);
 function capSyncResult(r) {
   if (!r.ok) return alertBox(r.cancel ? 'Perbarui data Capital dibatalkan.' : 'Capital: ' + (r.err || 'gagal'));
   capAprResult(Object.assign({ ok: true }, r.apr), true);
   capPcmResult(Object.assign({ ok: true }, r.pcm), true);
-  const T = new Map(), get = (x, k) => aprGet(x, k);
+  const T = new Map(), get = (x, k) => aprGet(x, k), mc = local.get('mkt', {});
   (r.peng || []).forEach(x => T.set(x.TICKET, { ticket: x.TICKET, nama: get(x, 'NAMA NASABAH'), nik: String(get(x, 'NIK')).replace(/\D/g, ''), taspen: String(get(x, 'NO TASPEN')).replace(/\D/g, ''), lahir: enDate(get(x, 'TANGGAL LAHIR')),
-    plafon: parseFloat(String(get(x, 'PLAFON')).replace(/,/g, '')) || 0, tipe: /pra/i.test(get(x, 'TIPE PENSIUN')) ? 'Pra Pensiun' : 'Pensiun', status: String(x.STATUS || '').trim(), tAju: enDate(get(x, 'TANGGAL PENGAJUAN')) }));
-  (APR ? APR.rows : []).forEach(a => { const o = T.get(a.ticket) || { ticket: a.ticket, nama: a.nama, nik: a.nik, taspen: a.taspen, lahir: a.lahir, plafon: a.plafon, tipe: a.tipe, status: 'Approved' }; Object.assign(o, { tApr: a.tApr, mkt: a.mkt, approved: true }); T.set(a.ticket, o); });
+    plafon: parseFloat(String(get(x, 'PLAFON')).replace(/,/g, '')) || 0, tipe: /pra/i.test(get(x, 'TIPE PENSIUN')) ? 'Pra Pensiun' : 'Pensiun', status: String(x.STATUS || '').trim(), tAju: enDate(get(x, 'TANGGAL PENGAJUAN')), mkt: get(x, 'MARKETING') }));
+  (APR ? APR.rows : []).forEach(a => { const o = T.get(a.ticket) || { ticket: a.ticket, nama: a.nama, nik: a.nik, taspen: a.taspen, lahir: a.lahir, plafon: a.plafon, tipe: a.tipe, status: 'Approved' }; Object.assign(o, { tApr: a.tApr, mkt: a.mkt || o.mkt, approved: true }); T.set(a.ticket, o); });
   (PCM ? PCM.rows : []).filter(p => p.tAkad).forEach(p => { const o = T.get(p.ticket) || { ticket: p.ticket, nama: p.nama, plafon: p.plafon, tipe: p.tipe, status: 'Approved', uid0: p.uid }; Object.assign(o, { tAkad: p.tAkad, approved: true, plafon: p.plafon || o.plafon }); if (masked(o.nama)) o.nama = p.nama; T.set(p.ticket, o); });
-  const used = new Set(), changes = [];
-  const free = NAS.filter(d => !d.ticket && !d.batal);
+  T.forEach(o => { if (!o.mkt && mc[o.ticket] && mc[o.ticket].m) o.mkt = mc[o.ticket].m; });
+  // Orang yang sama: NIK di TIF, NIK tiket lama, atau nama + tanggal lahir di simulasi
+  const simOf = x => x.simId && SIMS.find(s => s.id === x.simId);
+  const same = (x, o) => {
+    if (o.nik && x.tifId && (TIFS.find(t => t.id === x.tifId) || {}).nik === o.nik) return true;
+    if (o.nik && x.ticket && x.ticket !== o.ticket && (T.get(x.ticket) || {}).nik === o.nik) return true;
+    const s = simOf(x); return !!(s && s.inp && nameKey(s.inp.nama) === nameKey(o.nama) && (!o.lahir || s.inp.tglLahir === iso(o.lahir)));
+  };
+  const recDead = x => !!x.ticket && ((x.cap && x.cap.dead) || capDead(T.get(x.ticket)));
+  // 1) Catatan dari aplikasi yang belum bertiket atau tiketnya mati → tiket hidup terbaik milik orang yang sama
+  const live = [...T.values()].filter(o => !capDead(o)).sort((a, b) => capRank(b) - capRank(a));
+  const held = new Set(NAS.filter(x => x.ticket && !x.batal && nasFromApp(x) && !recDead(x)).map(x => x.ticket));
+  const plan = new Map(), moved = new Set();
+  NAS.filter(x => !x.batal && (!x.ticket || recDead(x))).sort((a, b) => (a.tBerkas || 0) - (b.tBerkas || 0)).forEach(x => {
+    const o = live.find(o => !held.has(o.ticket) && same(x, o));
+    if (!o) return;
+    held.add(o.ticket); plan.set(o.ticket, x); if (x.ticket) moved.add(x.id);
+  });
+  const changes = [], quiet = [];
   T.forEach(o => {
-    let d = NAS.find(x => x.ticket === o.ticket);
-    if (!d) d = free.find(x => !used.has(x.id) && ((x.tifId && o.nik && (TIFS.find(t => t.id === x.tifId) || {}).nik === o.nik) || (x.simId && (s => s && nameKey(s.inp.nama) === nameKey(o.nama) && (!o.lahir || s.inp.tglLahir === iso(o.lahir)))(SIMS.find(s => s.id === x.simId)))));
-    const st = o.status, rej = /reject|tolak/i.test(st) || kodeOf(st).length > 0, dead = /deleted|expired/i.test(st), open = !st || /^open$/i.test(st);
+    const st = o.status, dead = capDead(o), rej = /reject|tolak/i.test(st) || kodeOf(st).length > 0, open = !st || /^open$/i.test(st);
+    const own = NAS.find(x => x.ticket === o.ticket && !moved.has(x.id));
+    let d = plan.get(o.ticket) || own, dup = d && own && own.id !== d.id ? own : null;
     if (!d && (dead || (open && !o.approved))) return; // tiket "Open" tanpa berkas = hanya simulasi di web Capital
-    // setelah "Berkas diajukan ulang", status tolak yang sama di Capital tidak dihitung tolak lagi
-    const p = { ticket: o.ticket, cap: { status: st || 'Approved', kode: kodeOf(st), rej: rej && !o.approved && !(d && d.cap && d.cap.ulang && d.cap.ulang === st), dead } };
+    const p = { ticket: o.ticket, cap: { status: st || 'Approved', kode: kodeOf(st), rej: rej && !o.approved && !(d && d.ticket === o.ticket && d.cap && d.cap.ulang && d.cap.ulang === st), dead } };
     if (o.tAju) p.tBank = +o.tAju; if (o.tApr) p.tApr = +o.tApr; if (o.tAkad) p.tAkad = +o.tAkad; if (o.plafon) p.plafon = o.plafon;
+    if (o.mkt) p.mkt = o.mkt;
+    const staff = () => staffFor({ mkt: o.mkt || '', nik: o.nik, taspen: o.taspen, nama: o.nama, lahir: o.lahir }) || (o.uid0 && USERS.some(u => u.uid === o.uid0 && u.aktif && !u.dihapus) ? { uid: o.uid0 } : null);
     let text = '', kind = 'info';
     if (!d) {
-      const s = aprStaff({ mkt: o.mkt || '', nik: o.nik, taspen: o.taspen, nama: o.nama, lahir: o.lahir }) || (o.uid0 ? { uid: o.uid0 } : null);
+      const s = staff();
       Object.assign(p, { nama: masked(o.nama) ? o.nama : nameKey(o.nama), by: s ? s.uid : '', tipe: o.tipe });
       const nd = Object.assign({}, p); text = 'Masuk dari Capital · ' + nasStatusLine(nd).t; if (p.cap.rej) kind = 'rej';
       changes.push({ id: null, nama: p.nama, by: p.by, from: '', to: nasStage(nd), text, kind, patch: p });
       return;
     }
-    used.add(d.id);
-    const nd = Object.assign({}, d, p, { cap: Object.assign({}, d.cap, p.cap) }), a = nasStage(d), b = nasStage(nd);
+    const pindah = d.ticket && d.ticket !== o.ticket, baru = !d.ticket;
+    if (pindah) Object.assign(p, { tBank: p.tBank || null, tApr: p.tApr || null, tAkad: p.tAkad || null }); // tanggal tiket lama tidak dibawa
+    if (!pindah && d.ticket === o.ticket) p.cap = Object.assign({}, d.cap, p.cap);
+    let by = d.by || (dup && dup.by) || '';
+    if (!by) { const s = staff(); if (s) by = s.uid; }
+    if (by !== (d.by || '')) p.by = by;
+    if (dup && !d.mkt && dup.mkt && !p.mkt) p.mkt = dup.mkt;
+    if (dup) p._ev = dup.ev || [];
+    const nd = Object.assign({}, d, p), a = nasStage(d), b = nasStage(nd);
     const rejNew = nasRej(nd) && !nasRej(d), kodeNew = JSON.stringify((nd.cap || {}).kode || []) !== JSON.stringify((d.cap || {}).kode || []);
-    if (a === b && !rejNew && !kodeNew && (d.cap || {}).status === p.cap.status && d.ticket) return;
-    text = rejNew ? 'Ditolak bank' + (p.cap.kode.length ? ' · ' + p.cap.kode.join(', ') : '') : b !== a ? ({ bank: 'Masuk Proses Bank', approved: 'Approved bank', proses: 'Akad selesai, masuk Proses Cair', cair: 'Cair' }[b] || 'Diperbarui') : 'Status bank: ' + p.cap.status;
-    kind = rejNew ? 'rej' : b === 'approved' || b === 'proses' ? 'ok' : 'info';
-    changes.push({ id: d.id, nama: d.nama, by: d.by, from: a, to: b, text, kind, patch: p });
+    const moveSt = pindah || !!dup || baru || a !== b || rejNew || kodeNew || (d.cap || {}).status !== p.cap.status;
+    if (!moveSt && !p.by) {
+      if (p.mkt && p.mkt !== d.mkt) quiet.push({ id: d.id, patch: { mkt: p.mkt } });
+      return;
+    }
+    const st2 = !moveSt ? '' : rejNew ? 'Ditolak bank' + (p.cap.kode.length ? ' · ' + p.cap.kode.join(', ') : '') : b !== a || pindah || baru ? ({ bank: 'Masuk Proses Bank', approved: 'Approved bank', proses: 'Akad selesai, masuk Proses Cair', cair: 'Cair' }[b] || 'Diperbarui') : 'Status bank: ' + p.cap.status;
+    text = [pindah ? `Pindah tiket ${d.ticket}${d.cap && d.cap.status ? ' (' + d.cap.status + ')' : ''} → ${o.ticket}` : '', dup ? 'Catatan ganda digabung' : '', p.by ? 'Dipasangkan ke ' + (userName(p.by) || '-') : '', st2].filter(Boolean).join(' · ');
+    kind = rejNew ? 'rej' : moveSt && (b === 'approved' || b === 'proses') ? 'ok' : 'info';
+    changes.push({ id: d.id, nama: d.nama, by: by, from: a, to: b, text, kind, patch: p, del: dup ? dup.id : null, merge: !!(pindah || dup) });
   });
-  nasSyncSheet(changes);
+  // Catatan di luar rentang ⟳ yang belum dipasangkan: coba lagi dari Nama Marketing yang tersimpan
+  NAS.filter(x => !x.by && !x.batal && x.mkt && !T.has(x.ticket || '')).forEach(x => {
+    const s = staffFor({ mkt: x.mkt }); if (!s) return;
+    changes.push({ id: x.id, nama: x.nama, by: s.uid, from: nasStage(x), to: nasStage(x), text: 'Dipasangkan ke ' + (userName(s.uid) || '-'), kind: 'info', patch: { by: s.uid } });
+  });
+  nasSyncSheet(changes, quiet);
 }
-function nasSyncSheet(changes) {
+function nasSyncSheet(changes, quiet) {
+  quiet = quiet || [];
   const el = document.createElement('div'); el.className = 'sheet';
-  const n = k => changes.filter(c => c.kind === k).length, baru = changes.filter(c => !c.id).length, un = changes.filter(c => !c.id && !c.by).length;
+  const n = k => changes.filter(c => c.kind === k).length, baru = changes.filter(c => !c.id).length, un = changes.filter(c => !c.id && !c.by).length, gab = changes.filter(c => c.merge).length, psg = changes.filter(c => c.id && c.patch.by).length;
   el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="nst2"><h2 id="nst2" style="margin:0;font-size:17px">${changes.length ? changes.length + ' perubahan dari Capital' : 'Tidak ada perubahan'}</h2>
-    ${changes.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${n('ok') ? `<span class="tag t-ok">${n('ok')} approved/akad</span>` : ''}${n('rej') ? `<span class="tag t-bad">${n('rej')} ditolak</span>` : ''}${baru ? `<span class="tag t-blu">${baru} baru</span>` : ''}${un ? `<span class="tag t-or">${un} belum cocok staff</span>` : ''}</div>
+    ${changes.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${n('ok') ? `<span class="tag t-ok">${n('ok')} approved/akad</span>` : ''}${n('rej') ? `<span class="tag t-bad">${n('rej')} ditolak</span>` : ''}${baru ? `<span class="tag t-blu">${baru} baru</span>` : ''}${gab ? `<span class="tag t-pen">${gab} pindah tiket/gabung</span>` : ''}${psg ? `<span class="tag t-blu">${psg} dipasangkan</span>` : ''}${un ? `<span class="tag t-or">${un} belum cocok staff</span>` : ''}</div>
     <div style="max-height:46vh;overflow:auto;display:flex;flex-direction:column;gap:6px">${changes.map(c => `<div class="row small" style="gap:10px;align-items:flex-start;border-bottom:1px solid var(--line);padding:6px 0"><span style="min-width:0"><b>${esc(c.nama)}</b><br><span class="xs muted">${c.by ? esc(userName(c.by) || '-') : 'belum cocok staff'}</span></span><span class="xs" style="text-align:right;color:${c.kind === 'rej' ? 'var(--bad)' : c.kind === 'ok' ? 'var(--ok)' : 'var(--navy)'}">${esc(c.text)}</span></div>`).join('')}</div>
     <span class="xs muted" id="nsm" role="status">Staff akan melihat perubahan nasabahnya di aplikasi.</span>
     <button class="btn" id="nsok">Simpan &amp; kabari staff</button>` : '<span class="small muted">Semua perjalanan nasabah sudah sesuai dengan Capital. Data Approval &amp; Pencairan Mitra di HP ini sudah diperbarui.</span>'}
@@ -2300,11 +2409,49 @@ function nasSyncSheet(changes) {
   const ok = $('#nsok'); if (ok) ok.onclick = async () => {
     ok.disabled = true; $('#nsm').textContent = 'Menyimpan…';
     try {
-      for (const c of changes) await nasWrite(c.id, c.patch, nasEv(c.text, c.kind));
+      for (const c of changes) {
+        await nasWrite(c.id, c.patch, nasEv(c.text, c.kind));
+        if (c.del) { await db.collection('nasabah').doc(c.del).delete(); NAS = NAS.filter(x => x.id !== c.del); }
+      }
+      for (const q of quiet) { await db.collection('nasabah').doc(q.id).update(q.patch); const x = NAS.find(y => y.id === q.id); if (x) Object.assign(x, q.patch); }
       const at = Date.now(); await db.collection('config').doc('capital').set(Object.assign({}, CAPCFG, { syncAt: at })); CAPCFG.syncAt = at;
       addLog('Laporan', 'Perbarui data Capital', changes.length + ' perubahan'); el.remove(); alertBox(changes.length + ' perubahan disimpan.'); if (location.hash === '#a-nas') render(true); else go('a-nas');
     } catch (x) { ok.disabled = false; $('#nsm').textContent = 'Gagal: ' + errText(x); }
   };
+}
+/* v1.4.2 · Pasangkan Nama Marketing: satu nama marketing → satu staff, semua nasabahnya ikut terpasang */
+const mktGroups = () => { const m = new Map(); NAS.filter(d => !d.by && !d.batal).forEach(d => { const k = d.mkt ? nameKey(d.mkt) : ''; if (!m.has(k)) m.set(k, { k, mkt: d.mkt || '', list: [] }); m.get(k).list.push(d); }); return [...m.values()].sort((a, b) => (!a.k - !b.k) || b.list.length - a.list.length); };
+async function mktPair(mkt, uid, list) {
+  const k = nameKey(mkt);
+  await db.collection('config').doc('mktmap').set({ map: { [k]: uid } }, { merge: true }); MKTMAP = Object.assign({}, MKTMAP, { [k]: uid });
+  for (const d of list) await nasWrite(d.id, { by: uid }, nasEv('Dipasangkan ke ' + userName(uid) + ' (Nama Marketing ' + mkt + ')'));
+  addLog('Pengguna', 'Pasangkan Nama Marketing Mitra', mkt + ' → ' + userName(uid) + ' · ' + list.length + ' nasabah');
+}
+routes['a-mkt'] = () => {
+  const G = mktGroups(), staff = liveUsers().filter(u => u.role !== 'admin').sort((x, y) => x.nama.localeCompare(y.nama));
+  const opt = (sel) => `<option value="">Pilih staff…</option>${staff.map(u => `<option value="${u.uid}"${sel === u.uid ? ' selected' : ''}>${esc(u.nama)}</option>`).join('')}`;
+  app(hdr('Pasangkan Nama Marketing', G.reduce((a, g) => a + g.list.length, 0) + ' nasabah belum dipasangkan', 'a-nas') + `<main>
+    <span class="small muted">Pilih staff untuk setiap Nama Marketing Mitra dari Capital. Semua nasabah atas nama itu langsung terpasang, dan ⟳ berikutnya memakai pasangan yang sama.</span>
+    ${G.map((g, i) => { const sg = g.k ? mktSuggest(g.mkt) : []; return g.k ? `<section class="card" style="gap:8px"><div class="row"><b>${esc(g.mkt)}</b><span class="tag t-or">${g.list.length} nasabah</span></div>
+      <span class="xs muted">${g.list.slice(0, 4).map(d => esc(d.nama)).join(', ')}${g.list.length > 4 ? ', …' : ''}</span>
+      ${sg.length ? `<span class="xs" style="color:var(--navy)">Saran: ${sg.map(u => esc(u.nama)).join(', ')}</span>` : ''}
+      <select data-g="${i}" style="height:44px;border:1px solid var(--field);border-radius:10px;padding:0 10px;font:inherit;background:#fff">${opt(sg.length === 1 ? sg[0].uid : '')}</select>
+      <button class="btn out sm" data-ok="${i}">Pasangkan ${g.list.length} nasabah</button></section>`
+      : `<section class="card" style="gap:6px"><div class="row"><b>Nama marketing belum diketahui</b><span class="tag t-pen">${g.list.length} nasabah</span></div><span class="xs muted">Biasanya tiket yang belum approved. Nama marketing terisi otomatis setelah approved dan ⟳, atau pasangkan satu per satu dari detail nasabah.</span></section>`; }).join('') || '<div class="empty">Semua nasabah sudah dipasangkan ke staff.</div>'}</main>`);
+  document.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => {
+    const g = G[+b.dataset.ok], uid = document.querySelector(`[data-g="${b.dataset.ok}"]`).value; if (!uid) return alertBox('Pilih staff dulu.');
+    b.disabled = true; b.textContent = 'Menyimpan…';
+    try { await mktPair(g.mkt, uid, g.list); alertBox(g.list.length + ' nasabah dipasangkan ke ' + userName(uid) + '.'); render(true); }
+    catch (x) { b.disabled = false; alertBox('Gagal: ' + errText(x)); }
+  });
+};
+// Akun staff baru: pasangkan nasabah yang Nama Marketing-nya sama persis dengan nama akun (dengan konfirmasi)
+function mktAutoNew(uid, nama) {
+  const L = nameLoose(nama); if (!L || liveUsers().filter(u => nameLoose(u.nama) === L).length > 1) return;
+  const G = mktGroups().filter(g => g.k && nameLoose(g.mkt) === L && !(MKTMAP && MKTMAP[g.k])); const n = G.reduce((a, g) => a + g.list.length, 0); if (!n) return;
+  askBox(`${n} nasabah dengan Nama Marketing "${G.map(g => g.mkt).join('", "')}" belum dipasangkan. Pasangkan ke akun ${nama}?`, 'Pasangkan', async () => {
+    try { for (const g of G) await mktPair(g.mkt, uid, g.list); alertBox(n + ' nasabah dipasangkan ke ' + nama + '.'); } catch (x) { alertBox('Gagal: ' + errText(x)); }
+  });
 }
 // Langkah perjalanan (dipakai admin & staff)
 function nasSteps(d) {
@@ -2380,10 +2527,53 @@ function nasBerkasWire(s, c) {
       const tif = TIFS.find(t => t.by === s.by && nameKey(t.nama) === nameKey(s.inp.nama));
       try {
         const id = await nasWrite(null, { nama: nameKey(s.inp.nama), by: s.by, simId: s.id, tifId: tif ? tif.id : '', plafon: c.plafon, tenor: c.tenor, tipe: c.pra ? 'Pra Pensiun' : 'Pensiun', simVer: s.diubah || s.t, tBerkas: +pd(v), cap: {} }, nasEv('Berkas diajukan' + (note ? ' · ' + note : '')));
-        addLog('TIF', 'Berkas diajukan', s.inp.nama); close(); alertBox('Berkas ditandai diajukan.'); go('a-nasd/' + id);
+        await lockSim(s.id, id).catch(() => {});
+        addLog('TIF', 'Berkas diajukan', s.inp.nama); close(); alertBox('Berkas ditandai diajukan. Simulasi dikunci.'); go('a-nasd/' + id);
       } catch (x) { $('#nbm').textContent = 'Gagal: ' + errText(x); }
     };
   };
+}
+
+/* ===================== v1.4.2 · Kunci simulasi yang sudah diajukan ===================== */
+// Simulasi yang berkasnya sudah diajukan tidak bisa diedit/dihapus (juga dijaga Firestore Rules).
+// Admin bisa membuka kunci dengan alasan (tercatat); siapa pun pemiliknya bisa "Salin jadi simulasi baru".
+const simLocked = s => !!(s && s.kunci);
+async function lockSim(simId, nasId, alasan) {
+  const s = SIMS.find(x => x.id === simId), k = { t: Date.now(), oleh: ME.nama, nasId: nasId || '' };
+  const upd = { kunci: k }; if (alasan !== undefined) upd.kunciLog = ((s && s.kunciLog) || []).concat({ t: k.t, oleh: ME.nama, aksi: 'kunci', alasan: alasan || '' });
+  await db.collection('sims').doc(simId).update(upd); if (s) Object.assign(s, upd);
+}
+function simLockCard(s) {
+  const own = s.by === ME.uid || ME.role === 'admin', d = NAS.find(x => x.simId === s.id && !x.batal);
+  if (simLocked(s)) return `<section class="card" style="gap:8px;border:1px solid #D6E0F0"><div class="row"><b class="small">🔒 Terkunci · berkas diajukan ${dShort(new Date(s.kunci.t))}</b></div>
+    <span class="xs muted">Simulasi yang sudah diajukan tidak bisa diubah atau dihapus. Untuk menghitung ulang, salin menjadi simulasi baru (simulasi ini tetap tersimpan).</span>
+    ${own ? '<button class="btn out sm" id="scopy">Salin jadi simulasi baru</button>' : ''}${ME.role === 'admin' ? '<button class="btn ghost sm" id="sunl">Buka kunci</button>' : ''}</section>`;
+  if (ME.role === 'admin' && d) return `<section class="card" style="gap:8px"><span class="xs" style="color:#8A4A0B">Kunci simulasi ini sedang dibuka${(s.kunciLog || []).length ? ' · ' + esc(s.kunciLog[s.kunciLog.length - 1].alasan || '') : ''}.</span><button class="btn out sm" id="slock">Kunci lagi</button></section>`;
+  return '';
+}
+function simLockWire(s) {
+  const on = (i, f) => { const b = $('#' + i); if (b) b.onclick = f; };
+  const d = NAS.find(x => x.simId === s.id && !x.batal);
+  on('scopy', () => { DRAFT = Object.assign({}, s.inp, { tglAju: iso(today()) }); delete DRAFT._edit; save(); addLog('Simulasi', 'Salin simulasi terkunci', s.inp.nama || '-'); go('input'); });
+  on('sunl', () => nasAsk('Alasan membuka kunci (wajib)', 'text', '', async v => {
+    if (!v) return alertBox('Alasan wajib diisi.');
+    try {
+      const t = Date.now(), upd = { kunci: null, kunciLog: (s.kunciLog || []).concat({ t, oleh: ME.nama, aksi: 'buka', alasan: v }) };
+      await db.collection('sims').doc(s.id).update(upd); Object.assign(s, upd);
+      if (d) await nasWrite(d.id, {}, nasEv('Kunci simulasi dibuka · ' + v, 'note'));
+      addLog('Simulasi', 'Buka kunci simulasi', (s.inp.nama || '-') + ' · ' + v); alertBox('Kunci dibuka. Jangan lupa kunci lagi setelah selesai.'); render(true);
+    } catch (x) { alertBox('Gagal: ' + errText(x)); }
+  }));
+  on('slock', async () => {
+    try { await lockSim(s.id, d ? d.id : '', 'kunci lagi'); if (d) await nasWrite(d.id, {}, nasEv('Simulasi dikunci lagi', 'note')); addLog('Simulasi', 'Kunci simulasi', s.inp.nama || '-'); alertBox('Simulasi dikunci.'); render(true); }
+    catch (x) { alertBox('Gagal: ' + errText(x)); }
+  });
+}
+// Sekali per HP admin: kunci simulasi lama (v1.4.0/1.4.1) yang sudah punya perjalanan nasabah
+async function kunciMigrate() {
+  if (!ME || ME.role !== 'admin' || local.get('kunci142', false) || !READY.sims || !NAS.length) return;
+  const L = NAS.filter(d => d.simId && !d.batal).map(d => [SIMS.find(s => s.id === d.simId), d]).filter(([s, d]) => s && !s.kunci && !(s.kunciLog || []).length);
+  try { for (const [s, d] of L) await lockSim(s.id, d.id); local.set('kunci142', true); if (L.length) addLog('Simulasi', 'Kunci simulasi yang sudah diajukan', L.length + ' simulasi'); } catch (x) {}
 }
 
 /* ===================== v1.4.0 · Sisi staff, pencapaian, target, pengingat ===================== */
