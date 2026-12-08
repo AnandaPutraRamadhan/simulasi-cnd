@@ -168,18 +168,26 @@ public class TifCheckService extends Service {
                     if (t.startsWith("flagging")) { fu = f.optString("Id"); fn = f.optString("Text"); }
                     if (t.startsWith("estimasi")) { eu = f.optString("Id"); en = f.optString("Text"); }
                 }
-                if (fu != null && eu != null) {
+                // v1.4.3: capture tidak muncul setelah 2 cek berturut-turut → kirim data kolom saja
+                int noImg = (fu == null || eu == null) ? j.optInt("noImg") + 1 : 0;
+                try { j.put("noImg", noImg); } catch (Exception ignored) { }
+                if ((fu != null && eu != null) || noImg >= 2) {
                     JSONObject r = new JSONObject();
                     r.put("mode", "tif"); r.put("tifId", tifId); r.put("ok", true); r.put("bg", true); r.put("nip", nip);
                     r.put("reffId", row.optString("ReffId")); r.put("statusTif", row.optString("StatusTif"));
                     String est = row.optString("Gaji"); if (est.isEmpty()) est = row.optString("EstimasiTHT");
                     r.put("estimasi", est); r.put("tmt", row.optString("TMTPensiun")); r.put("instansi", row.optString("InstansiJuruBayar"));
                     r.put("persetujuan", row.optString("StatusPersetujuan")); r.put("disetujui", row.optString("DisetujuiTanggal"));
-                    r.put("notFound", notFound(row)); r.put("flagName", fn); r.put("estName", en);
-                    try { r.put("flagImg", CapitalActivity.fetchJpeg(fu)); r.put("estImg", CapitalActivity.fetchJpeg(eu)); }
-                    catch (Exception e) { r.put("imgErr", String.valueOf(e.getMessage())); }
+                    r.put("disetujuiOleh", row.optString("DisetujuiOleh"));
+                    r.put("notFound", notFound(row));
+                    if (fu != null && eu != null) {
+                        r.put("flagName", fn); r.put("estName", en);
+                        try { r.put("flagImg", CapitalActivity.fetchJpeg(fu)); r.put("estImg", CapitalActivity.fetchJpeg(eu)); }
+                        catch (Exception e) { r.put("imgErr", String.valueOf(e.getMessage())); }
+                    } else r.put("noImg", true);
                     putResult(this, r);
-                    TifNotif.show(this, "Hasil TIF " + nama + " siap dicek", r.optBoolean("notFound") ? "Perlu dicek: data tidak ditemukan di Capital" : "Status: Siap dikirim · ketuk untuk membuka", 5000 + Math.abs(tifId.hashCode() % 1000), "tifd/" + tifId);
+                    boolean tanpa = r.has("noImg") || r.has("imgErr");
+                    TifNotif.show(this, "Hasil TIF " + nama + (tanpa ? ": data siap" : " siap dicek"), r.optBoolean("notFound") ? "Perlu dicek: data tidak ditemukan di Capital" : tanpa ? "Gambar TIF tidak tersedia · data kolom bisa dikirim ke staff" : "Status: Siap dikirim · ketuk untuk membuka", 5000 + Math.abs(tifId.hashCode() % 1000), "tifd/" + tifId);
                     return true;
                 }
             }

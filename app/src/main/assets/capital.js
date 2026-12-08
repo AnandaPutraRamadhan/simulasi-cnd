@@ -139,7 +139,12 @@
     await goView('RPT-TIF', '#list-report-request-tif-table');
     var mitra = ($q('#CompanyMitraId') || {}).value || T.mitra || '';
     var today = new Date(), from = new Date(today.getTime() - (T.days || 0) * 864e5);
-    var tries = T.tries || 14, every = T.every || 15000;
+    var tries = T.tries || 14, every = T.every || 15000, noImg = 0, noImgMax = T.noImgAfter || 2;
+    // v1.4.3: bila Approved tetapi capture tidak muncul, setelah beberapa cek kembalikan data kolom saja
+    var dataOnly = function (mine) {
+      return { ok: true, noImg: true, nip: T.nip, reffId: mine.ReffId, statusTif: mine.StatusTif || '', estimasi: mine.Gaji || mine.EstimasiTHT || '', tmt: mine.TMTPensiun || '',
+        instansi: mine.InstansiJuruBayar || '', persetujuan: mine.StatusPersetujuan || '', disetujui: mine.DisetujuiTanggal || '', disetujuiOleh: mine.DisetujuiOleh || '', notFound: notFound(mine) };
+    };
     for (var i = 1; i <= tries; i++) {
       var rows = await reportRows(ymd(from), ymd(today), T.nip, mitra);
       var mine = rows.filter(function (r) { return norm(r.NoPensiun) === norm(T.nip); })
@@ -153,9 +158,10 @@
         var e = files.filter(function (x) { return /^estimasi/i.test(x.Text || ''); })[0];
         if (f && e) {
           return finish({ ok: true, nip: T.nip, reffId: mine.ReffId, statusTif: mine.StatusTif || '', estimasi: mine.Gaji || mine.EstimasiTHT || '', tmt: mine.TMTPensiun || '',
-            instansi: mine.InstansiJuruBayar || '', persetujuan: mine.StatusPersetujuan || '', disetujui: mine.DisetujuiTanggal || '', notFound: notFound(mine),
+            instansi: mine.InstansiJuruBayar || '', persetujuan: mine.StatusPersetujuan || '', disetujui: mine.DisetujuiTanggal || '', disetujuiOleh: mine.DisetujuiOleh || '', notFound: notFound(mine),
             flagName: f.Text, estName: e.Text, flagUrl: f.Id, estUrl: e.Id });
         }
+        if (++noImg >= noImgMax) { say('Approved, tetapi gambar TIF tidak tersedia. Data kolom diambil.'); return finish(dataOnly(mine)); }
         say('Approved. Menunggu gambar (' + files.length + '/2)… (cek ' + i + '/' + tries + ')');
       }
       if (i < tries) await sleep(every);
