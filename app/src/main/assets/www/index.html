@@ -212,13 +212,14 @@ async function loginEmail(uname) {
   try { const d = await db.collection('logins').doc(uname).get({ source: 'server' }); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
   return toEmail(uname);
 }
-const APP_VERSION = '1.4.3';
+const APP_VERSION = '1.4.4';
 const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
 const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true, graceMaks: 48 };
 const DEF_TPL = { judul: 'SIMULASI KREDIT PENSIUN', label: 'CND', versi: 'Product 5', adminNominal: 250000, showGrace: true, showTmt: true, showFoot: true };
 let P = Object.assign({}, DEF_PARAMS), T = Object.assign({}, DEF_TPL);
 let ME = null, USERS = [], SIMS = [], LOG = [], TIFS = [], SETUP_DONE = null;
+let TIFST = { mode: 'aktif', estimasi: '', pesan: '', oleh: '', uid: '', t: 0 };
 let READY = { auth: false, sims: false, tif: false };
 let DRAFT = local.get('draft', null);
 const save = () => local.set('draft', DRAFT);
@@ -277,6 +278,13 @@ function startListeners() {
   const isAdmin = ME.role === 'admin';
   unsub.push(db.collection('config').doc('params').onSnapshot(d => { P = Object.assign({}, DEF_PARAMS, d.exists ? d.data() : {}); refresh(); }, () => {}));
   unsub.push(db.collection('config').doc('update').onSnapshot(d => { UPD = d.exists ? d.data() : null; updGate(); refresh(); }, () => {}));
+  unsub.push(db.collection('config').doc('tifStatus').onSnapshot(d => {
+    if (d.exists) {
+      const v = d.data() || {};
+      TIFST = { mode: v.mode === 'maintenance' ? 'maintenance' : 'aktif', estimasi: String(v.estimasi || '').slice(0, 60), pesan: String(v.pesan || '').slice(0, 200), oleh: v.oleh || '', uid: v.uid || '', t: v.t || 0 };
+    } else TIFST = { mode: 'aktif', estimasi: '', pesan: '', oleh: '', uid: '', t: 0 };
+    refresh();
+  }, err => console.warn('tifStatus snapshot error:', err)));
   unsub.push(db.collection('config').doc('capital').onSnapshot(d => { CAPCFG = Object.assign({}, DEF_CAPCFG, d.exists ? d.data() : {}); refresh(); }, () => {}));
   unsub.push(db.collection('config').doc('target').onSnapshot(d => { TARGET = (d.exists && d.data().map) || {}; refresh(); }, () => {}));
   const nq = isAdmin ? db.collection('nasabah').orderBy('tUpd', 'desc').limit(1500) : db.collection('nasabah').where('by', '==', ME.uid);
@@ -295,7 +303,7 @@ function startListeners() {
     unsub.push(db.collection('logs').orderBy('t', 'desc').limit(300).onSnapshot(snap => { LOG = snap.docs.map(d => d.data()); refresh(); }, () => {}));
   }
 }
-const LIVE = ['nas', 'nasd', 'a-target', 'home', 'riwayat', 'notif', 'admin', 'a-sim', 'a-lap', 'a-log', 'a-user', 'hasil', 'jadwal', 'cetak', 'tif', 'tifd', 'a-nas', 'a-nasd'];
+const LIVE = ['nas', 'nasd', 'a-target', 'home', 'riwayat', 'notif', 'admin', 'a-sim', 'a-lap', 'a-log', 'a-user', 'a-tifst', 'hasil', 'jadwal', 'cetak', 'tif', 'tifd', 'a-nas', 'a-nasd'];
 function refresh() { const r = location.hash.replace(/^#\/?/, '').split('/')[0] || 'home'; if (ME && LIVE.includes(r) && !document.querySelector('.sheet')) render(true); }
 const userName = uid => { const u = USERS.find(x => x.uid === uid); return u ? u.nama + (u.dihapus ? ' (akun dihapus)' : '') : null; };
 let LOGIN_MSG = '', PENDING_LOGIN_LOG = false;
@@ -584,6 +592,50 @@ routes.login = () => {
   };
 };
 
+const isTifMaintenance = () => !!(TIFST && TIFST.mode === 'maintenance');
+const isTifBlockedForUser = () => isTifMaintenance() && (!ME || ME.role !== 'admin');
+const tifEstimasiText = () => String(TIFST && TIFST.estimasi || '').trim() || 'akan diumumkan';
+
+function renderTifMaintenanceCard() {
+  if (!isTifMaintenance()) return '';
+  const adminPreview = ME && ME.role === 'admin';
+  return `<section class="card" style="background:#3A1F00;border-left:4px solid #F5A524;border-radius:16px;padding:14px 16px;margin:12px 0;color:#fff">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px"><span style="display:inline-flex;align-items:center;gap:5px;background:#F5A524;color:#3A1F00;font-size:10px;font-weight:800;letter-spacing:.5px;padding:3px 8px;border-radius:999px">● MAINTENANCE SYSTEM</span>${adminPreview ? '<span style="font-size:10px;color:#FDE68A;font-weight:600">Pratinjau Admin</span>' : ''}</div>
+    <div style="font-size:14.5px;font-weight:700;line-height:1.35;margin-bottom:4px;color:#fff">Pengajuan TIF sedang dalam pemeliharaan</div>
+    <div style="font-size:12.5px;line-height:1.45;color:#FDE68A;margin-bottom:8px">${esc(TIFST.pesan || 'Layanan Pengajuan TIF sedang dalam pemeliharaan.')}</div>
+    <div style="font-size:11.5px;color:#FDE68A;margin-bottom:8px">Tetap berjalan normal: Simulasi dan Perjalanan Nasabah</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;padding-top:8px;border-top:1px solid rgba(245,165,36,.25);font-size:11.5px;color:#FCD34D"><span>Estimasi selesai</span><strong style="color:#fff">${esc(tifEstimasiText())}</strong></div>
+  </section>`;
+}
+
+function closeTifMaintenanceDialog() {
+  const el = document.getElementById('tifMaintDlg');
+  if (el) el.remove();
+  document.removeEventListener('keydown', onTifMaintDlgKeydown);
+}
+function onTifMaintDlgKeydown(e) { if (e.key === 'Escape') closeTifMaintenanceDialog(); }
+function showTifMaintenanceDialog(opts = {}) {
+  closeTifMaintenanceDialog();
+  const fromHasil = !!opts.fromHasil, est = esc(tifEstimasiText());
+  const pesan = esc(TIFST.pesan || 'Layanan Pengajuan TIF sedang dalam pemeliharaan sistem.');
+  const wrap = document.createElement('div');
+  wrap.id = 'tifMaintDlg'; wrap.className = 'dlg-overlay'; wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-modal', 'true'); wrap.setAttribute('aria-labelledby', 'tifMaintTitle');
+  wrap.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(3,27,63,.62);display:flex;align-items:center;justify-content:center;padding:16px';
+  wrap.innerHTML = `<div class="dlg-box" style="width:100%;max-width:400px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 20px 40px rgba(0,0,0,.28)">
+    <div style="background:#3A1F00;padding:16px 18px;border-bottom:3px solid #F5A524"><span style="display:inline-block;background:#F5A524;color:#3A1F00;font-size:10px;font-weight:800;letter-spacing:.6px;padding:3px 8px;border-radius:999px">MAINTENANCE SYSTEM</span><h3 id="tifMaintTitle" style="margin:10px 0 0;color:#fff;font-size:16px;line-height:1.35;font-weight:700">Pengajuan TIF sedang dalam pemeliharaan</h3></div>
+    <div style="padding:16px 18px"><p style="margin:0 0 12px;color:#1E293B;font-size:13.5px;line-height:1.5">${pesan}</p>
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:12px;background:#F8FAFC;border:1px solid #E2E8F0;margin-bottom:10px"><span style="font-size:12px;color:#64748B;font-weight:600">Estimasi selesai</span><span style="font-size:12.5px;color:#031B3F;font-weight:700">${est}</span></div>
+      <div style="padding:10px 12px;border-radius:12px;background:#EFF6FF;border:1px solid #BFDBFE;color:#123E8C;font-size:12px;line-height:1.45"><strong>Tetap berjalan normal:</strong> Simulasi dan Perjalanan Nasabah</div>
+      ${fromHasil ? '<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#FFF7ED;border:1px solid #FED7AA;color:#9A3412;font-size:12px;line-height:1.45">Pengajuan tidak diproses. Simulasi tetap tersimpan di Riwayat.</div>' : ''}
+      <div style="display:flex;gap:8px;margin-top:16px"><button type="button" id="tifMaintPrimaryBtn" class="btn" style="flex:1;padding:11px 14px;border-radius:12px;background:var(--navy,#031B3F);color:#fff;font-size:13px;font-weight:700">${fromHasil ? 'Kembali ke hasil simulasi' : 'Buka Simulasi'}</button><button type="button" id="tifMaintCloseBtn" class="btn" style="padding:11px 14px;border:1px solid #CBD5E1;border-radius:12px;background:#fff;color:#334155;font-size:13px;font-weight:600">Tutup</button></div>
+    </div></div>`;
+  document.body.appendChild(wrap); document.addEventListener('keydown', onTifMaintDlgKeydown);
+  wrap.addEventListener('click', e => { if (e.target === wrap) closeTifMaintenanceDialog(); });
+  const primary = document.getElementById('tifMaintPrimaryBtn');
+  primary.focus(); primary.onclick = () => { closeTifMaintenanceDialog(); if (!fromHasil) location.hash = '#input'; };
+  document.getElementById('tifMaintCloseBtn').onclick = closeTifMaintenanceDialog;
+}
+
 routes.home = () => {
   const u = me(), list = mySims(), now = today();
   const thisMonth = list.filter(s => { const d = new Date(s.t); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
@@ -601,10 +653,11 @@ routes.home = () => {
         <span class="av" style="background:rgba(255,255,255,.18);color:#fff;width:48px;height:48px">${svg('calc', 24)}</span>
         <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b style="font-size:16px">Simulasi Baru</b><span class="small" style="color:#D6E4F7">Hitung angsuran, blokir &amp; terima bersih</span></span>${svg('back', 20).replace('M15 18l-6-6 6-6', 'M9 18l6-6-6-6')}
       </a>
+      ${renderTifMaintenanceCard()}
       <section class="card" style="padding:4px 14px;gap:0">
-        <a href="#tif" class="item" style="padding:12px 0;border-radius:0"><span class="av" style="background:#FDEBD7;color:#8A4A0B">${svg('table', 20)}</span>
-          <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">Pengajuan TIF</b><span class="small muted">${u.role === 'admin' ? (tifWait ? tifWait + ' pengajuan menunggu diproses' : 'Tidak ada yang menunggu') : 'Ajukan & lihat hasil TIF nasabah'}</span></span>
-          ${tifReady().length ? `<span class="tag t-ok">${tifReady().length} HASIL BARU</span>` : (u.role === 'admin' && tifWait ? `<span class="tag t-pen">${tifWait}</span>` : '')}</a>
+        <a href="${isTifBlockedForUser() ? '#' : '#tif'}" ${isTifBlockedForUser() ? 'id="homeTifLink"' : ''} class="item" style="padding:12px 0;border-radius:0;${isTifBlockedForUser() ? 'opacity:.72' : ''}"><span class="av" style="background:#FDEBD7;color:#8A4A0B">${svg('table', 20)}</span>
+          <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">Pengajuan TIF</b><span class="small muted">${isTifBlockedForUser() ? 'Ditutup sementara · s.d. ' + esc(tifEstimasiText()) : (u.role === 'admin' ? (tifWait ? tifWait + ' pengajuan menunggu diproses' : 'Tidak ada yang menunggu') : 'Ajukan & lihat hasil TIF nasabah')}</span></span>
+          ${isTifBlockedForUser() ? '<span class="tag" style="background:#FDEBD7;color:#8A4A0B">MAINTENANCE</span>' : (tifReady().length ? `<span class="tag t-ok">${tifReady().length} HASIL BARU</span>` : (u.role === 'admin' && tifWait ? `<span class="tag t-pen">${tifWait}</span>` : ''))}</a>
         <a href="#${u.role === 'admin' ? 'a-nas' : 'nas'}" class="item" style="padding:12px 0;border-radius:0;border-top:1px solid #EEF2F7"><span class="av" style="background:#E8EEF9;color:var(--blue);position:relative">${svg('sync', 20)}${rejN ? '<i class="dot" style="position:absolute;top:-2px;right:-2px;width:10px;height:10px;border-radius:50%;background:var(--bad);border:2px solid #fff" aria-label="ada yang ditolak"></i>' : ''}</span>
           <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">Perjalanan Nasabah</b><span class="small muted">${nasN ? nasN + ' nasabah berjalan' + (rejN ? ' · ' + rejN + ' ditolak' : '') : 'Berkas, proses bank, sampai cair'}</span></span>
           ${news ? `<span class="tag t-bad">${news} KABAR</span>` : ''}</a>
@@ -619,6 +672,7 @@ routes.home = () => {
         ${list.length ? list.slice(0, 3).map(simRow).join('') : !READY.sims ? skel(2) : '<div class="empty">Belum ada simulasi. Mulai dengan Simulasi Baru.</div>'}</section>
     </main>${nav('home')}`);
   const ub = $('#updb'); if (ub) ub.onclick = () => updSheet(false);
+  const homeTifLink = $('#homeTifLink'); if (homeTifLink) homeTifLink.onclick = e => { e.preventDefault(); showTifMaintenanceDialog(); };
   if (u.role === 'admin') { setTimeout(() => tifCleanup(), 1500); setTimeout(() => kunciMigrate(), 2500); }
 };
 function simRow(s) {
@@ -1074,7 +1128,7 @@ routes.profil = () => {
 
 /* ---------- admin ---------- */
 routes.admin = () => {
-  const items = [['tif', 'Pengajuan TIF', 'Unggah capture hasil', 'table', '#FDEBD7', '#8A4A0B'], ['a-param', 'Parameter Produk', 'Rate, biaya, batas usia', 'sliders', '#DCE8F8', 'var(--blue)'], ['a-user', 'Kelola Pengguna', 'Staff mitra & akses', 'users', '#DDF3E6', 'var(--ok)'],
+  const items = [['tif', 'Pengajuan TIF', 'Unggah capture hasil', 'table', '#FDEBD7', '#8A4A0B'], ['a-tifst', 'Status Layanan TIF', 'Aktif / Maintenance', 'table', '#FDEBD7', '#8A4A0B'], ['a-param', 'Parameter Produk', 'Rate, biaya, batas usia', 'sliders', '#DCE8F8', 'var(--blue)'], ['a-user', 'Kelola Pengguna', 'Staff mitra & akses', 'users', '#DDF3E6', 'var(--ok)'],
     ['a-sim', 'Data Simulasi', 'Semua simulasi', 'table', '#FDEBD7', '#8A4A0B'], ['a-apr', 'Data Approval Capital', 'Ambil dari calc.capbnk.net', 'check', '#DDF3E6', 'var(--ok)'], ['a-nas', 'Perjalanan Nasabah', 'Berkas sampai cair', 'sync', '#FDEBD7', '#8A4A0B'], ['a-target', 'Target Staff', 'Target nasabah akad per bulan', 'chart', '#DDF3E6', 'var(--ok)'], ['a-backup', 'Cadangan & Penyimpanan', 'Excel bulanan, gambar TIF lama', 'table', '#E2E9F2', 'var(--navy)'], ['a-pcm', 'Pencairan Mitra Capital', 'Nasabah akad, Excel per bulan', 'chart', '#DCE8F8', 'var(--blue)'], ['a-lap', 'Laporan', 'Rekap per bulan', 'chart', '#EDE6F8', '#5B3A99'],
     ['a-tpl', 'Template Cetak', 'Judul, label, biaya', 'print', '#E2E9F2', 'var(--navy)'], ['a-log', 'Log Aktivitas', 'Riwayat perubahan', 'clock', '#FCE4E2', 'var(--bad)'], ['a-upd', 'Update Aplikasi', 'Umumkan versi baru', 'bell', '#E8EEF9', 'var(--blue)'], ['a-cap', 'Pengaturan Capital', 'SAVE otomatis, kode tolak, libur', 'sliders', '#DDF3E6', 'var(--ok)']];
   app(`<header style="background:var(--navy);color:#fff;padding:14px 16px 52px;display:flex;flex-direction:column;gap:12px;box-shadow:inset 0 -4px 0 var(--red)">
@@ -1453,6 +1507,7 @@ function tifRow(t) {
 
 let TIF_TAB = 'all', TIF_Q = '';
 routes.tif = () => {
+  if (isTifBlockedForUser()) { location.hash = '#home'; setTimeout(() => showTifMaintenanceDialog(), 50); return; }
   const refocus = document.activeElement && document.activeElement.id === 'tq';
   const draw = () => {
     const tab = TIF_TAB, q = TIF_Q.toLowerCase(), qd = TIF_Q.replace(/\D/g, '');
@@ -1477,6 +1532,7 @@ routes.tif = () => {
 };
 
 routes['tif-baru'] = () => {
+  if (isTifBlockedForUser()) { location.hash = '#home'; setTimeout(() => showTifMaintenanceDialog(), 50); return; }
   const f = { nama: '', nip: '', nik: '' };
   app(hdr('Pengajuan TIF', 'Isi data nasabah untuk diajukan', 'tif') + `<main><form id="tf2" class="card" novalidate style="gap:12px"><h2>DATA NASABAH</h2>
       <label class="f">Nama nasabah<input name="nama" placeholder="Sesuai KTP" autocomplete="off"></label>
@@ -1493,6 +1549,7 @@ routes['tif-baru'] = () => {
     nw.innerHTML = mirip ? `<div class="note" style="background:#FFF4E5;color:#8A4A0B">Nomor ini terlihat seperti <b>NIK</b> (16 digit). Pastikan yang diisi <b>NIP / No. Taspen</b>, bukan NIK.</div>` : '';
   });
   $('#tsend').onclick = async () => {
+    if (isTifBlockedForUser()) { showTifMaintenanceDialog(); return; }
     const e = [];
     if (f.nama.trim().length < 3) e.push('Nama nasabah wajib diisi.');
     if (!/^\d{8,20}$/.test(f.nip)) e.push('NIP / No. Taspen wajib diisi (8–20 angka).');
@@ -2855,6 +2912,41 @@ routes['a-upd'] = () => {
     try { await db.collection('config').doc('update').set(d); UPD = d; addLog('Parameter', 'Umumkan update aplikasi', ver + (d.wajib ? ' (wajib)' : '')); alertBox('Update ' + ver + ' diumumkan.'); render(true); }
     catch (x) { $('#um').textContent = 'Gagal: ' + errText(x); }
   };
+};
+routes['a-tifst'] = () => {
+  let selMode = isTifMaintenance() ? 'maintenance' : 'aktif';
+  let estVal = TIFST.estimasi || '', msgVal = TIFST.pesan || '';
+  const draw = () => {
+    const maint = selMode === 'maintenance', dis = maint ? '' : 'disabled', opacity = maint ? '1' : '.48';
+    app(hdr('Status Layanan TIF', 'Atur Pengajuan TIF', 'admin') + `<main>
+      <section class="card" style="border-radius:16px"><div class="small b" style="margin-bottom:8px">Mode Layanan Pengajuan TIF</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#F1F5F9;padding:4px;border-radius:12px">
+        <button type="button" id="segTifAktif" class="btn" style="padding:10px;border:0;border-radius:9px;font-size:13px;font-weight:700;background:${!maint ? '#16A34A' : 'transparent'};color:${!maint ? '#fff' : '#475569'}">Aktif</button>
+        <button type="button" id="segTifMaint" class="btn" style="padding:10px;border:0;border-radius:9px;font-size:13px;font-weight:700;background:${maint ? '#8A4A0B' : 'transparent'};color:${maint ? '#fff' : '#475569'}">Maintenance</button></div></section>
+      <section class="card" style="border-radius:16px;opacity:${opacity};transition:opacity .15s">
+        <label class="f">Estimasi Selesai <span class="xs muted">(opsional, maks. 60 karakter)</span><input type="text" id="inpTifEst" maxlength="60" ${dis} placeholder="Contoh: Hari ini pukul 17.00 WIB" value="${esc(estVal)}"></label>
+        <label class="f"><span class="row" style="font-size:12px"><span>Pesan Pemberitahuan ${maint ? '<b style="color:var(--bad)">*</b>' : ''}</span><span id="cntTifMsg">${msgVal.length}/200</span></span><textarea id="inpTifMsg" rows="3" maxlength="200" ${dis} placeholder="Informasi pemeliharaan untuk staf">${esc(msgVal)}</textarea></label>
+        <div class="note">Tetap berjalan normal: Simulasi dan Perjalanan Nasabah</div></section>
+      <button type="button" id="btnSaveTifSt" class="btn" style="width:100%;border-radius:14px">Simpan &amp; umumkan ke staf</button></main>`);
+    $('#segTifAktif').onclick = () => { selMode = 'aktif'; draw(); };
+    $('#segTifMaint').onclick = () => { selMode = 'maintenance'; draw(); };
+    const est = $('#inpTifEst'), msg = $('#inpTifMsg'), count = $('#cntTifMsg');
+    est.oninput = () => { estVal = est.value.slice(0, 60); };
+    msg.oninput = () => { msgVal = msg.value.slice(0, 200); count.textContent = msgVal.length + '/200'; };
+    $('#btnSaveTifSt').onclick = async e => {
+      const cleanEst = (est.value || '').trim().slice(0, 60), cleanMsg = (msg.value || '').trim().slice(0, 200);
+      if (selMode === 'maintenance' && !cleanMsg) { alertBox('Pesan pemberitahuan wajib diisi saat mode Maintenance.'); msg.focus(); return; }
+      const prevMode = isTifMaintenance() ? 'MAINTENANCE' : 'AKTIF', nextMode = maint ? 'MAINTENANCE' : 'AKTIF';
+      const payload = { mode: selMode, estimasi: cleanEst, pesan: cleanMsg, oleh: ME.nama || 'Admin', uid: ME.uid || (auth.currentUser && auth.currentUser.uid) || '', t: Date.now() };
+      const btn = e.currentTarget; btn.disabled = true; btn.textContent = 'Menyimpan...';
+      try {
+        await db.collection('config').doc('tifStatus').set(payload, { merge: true });
+        addLog('TIF', 'Status Pengajuan TIF diubah', `${prevMode} → ${nextMode} · est. ${cleanEst || 'akan diumumkan'} · pesan: ${cleanMsg || '-'}`.slice(0, 300));
+        alertBox('Status Layanan TIF berhasil disimpan & diumumkan.');
+      } catch (x) { alertBox('Gagal menyimpan status TIF: ' + (x.message || x)); }
+      finally { if (document.getElementById('btnSaveTifSt')) { btn.disabled = false; btn.textContent = 'Simpan & umumkan ke staf'; } }
+    };
+  };
+  draw();
 };
 routes['a-cap'] = () => {
   const c = CAPCFG, tg = (id, on, t, d) => `<label class="row" style="gap:12px;align-items:center;cursor:pointer"><span><b class="small">${t}</b><br><span class="xs muted">${d}</span></span><input type="checkbox" id="${id}" ${on ? 'checked' : ''} style="width:22px;height:22px;flex-shrink:0"></label>`;

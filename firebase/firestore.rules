@@ -11,6 +11,10 @@ service cloud.firestore {
     function isActive() { return signedIn() && exists(userPath(request.auth.uid)) && profile().aktif == true; }
     function isAdmin() { return isActive() && profile().role == 'admin'; }
     function setupDone() { return exists(/databases/$(database)/documents/config/setup); }
+    function tifTutup() {
+      return exists(/databases/$(database)/documents/config/tifStatus)
+        && get(/databases/$(database)/documents/config/tifStatus).data.mode == 'maintenance';
+    }
 
     // Penanda bahwa admin pertama sudah dibuat. Boleh dibaca siapa saja
     // agar layar login tahu apakah perlu menampilkan "Buat akun admin pertama".
@@ -90,7 +94,8 @@ service cloud.firestore {
     // mengunggah capture dan mengubah status.
     match /tif/{id} {
       allow read: if isActive() && (resource.data.by == request.auth.uid || isAdmin());
-      allow create: if isActive() && request.resource.data.by == request.auth.uid
+      allow create: if isActive() && (isAdmin() || !tifTutup())
+        && request.resource.data.by == request.auth.uid
         && request.resource.data.status == 'Diproses'
         && request.resource.data.nik is string && request.resource.data.nik.size() == 16;
       allow update: if isAdmin()
