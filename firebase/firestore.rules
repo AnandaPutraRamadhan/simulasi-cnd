@@ -90,6 +90,15 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Indeks NIP pengajuan TIF untuk peringatan NIP ganda lintas staff.
+    // Hanya berisi pengaju, waktu, dan id TIF (tanpa nama/NIK nasabah). Dibaca satu per satu, tidak bisa didaftar staff.
+    match /tifNip/{nip} {
+      allow get: if isActive();
+      allow list, delete: if isAdmin();
+      allow create, update: if request.resource.data.keys().hasOnly(['by', 'byNama', 't', 'tifId'])
+        && (isAdmin() || (isActive() && request.resource.data.by == request.auth.uid));
+    }
+
     // Pengajuan TIF: staff membuat dan melihat miliknya; admin melihat semua,
     // mengunggah capture dan mengubah status.
     match /tif/{id} {

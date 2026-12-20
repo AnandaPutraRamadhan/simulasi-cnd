@@ -75,7 +75,8 @@ label.f input.ro{background:#EEF1F5;color:#4A5A70;border-style:dashed;pointer-ev
 .steps li.ok:not(:last-child)::before{background:var(--ok)}
 .steps i{flex-shrink:0;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700;background:#EEF2F7;color:var(--muted)}
 .steps li.ok i{background:var(--ok);color:#fff}.steps li.cur i{background:var(--blue);color:#fff}.steps li.bad i{background:var(--bad);color:#fff}
-.steps li>span{display:flex;flex-direction:column;gap:1px;padding-top:3px}.steps li b{font-size:13px}.steps li:not(.ok):not(.cur):not(.bad) b{color:var(--muted);font-weight:600}
+.steps li>span{display:flex;flex-direction:column;gap:1px;padding-top:3px}
+.tl li>span{flex:1;min-width:0}.tl .tlh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.tl .tgl{font-size:12px;font-weight:700;color:var(--navy);text-align:right}.tl li:not(.ok) .tgl{color:var(--muted);font-weight:600}.tl li.bad .tgl{color:var(--bad)}.tl .dur{align-self:flex-start;margin-top:3px;font-size:11px;color:var(--muted);background:#EEF2F7;border-radius:8px;padding:1px 7px}.steps li b{font-size:13px}.steps li:not(.ok):not(.cur):not(.bad) b{color:var(--muted);font-weight:600}
 .chip{height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--field);background:#fff;font-size:12px;font-weight:600;cursor:pointer}
 .chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
 .row{display:flex;justify-content:space-between;gap:10px;font-size:14px}
@@ -303,13 +304,23 @@ function startListeners() {
     err => { READY.sims = true; alertBox('Gagal memuat simulasi: ' + err.message); refresh(); }));
   TIF_ERR = '';
   const tq = isAdmin ? db.collection('tif').orderBy('t', 'desc').limit(500) : db.collection('tif').where('by', '==', ME.uid);
-  unsub.push(tq.onSnapshot(snap => { TIF_ERR = ''; const was = READY.tif; TIFS = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.t - a.t); READY.tif = true; if (isAdmin) tifNotify(snap, was); refresh(); },
+  unsub.push(tq.onSnapshot(snap => { TIF_ERR = ''; const was = READY.tif; TIFS = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.t - a.t); READY.tif = true; if (isAdmin) { tifNotify(snap, was); if (!was) tifNipIndex(); } refresh(); },
     err => { READY.tif = true; TIF_ERR = errText(err); refresh(); }));
   if (isAdmin) {
     unsub.push(db.collection('config').doc('mktmap').onSnapshot(d => { MKTMAP = (d.exists && d.data().map) || {}; }, () => {}));
     unsub.push(db.collection('users').onSnapshot(snap => { USERS = snap.docs.map(d => Object.assign({ uid: d.id }, d.data())); refresh(); }, () => {}));
     unsub.push(db.collection('logs').orderBy('t', 'desc').limit(300).onSnapshot(snap => { LOG = snap.docs.map(d => d.data()); refresh(); }, () => {}));
   }
+}
+// Isi indeks tifNip dari TIF yang sudah ada (pengajuan terbaru per NIP), agar peringatan NIP ganda juga berlaku untuk data lama.
+async function tifNipIndex() {
+  if (local.get('tifNipIdx', 0) || !TIFS.length) return;
+  const m = new Map(); TIFS.slice().sort((a, b) => a.t - b.t).forEach(t => t.nip && m.set(t.nip, t));
+  try {
+    const L = [...m.values()];
+    for (let i = 0; i < L.length; i += 400) { const b = db.batch(); L.slice(i, i + 400).forEach(t => b.set(db.collection('tifNip').doc(t.nip), { by: t.by, byNama: t.byNama || userName(t.by) || '', t: t.t, tifId: t.id })); await b.commit(); }
+    local.set('tifNipIdx', 1);
+  } catch (e) { console.warn('indeks NIP:', e); }
 }
 const LIVE = ['nas', 'nasd', 'a-target', 'home', 'riwayat', 'notif', 'admin', 'a-sim', 'a-lap', 'a-log', 'a-user', 'a-tifst', 'hasil', 'jadwal', 'cetak', 'tif', 'tifd', 'a-nas', 'a-nasd'];
 function refresh() { const r = location.hash.replace(/^#\/?/, '').split('/')[0] || 'home'; if (ME && LIVE.includes(r) && !document.querySelector('.sheet')) render(true); }
@@ -1512,9 +1523,35 @@ const hm = d => String(d.getHours()).padStart(2, '0') + '.' + String(d.getMinute
 const wib = ms => { const d = new Date((+ms || 0) + 7 * 3600000); return { tgl: String(d.getUTCDate()).padStart(2, '0') + ' ' + BLN[d.getUTCMonth()] + ' ' + d.getUTCFullYear(), jam: String(d.getUTCHours()).padStart(2, '0') + '.' + String(d.getUTCMinutes()).padStart(2, '0') + ' WIB' }; };
 const dJam = ms => { const w = wib(ms); return w.tgl + ' · ' + w.jam; };
 
+// Deteksi NIP ganda: pengajuan TIF lain dengan NIP (atau NIK) yang sama. Hanya peringatan; pengaju tetap bisa lanjut atau batal.
+// Staff hanya melihat TIF miliknya, jadi pengajuan staff lain dicek lewat indeks tifNip/{nip} (berisi pengaju & waktu, tanpa data nasabah).
+const tifKembar = (id, nip, nik) => TIFS.filter(t => t.id !== id && ((nip && t.nip === nip) || (nik && t.nik === nik))).sort((a, b) => b.t - a.t);
+async function tifCekGanda(nip, nik) {
+  const L = tifKembar(null, nip, nik).map(t => ({ id: t.id, t: t.t, oleh: userName(t.by) || t.byNama || '', nama: t.nama, nip: t.nip, st: stOf(t), buka: true }));
+  try {
+    const x = await Promise.race([db.collection('tifNip').doc(nip).get(), new Promise((_, rej) => setTimeout(() => rej({ code: 'timeout' }), 5000))]);
+    const v = x.exists ? x.data() : null;
+    if (v && v.tifId && !L.some(o => o.id === v.tifId)) L.push({ id: v.tifId, t: v.t, oleh: v.by === ME.uid ? ME.nama : v.byNama || 'staff lain', nip, buka: false });
+  } catch (e) {} // indeks belum ada / offline: cukup cek data di HP
+  return L.sort((a, b) => b.t - a.t);
+}
+const tifGandaList = L => L.map(o => `<div style="display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid #F1D2A6;border-radius:10px;background:#fff">
+  <b class="small">${esc(o.nama || 'NIP ' + o.nip)}</b><span class="xs muted">${o.nama ? 'NIP ' + esc(o.nip) + ' · ' : ''}diajukan ${dJam(o.t)}${o.oleh ? ' · oleh ' + esc(o.oleh) : ''}${o.st ? ' · ' + esc((TIF_ST[o.st] || [, o.st])[1]) : ''}</span>
+  ${o.buka ? `<a class="xs b" href="#tifd/${o.id}">Lihat pengajuan ›</a>` : ''}</div>`).join('');
+function tifGandaSheet(L, nip, onLanjut) {
+  const el = document.createElement('div'); el.className = 'sheet';
+  el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="tgt"><h2 id="tgt" style="margin:0;font-size:17px;color:#8A4A0B">NIP ini sudah pernah diajukan</h2>
+    <span class="small">NIP / No. Taspen <b>${esc(nip)}</b> sudah ada di ${L.length} pengajuan TIF:</span>
+    <div style="display:flex;flex-direction:column;gap:6px;max-height:40vh;overflow:auto">${tifGandaList(L)}</div>
+    <span class="xs muted">Pastikan ini bukan pengajuan dobel. Lanjutkan hanya bila memang perlu diajukan ulang, misalnya data sebelumnya salah.</span>
+    <button class="btn" id="tgb">Batal, jangan ajukan</button><button class="btn out sm" id="tgl">Tetap ajukan</button></div>`;
+  document.body.appendChild(el); const close = () => el.remove();
+  el.addEventListener('click', e => { if (e.target === el) close(); }); $('#tgb').onclick = close;
+  $('#tgl').onclick = () => { close(); onLanjut(); };
+}
 function tifRow(t) {
   return `<a class="item" href="#tifd/${t.id}" style="flex-direction:column;align-items:stretch;gap:6px">
-    <span class="row"><b style="font-size:14px">${esc(t.nama)}</b><span style="display:flex;gap:6px">${ME.role === 'admin' && t.status === 'Diproses' && t.cap && t.cap.submitted ? '<span class="tag t-blu">DI CAPITAL</span>' : ''}${t.tanpaGambar && (t.status === 'Selesai' || t.status === 'Siap') ? '<span class="tag t-pen">DATA SAJA</span>' : ''}${tifTag(stOf(t))}</span></span>
+    <span class="row"><b style="font-size:14px">${esc(t.nama)}</b><span style="display:flex;gap:6px">${ME.role === 'admin' && t.status === 'Diproses' && t.cap && t.cap.submitted ? '<span class="tag t-blu">DI CAPITAL</span>' : ''}${t.tanpaGambar && (t.status === 'Selesai' || t.status === 'Siap') ? '<span class="tag t-pen">DATA SAJA</span>' : ''}${tifKembar(t.id, t.nip).length ? '<span class="tag t-bad">NIP GANDA</span>' : ''}${tifTag(stOf(t))}</span></span>
     <span class="row small"><span class="muted">NIP ${esc(t.nip)}</span><span class="muted" style="flex-shrink:0">${dJam(t.t)}</span></span>
     ${ME.role === 'admin' ? `<span class="xs muted">Diajukan oleh ${esc(userName(t.by) || t.byNama || '-')}</span>` : ''}</a>`;
 }
@@ -1571,6 +1608,12 @@ routes['tif-baru'] = () => {
     ['nama', 'nip', 'nik'].forEach(k => form[k].style.borderColor = e.some(x => x.toLowerCase().includes(k === 'nama' ? 'nama' : k)) ? 'var(--bad)' : '');
     $('#terr').innerHTML = e.map(x => `<div class="warn">${svg('x', 16, 2.4)}<span>${esc(x)}</span></div>`).join('');
     if (e.length) return;
+    const btn = $('#tsend'); btn.disabled = true; btn.textContent = 'Memeriksa NIP…';
+    const ganda = await tifCekGanda(f.nip, f.nik);
+    if (ganda.length) { btn.disabled = false; btn.textContent = 'Ajukan TIF'; return tifGandaSheet(ganda, f.nip, () => kirim(ganda)); }
+    kirim([]);
+  };
+  const kirim = async ganda => {
     const btn = $('#tsend'); btn.disabled = true; btn.textContent = 'Mengirim ke server…';
     const ref = db.collection('tif').doc();
     const d = { t: Date.now(), by: ME.uid, byNama: ME.nama, nama: f.nama.trim().toUpperCase(), nip: f.nip, nik: f.nik, status: 'Diproses', seen: false, catatan: '', files: {} };
@@ -1583,7 +1626,9 @@ routes['tif-baru'] = () => {
       return;
     }
     if (!TIFS.some(x => x.id === ref.id)) TIFS.unshift(Object.assign({ id: ref.id }, d));
+    db.collection('tifNip').doc(d.nip).set({ by: ME.uid, byNama: ME.nama, t: d.t, tifId: ref.id }).catch(() => {});
     addLog('TIF', 'Pengajuan TIF dibuat', d.nama + ' · NIP ' + d.nip);
+    if (ganda.length) addLog('TIF', 'NIP ganda tetap diajukan', d.nama + ' · NIP ' + d.nip + ' · sudah ada ' + ganda.length + ' pengajuan');
     app(hdr('Pengajuan TIF', '', 'tif') + `<main><section class="card" style="align-items:center;text-align:center;padding:22px 16px">
         <span class="circle" style="width:56px;height:56px;background:#DDF3E6;color:var(--ok)">${svg('check', 28, 2.5)}</span>
         <b style="font-size:18px">Pengajuan TIF terkirim</b><span class="small muted">Status: <b style="color:var(--blue2)">Diproses</b> · Anda akan mendapat notifikasi saat hasil tersedia.</span></section>
@@ -1634,6 +1679,7 @@ routes.tifd = id => {
       ${admin ? `<div class="hr"></div><div class="row small"><span class="k">Diajukan oleh</span><span>${esc(userName(t.by) || t.byNama || '-')}</span></div>` : ''}
       ${t.catatan && t.status !== 'Ditolak' ? `<div class="note" style="color:var(--navy)">Catatan admin: ${esc(t.catatan)}</div>` : ''}
     </section>
+    ${tifKembar(t.id, t.nip).length ? `<section class="card" style="gap:8px;background:#FFF4E5;border:1px solid #F1D2A6"><h2 style="color:#8A4A0B">NIP GANDA</h2><span class="small" style="color:#8A4A0B">NIP / No. Taspen ini juga ada di pengajuan lain:</span>${tifGandaList(tifKembar(t.id, t.nip).map(o => ({ id: o.id, t: o.t, oleh: userName(o.by) || o.byNama || '', nama: o.nama, nip: o.nip, st: stOf(o), buka: true })))}</section>` : ''}
     ${t.filesDel ? `<div class="note">Gambar TIF dihapus otomatis pada ${dShort(new Date(t.filesDel))} (lebih dari ${tifKeep()} hari) untuk menghemat penyimpanan. Data teks tetap tersimpan.</div>` : ''}
     ${!admin && stOf(t) === 'Diproses' ? '<div class="note">Pengajuan sedang diproses admin. Hasil (capture Flagging dan Estimasi Manfaat) tampil di sini setelah keduanya diunggah, dan Anda akan mendapat notifikasi.</div>' : ''}
     ${!admin && t.status === 'Ditolak' ? `<div class="warn">${svg('x', 16, 2.4)}<span><b>Pengajuan ditolak.</b> ${esc(t.catatan || '')}</span></div>` : ''}
@@ -2360,7 +2406,6 @@ const DEF_KODE = { PM1: { arti: 'Data pada KTP tidak sesuai dengan KK, SK, buku 
 const KODE = () => Object.assign({}, DEF_KODE, (CAPCFG && CAPCFG.kode) || {});
 const LIBUR = () => new Set((CAPCFG && CAPCFG.libur) || []);
 const NAS_TABS = [['berkas', 'Berkas'], ['bank', 'Proses Bank'], ['approved', 'Approved'], ['proses', 'Proses Cair'], ['cair', 'Cair']];
-const NAS_STEPS = ['TIF', 'Simulasi', 'Berkas diajukan', 'Proses Bank', 'Approved', 'Akad selesai', 'Proses Cair', 'Cair'];
 function nasStage(d) {
   if (d.batal) return 'batal';
   if (tCairOf(d)) return 'cair';
@@ -2519,7 +2564,8 @@ function capSyncResult(r) {
   (r.peng || []).forEach(x => T.set(x.TICKET, { ticket: x.TICKET, nama: get(x, 'NAMA NASABAH'), nik: String(get(x, 'NIK')).replace(/\D/g, ''), taspen: String(get(x, 'NO TASPEN')).replace(/\D/g, ''), lahir: enDate(get(x, 'TANGGAL LAHIR')),
     plafon: parseFloat(String(get(x, 'PLAFON')).replace(/,/g, '')) || 0, tipe: /pra/i.test(get(x, 'TIPE PENSIUN')) ? 'Pra Pensiun' : 'Pensiun', status: String(x.STATUS || '').trim(), tAju: enDate(get(x, 'TANGGAL PENGAJUAN')), mkt: get(x, 'MARKETING') }));
   (APR ? APR.rows : []).forEach(a => { const o = T.get(a.ticket) || { ticket: a.ticket, nama: a.nama, nik: a.nik, taspen: a.taspen, lahir: a.lahir, plafon: a.plafon, tipe: a.tipe, status: 'Approved' }; Object.assign(o, { tApr: a.tApr, mkt: a.mkt || o.mkt, approved: true }); T.set(a.ticket, o); });
-  (PCM ? PCM.rows : []).filter(p => p.tAkad).forEach(p => { const o = T.get(p.ticket) || { ticket: p.ticket, nama: p.nama, plafon: p.plafon, tipe: p.tipe, status: 'Approved', uid0: p.uid }; Object.assign(o, { tAkad: p.tAkad, approved: true, plafon: p.plafon || o.plafon }); if (masked(o.nama)) o.nama = p.nama; T.set(p.ticket, o); });
+  // Report Pencairan juga membawa Tanggal Pengajuan (untuk garis waktu bila tiket tidak ada di Data Pengajuan)
+  (PCM ? PCM.rows : []).filter(p => p.tAkad).forEach(p => { const o = T.get(p.ticket) || { ticket: p.ticket, nama: p.nama, plafon: p.plafon, tipe: p.tipe, status: 'Approved', uid0: p.uid }; Object.assign(o, { tAkad: p.tAkad, approved: true, plafon: p.plafon || o.plafon }); if (!o.tAju && p.tAju) o.tAju = p.tAju; if (masked(o.nama)) o.nama = p.nama; T.set(p.ticket, o); });
   T.forEach(o => { if (!o.mkt && mc[o.ticket] && mc[o.ticket].m) o.mkt = mc[o.ticket].m; });
   // Orang yang sama: NIK di TIF, NIK tiket lama, atau nama + tanggal lahir di simulasi
   const simOf = x => x.simId && SIMS.find(s => s.id === x.simId);
@@ -2627,14 +2673,33 @@ routes['a-mkt'] = () => {
     catch (x) { b.disabled = false; alertBox('Gagal: ' + errText(x)); }
   });
 };
-// Langkah perjalanan (dipakai admin & staff)
-function nasSteps(d) {
-  const t = d.tifId && TIFS.find(x => x.id === d.tifId), s = d.simId && SIMS.find(x => x.id === d.simId), st = nasStage(d), e = cairAuto(d), tc = tCairOf(d);
-  const dt = v => v ? dShort(new Date(v)) : '';
-  const done = [!!t || !!s || !!d.ticket, !!s || !!d.ticket, !!(d.tBerkas || d.ticket), !!d.ticket, !!d.tApr, !!d.tAkad, !!tc, !!tc];
-  const when = [t ? dt(t.t) : '', s ? dt(s.t) : '', dt(d.tBerkas), dt(d.tBank), dt(d.tApr), dt(d.tAkad), e && !tc ? 'cair ' + dShort(e) + ' (7 hari kerja)' : '', dt(tc)];
-  const cur = done.lastIndexOf(true) + 1;
-  return `<ol class="steps">${NAS_STEPS.map((l, i) => { const bad = i === 3 && nasRej(d); const cls = bad ? 'bad' : done[i] ? 'ok' : i === cur && st !== 'batal' ? 'cur' : ''; return `<li class="${cls}"><i>${done[i] && !bad ? svg('check', 12, 3) : bad ? svg('x', 12, 3) : i + 1}</i><span><b>${l}</b>${when[i] ? `<span class="xs muted">${when[i]}</span>` : ''}</span></li>`; }).join('')}</ol>`;
+// Garis waktu per nasabah (admin & staff): Diajukan → Disetujui → Proses Cair → Cair, dengan tanggal tiap tahap.
+// Sumber tanggal: Tanggal Pengajuan Capital (atau berkas diterima admin), Approved, Tanggal Approval Pencairan, tanggal cair.
+const tglJam = v => { const x = new Date(v); return dShort(x) + (x.getHours() || x.getMinutes() ? ' · ' + hm(x) : ''); };
+const hariAntara = (a, b, l) => { const n = Math.round((new Date(b).setHours(0, 0, 0, 0) - new Date(a).setHours(0, 0, 0, 0)) / 864e5); return n <= 0 ? 'di hari yang sama dengan ' + l : n + ' hari setelah ' + l; };
+function nasTimeline(d) {
+  const t = d.tifId && TIFS.find(x => x.id === d.tifId), s = d.simId && SIMS.find(x => x.id === d.simId), st = nasStage(d), rej = nasRej(d), tc = tCairOf(d), e = cairAuto(d), k = KODE();
+  const ks = (d.cap || {}).kode || [];
+  const S = [
+    { l: 'Diajukan', at: d.tBank || d.tBerkas || 0, sub: [t && 'TIF diajukan ' + dJam(t.t), s && 'Simulasi ' + dShort(new Date(s.t)), d.tBerkas && 'Berkas diterima admin ' + dShort(new Date(d.tBerkas)), d.tBank && 'Pengajuan di Capital ' + tglJam(d.tBank) + (d.ticket ? ' · tiket ' + d.ticket : '')], wait: 'Menunggu berkas diajukan' },
+    { l: 'Disetujui', at: d.tApr || 0, sub: [d.tApr && 'Approved bank'], wait: 'Menunggu persetujuan bank', bad: rej && !d.tApr ? 'Ditolak bank' + (ks.length ? ' · ' + ks.join(', ') + (k[ks[0]] ? ' (' + k[ks[0]].arti + ')' : '') : '') : '' },
+    { l: 'Proses Cair', at: d.tAkad || 0, sub: [d.tAkad && 'Approval pencairan di Capital', e && !tc && 'Cair ' + dShort(e) + ' (7 hari kerja)'], wait: 'Menunggu approval pencairan' },
+    { l: 'Cair', at: tc || 0, sub: [tc && (d.tCair ? 'Ditandai cair oleh admin' : '7 hari kerja setelah approval pencairan')], wait: e ? 'Perkiraan ' + dShort(e) : 'Belum cair' }
+  ];
+  // tahap dianggap lewat bila tahap sesudahnya sudah terjadi (tanggalnya bisa saja tidak tercatat)
+  let later = false; for (let i = S.length - 1; i >= 0; i--) { S[i].done = !!S[i].at || later; later = S[i].done; }
+  const cur = S.findIndex(x => !x.done);
+  let prev = 0;
+  const li = S.map((x, i) => {
+    const bad = !!x.bad, cls = bad ? 'bad' : x.done ? 'ok' : i === cur && st !== 'batal' ? 'cur' : '';
+    const tgl = x.at ? tglJam(x.at) : x.done ? 'tanggal tidak tercatat' : bad ? 'ditolak' : '';
+    const dur = x.at && prev ? `<span class="dur">${hariAntara(prev, x.at, S[i - 1].l.toLowerCase())}</span>` : '';
+    if (x.at) prev = x.at; else if (!x.done) prev = 0;
+    const sub = bad ? [x.bad] : x.done ? x.sub.filter(Boolean) : i === cur && st !== 'batal' ? [x.wait].concat(x.sub.filter(Boolean)) : x.sub.filter(Boolean);
+    return `<li class="${cls}"><i>${x.done && !bad ? svg('check', 12, 3) : bad ? svg('x', 12, 3) : i + 1}</i><span><span class="tlh"><b>${x.l}</b><span class="tgl">${esc(tgl)}</span></span>${sub.map(v => `<span class="xs muted"${bad ? ' style="color:var(--bad)"' : ''}>${esc(v)}</span>`).join('')}${dur}</span></li>`;
+  });
+  if (st === 'batal') { const b = (d.ev || []).filter(x => /^Nasabah batal/.test(x.s)).pop(); li.push(`<li class="bad"><i>${svg('x', 12, 3)}</i><span><span class="tlh"><b>Batal</b><span class="tgl">${b ? esc(tglJam(b.t)) : ''}</span></span>${d.batalAlasan ? `<span class="xs" style="color:var(--bad)">${esc(d.batalAlasan)}</span>` : ''}</span></li>`); }
+  return `<ol class="steps tl">${li.join('')}</ol>`;
 }
 function nasKodeCard(d) {
   if (!nasRej(d)) return '';
@@ -2651,7 +2716,7 @@ routes['a-nasd'] = id => {
       <div class="hr"></div>${[['Plafon', d.plafon ? rp(d.plafon) : '-'], ['Tipe', d.tipe || '-'], ['Staff', d.by ? userName(d.by) || '(akun lama)' : 'belum dipasangkan']].map(([k, v]) => `<div class="row small"><span class="k">${k}</span><b>${esc(v)}</b></div>`).join('')}
       ${d.simId ? `<a class="small b" href="#hasil/${d.simId}">Buka simulasi ›</a>` : ''}</section>
     ${nasKodeCard(d)}
-    <section class="card" style="gap:6px"><h2>PERJALANAN</h2>${nasSteps(d)}</section>
+    <section class="card" style="gap:6px"><h2>GARIS WAKTU</h2>${nasTimeline(d)}</section>
     <section class="card" style="gap:8px"><h2>${d.by ? 'GANTI STAFF' : 'PASANGKAN KE STAFF'}</h2>${d.mkt ? `<span class="xs muted">Nama Marketing di Capital: ${esc(d.mkt)}</span>` : ''}<select id="nby" style="height:44px;border:1px solid var(--field);border-radius:10px;padding:0 10px;font:inherit;background:#fff"><option value="">Pilih staff…</option>${staff.map(u => `<option value="${u.uid}"${u.uid === d.by ? ' selected' : ''}>${esc(u.nama)}</option>`).join('')}</select><button class="btn out sm" id="nbyok">${d.by ? 'Simpan staff' : 'Pasangkan'}</button></section>
     <section class="card" style="gap:8px"><h2>TINDAKAN</h2>
       ${st === 'proses' ? '<button class="btn" id="ncair">Tandai sudah cair</button>' : ''}
@@ -2696,11 +2761,23 @@ function nasBerkasWire(s, c) {
       <button class="btn" id="nbok">Simpan</button><button class="btn ghost sm" id="nbc">Batal</button></div>`;
     document.body.appendChild(el); const close = () => el.remove();
     el.addEventListener('click', e => { if (e.target === el) close(); }); $('#nbc').onclick = close;
+    let lanjut = false;
     $('#nbok').onclick = async () => {
       const v = $('#nbd').value, note = $('#nbn').value.trim(); if (!v) return;
       const tif = TIFS.find(t => t.by === s.by && nameKey(t.nama) === nameKey(s.inp.nama));
+      // Nasabah yang sama sudah punya perjalanan aktif (NIP/NIK TIF sama, atau nama + tanggal lahir sama): peringatkan dulu
+      const sama = x => { if (x.batal) return false; const xt = x.tifId && TIFS.find(z => z.id === x.tifId); if (tif && xt && (xt.nip === tif.nip || xt.nik === tif.nik)) return true;
+        if (nameKey(x.nama) !== nameKey(s.inp.nama)) return false; const xs = x.simId && SIMS.find(z => z.id === x.simId); return !(xs && xs.inp && xs.inp.tglLahir && s.inp.tglLahir && xs.inp.tglLahir !== s.inp.tglLahir); };
+      const kembar = NAS.filter(sama);
+      if (kembar.length && !lanjut) {
+        lanjut = true; $('#nbok').textContent = 'Tetap simpan'; $('#nbok').className = 'btn out sm'; $('#nbc').textContent = 'Batal, jangan simpan'; $('#nbc').className = 'btn';
+        $('#nbm').outerHTML = `<div id="nbm" role="alert" style="display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:10px;background:#FFF4E5;color:#8A4A0B"><b class="small">Nasabah ini sudah punya perjalanan aktif${tif ? ' (NIP ' + esc(tif.nip) + ')' : ''}:</b>
+          ${kembar.map(x => `<a class="xs b" href="#a-nasd/${x.id}" style="color:#8A4A0B">${esc(x.nama)} · ${esc({ berkas: 'Berkas', bank: nasRej(x) ? 'Ditolak bank' : 'Proses Bank', approved: 'Approved', proses: 'Proses Cair', cair: 'Cair' }[nasStage(x)] || '')}${x.ticket ? ' · tiket ' + esc(x.ticket) : ''} · staff ${esc(userName(x.by) || 'belum dipasangkan')} ›</a>`).join('')}
+          <span class="xs">Pastikan bukan pengajuan dobel. Tekan Tetap simpan bila memang perjalanan baru.</span></div>`;
+        return;
+      }
       try {
-        const id = await nasWrite(null, { nama: nameKey(s.inp.nama), by: s.by, simId: s.id, tifId: tif ? tif.id : '', plafon: c.plafon, tenor: c.tenor, tipe: c.pra ? 'Pra Pensiun' : 'Pensiun', simVer: s.diubah || s.t, tBerkas: +pd(v), cap: {} }, nasEv('Berkas diajukan' + (note ? ' · ' + note : '')));
+        const id = await nasWrite(null, { nama: nameKey(s.inp.nama), by: s.by, simId: s.id, tifId: tif ? tif.id : '', plafon: c.plafon, tenor: c.tenor, tipe: c.pra ? 'Pra Pensiun' : 'Pensiun', simVer: s.diubah || s.t, tBerkas: +pd(v), cap: {} }, nasEv('Berkas diajukan' + (note ? ' · ' + note : '') + (kembar.length ? ' · tetap disimpan walau sudah ada perjalanan aktif' : '')));
         await lockSim(s.id, id).catch(() => {});
         addLog('TIF', 'Berkas diajukan', s.inp.nama); close(); alertBox('Berkas ditandai diajukan. Simulasi dikunci.'); go('a-nasd/' + id);
       } catch (x) { $('#nbm').textContent = 'Gagal: ' + errText(x); }
@@ -2818,7 +2895,7 @@ routes.nasd = id => {
     ${late ? `<div class="note" style="color:#8A4A0B">${esc(late)}.</div>` : ''}
     ${soon ? `<div class="note" style="color:var(--blue)">${esc(soon)}. Kabari nasabah bahwa dana segera cair.</div>` : ''}
     ${nasKodeCard(d)}
-    <section class="card" style="gap:6px"><h2>PERJALANAN</h2>${nasSteps(d)}</section>
+    <section class="card" style="gap:6px"><h2>GARIS WAKTU</h2>${nasTimeline(d)}</section>
     <section class="card" style="gap:6px">${[['Plafon', d.plafon ? rp(d.plafon) : '-'], ['Tipe', d.tipe || '-']].map(([k, v]) => `<div class="row small"><span class="k">${k}</span><b>${esc(v)}</b></div>`).join('')}${d.simId && SIMS.find(x => x.id === d.simId) ? `<a class="small b" href="#hasil/${d.simId}">Buka simulasi ›</a>` : ''}</section>
     <section class="card" style="gap:6px"><h2>KABAR DARI ADMIN</h2>${(d.ev || []).slice().reverse().map(e => `<div style="display:flex;flex-direction:column;gap:2px;padding:6px 0;border-bottom:1px solid var(--line)"><span class="small" style="color:${e.k === 'rej' ? 'var(--bad)' : e.k === 'ok' ? 'var(--ok)' : 'var(--navy)'}">${esc(e.s)}</span><span class="xs muted">${dShort(new Date(e.t))} ${hm(new Date(e.t))}</span></div>`).join('') || '<span class="small muted">Belum ada.</span>'}</section></main>`);
   nasSeen(d);
