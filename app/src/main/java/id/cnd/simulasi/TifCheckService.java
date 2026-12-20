@@ -223,11 +223,14 @@ public class TifCheckService extends Service {
     // ===== HTTP ke Capital (cookie sesi WebView) =====
     private static String norm(String s) { return s == null ? "" : s.replaceAll("\\s+", "").toUpperCase(Locale.ROOT); }
 
+    // Report TIF di Capital memakai paging (bawaan 10 baris) dan filter NoTas tidak selalu menyaring di server.
+    // NIP diisi di Search tabel (seperti cara manual) supaya baris NIP itu yang dikembalikan Capital.
     private JSONObject findRow(String nip, String mitra) throws Exception {
         String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
         String from = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(System.currentTimeMillis() - 2L * 86400000L));
         String[] cols = {"", "", "ReffId", "NoPensiun", "NamaNasabah", "PerusahaanMitra", "Entitas", "StatusTif", "TMTPensiun", "Gaji", "InstansiJuruBayar", "StatusPersetujuan", "DiajukanOleh", "TanggalDiajukan", "DisetujuiOleh", "DisetujuiTanggal"};
-        StringBuilder b = new StringBuilder("draw=1&start=0&length=100&search%5Bvalue%5D=&search%5Bregex%5D=false&order%5B0%5D%5Bcolumn%5D=13&order%5B0%5D%5Bdir%5D=desc");
+        StringBuilder b = new StringBuilder("draw=1&start=0&length=100&search%5Bvalue%5D=").append(enc(nip))
+            .append("&search%5Bregex%5D=false&order%5B0%5D%5Bcolumn%5D=13&order%5B0%5D%5Bdir%5D=desc");
         for (int i = 0; i < cols.length; i++) {
             String p = "columns%5B" + i + "%5D";
             b.append('&').append(p).append("%5Bdata%5D=").append(enc(cols[i])).append('&').append(p).append("%5Bname%5D=")

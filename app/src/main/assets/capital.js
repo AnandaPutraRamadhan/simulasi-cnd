@@ -106,29 +106,34 @@
     });
   }
   var COLS = [null, null, 'ReffId', 'NoPensiun', 'NamaNasabah', 'PerusahaanMitra', 'Entitas', 'StatusTif', 'TMTPensiun', 'Gaji', 'InstansiJuruBayar', 'StatusPersetujuan', 'DiajukanOleh', 'TanggalDiajukan', 'DisetujuiOleh', 'DisetujuiTanggal'];
+  // Tabel Report TIF di Capital tampil 10 baris per halaman dan filter NoTas tidak selalu menyaring di server,
+  // jadi NIP di baris ke-11 dst dulu tidak terbaca. Sekarang NIP diisi di kotak Search tabel (seperti cara manual),
+  // sehingga baris NIP itu yang dikembalikan Capital.
+  var PAGE = 100;
+  var rowsOf = function (j) { return (j && (j.data || j.Data)) || []; };
   async function reportRows(a, b, nip, mitra) {
     var J = window.jQuery;
-    // Cara utama: pakai tabel DataTables milik halaman (parameter persis seperti tombol LOAD)
+    // Cara utama: pakai tabel DataTables milik halaman (parameter persis seperti tombol LOAD + Search)
     if (J && J.fn && J.fn.dataTable && J('#list-report-request-tif-table').length) {
       J('#TanggalPengajuanStart').val(a); J('#TanggalPengajuanEnd').val(b); J('#NoTas').val(nip);
       var dt = J('#list-report-request-tif-table').DataTable();
+      try { dt.search(nip || ''); dt.order([13, 'desc']); dt.page.len(PAGE); } catch (e) { }
       var json = await new Promise(function (res) {
         var t = setTimeout(function () { res(null); }, 20000);
         dt.one('xhr.dt', function (e, s, j) { clearTimeout(t); res(j || {}); });
-        dt.ajax.reload(null, false);
+        dt.ajax.reload(null, true);
       });
       setTimeout(closeSwal, 300); setTimeout(closeSwal, 900);
       if (json && json.Code === 95) throw { expired: true };
-      if (json) return json.data || json.Data || [];
+      if (json) return rowsOf(json);
     }
-    // Cadangan: kirim permintaan yang sama langsung
-    var d = { draw: 1, start: 0, length: 100, 'search[value]': '', 'search[regex]': 'false', 'order[0][column]': 13, 'order[0][dir]': 'desc', TanggalPengajuanStart: a, TanggalPengajuanEnd: b, NamaDebitur: '', Status: 'All', NoTas: nip, CompanyMitraId: mitra };
+    // Cadangan: kirim permintaan yang sama langsung, NIP di Search
+    var d = { draw: 1, start: 0, length: PAGE, 'search[value]': nip || '', 'search[regex]': 'false', 'order[0][column]': 13, 'order[0][dir]': 'desc', TanggalPengajuanStart: a, TanggalPengajuanEnd: b, NamaDebitur: '', Status: 'All', NoTas: nip, CompanyMitraId: mitra };
     COLS.forEach(function (c, i) {
       d['columns[' + i + '][data]'] = c == null ? '' : c; d['columns[' + i + '][name]'] = ''; d['columns[' + i + '][searchable]'] = 'true';
       d['columns[' + i + '][orderable]'] = c ? 'true' : 'false'; d['columns[' + i + '][search][value]'] = ''; d['columns[' + i + '][search][regex]'] = 'false';
     });
-    var j2 = await post('/Dashboard/TIF/GetDataReportRequest', d);
-    return (j2 && (j2.data || j2.Data)) || [];
+    return rowsOf(await post('/Dashboard/TIF/GetDataReportRequest', d));
   }
   var notFound = function (r) {
     var st = String(r.StatusTif || '').trim(), est = String(r.Gaji || '') + ' ' + String(r.EstimasiTHT || ''), tmt = String(r.TMTPensiun || '').trim();
@@ -139,7 +144,7 @@
     await goView('RPT-TIF', '#list-report-request-tif-table');
     var mitra = ($q('#CompanyMitraId') || {}).value || T.mitra || '';
     var today = new Date(), from = new Date(today.getTime() - (T.days || 0) * 864e5);
-    var tries = T.tries || 14, every = T.every || 15000, noImg = 0, noImgMax = T.noImgAfter || 2;
+    var tries = T.tries || 14, every = T.every || 15000, seenNip = false, noImg = 0, noImgMax = T.noImgAfter || 2;
     // v1.4.3: bila Approved tetapi capture tidak muncul, setelah beberapa cek kembalikan data kolom saja
     var dataOnly = function (mine) {
       return { ok: true, noImg: true, nip: T.nip, reffId: mine.ReffId, statusTif: mine.StatusTif || '', estimasi: mine.Gaji || mine.EstimasiTHT || '', tmt: mine.TMTPensiun || '',
@@ -149,7 +154,8 @@
       var rows = await reportRows(ymd(from), ymd(today), T.nip, mitra);
       var mine = rows.filter(function (r) { return norm(r.NoPensiun) === norm(T.nip); })
         .sort(function (x, y) { return String(y.TanggalDiajukan || '').localeCompare(String(x.TanggalDiajukan || '')); })[0];
-      if (!mine) say('Menunggu data muncul di Report TIF… (cek ' + i + '/' + tries + ')');
+      if (mine) seenNip = true;
+      if (!mine) say('NIP ' + T.nip + ' belum ditemukan lewat Search Report TIF. Menunggu… (cek ' + i + '/' + tries + ')');
       else if (!/approved/i.test(mine.StatusPersetujuan || '')) say('Status Capital: ' + (mine.StatusPersetujuan || '-') + '… (cek ' + i + '/' + tries + ')');
       else {
         var j = await post('/Dashboard/Template/GetDetailViewCaptureTIF', { ReffId: mine.ReffId });
@@ -166,7 +172,7 @@
       }
       if (i < tries) await sleep(every);
     }
-    finish({ ok: false, timeout: true, nip: T.nip });
+    finish({ ok: false, timeout: true, noNip: !seenNip, nip: T.nip });
   }
   // Sudah diajukan hari ini? (mencegah pengajuan ganda bila admin menekan "Ajukan" dua kali)
   async function alreadyToday() {

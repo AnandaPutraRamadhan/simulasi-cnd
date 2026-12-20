@@ -1845,7 +1845,7 @@ async function capTifResult(r, many) {
       else alertBox('Pengajuan ke Capital dibatalkan.');
     } else if (!r.ok) {
       if (r.timeout || r.phase === 'check') await mark();
-      alertBox(r.timeout ? 'Hasil ' + t.nama + ' belum keluar. Tekan "Cek hasil lagi" beberapa saat lagi.' : r.bg ? t.nama + ': ' + (r.err || 'gagal') : 'Capital: ' + (r.err || 'gagal'));
+      alertBox(r.timeout && r.noNip ? 'NIP ' + (r.nip || t.nip) + ' (' + t.nama + ') tidak ditemukan lewat Search Report TIF. Periksa NIP, atau tekan "Cek hasil lagi" beberapa saat lagi.' : r.timeout ? 'Hasil ' + t.nama + ' belum keluar. Tekan "Cek hasil lagi" beberapa saat lagi.' : r.bg ? t.nama + ': ' + (r.err || 'gagal') : 'Capital: ' + (r.err || 'gagal'));
     } else if (r.noImg || r.imgErr || !r.flagImg || !r.estImg) {
       // v1.4.3: gambar TIF tidak tersedia / gagal diunduh → simpan data kolom, admin bisa kirim data saja
       const cap = Object.assign({}, t.cap || {}, tifCapFields(r, now));
