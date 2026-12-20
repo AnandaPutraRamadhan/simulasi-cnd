@@ -2162,7 +2162,7 @@ function capPcmResult(r, stay) {
   const fresh = (r.rows || []).map(x => {
     const g = k => aprGet(x, k), nik = String(g('NIK')).replace(/\D/g, ''), tp = g('TIPE PENSIUN');
     const o = { ticket: x.TICKET, namaCap: g('NAMA NASABAH'), mitra: g('PERUSAHAAN MITRA'), tipe: /pra/i.test(tp) ? 'Pra Pensiun' : 'Pensiun', tipeRaw: tp, stPensiun: g('STATUS PENSIUN'), produk: g('PRODUK'), visit: g('TIPE VISIT'),
-      tenor: parseInt(String(g('TENOR')).replace(/\D/g, ''), 10) || 0, plafon: numC(g('PLAFON')), admin: g('PERSENTASE BIAYA ADMIN'), fee: numC(g('FEE FRONTING')), tAju: ymdt(g('TANGGAL PENGAJUAN')), tKalk: ymdt(g('TANGGAL APPROVAL KALKULATOR')), tAkad: ymdt(g('TANGGAL APPROVAL PENCAIRAN')), kategori: g('KATEGORI PEMBIAYAAN') };
+      tenor: parseInt(String(g('TENOR')).replace(/\D/g, ''), 10) || 0, plafon: numC(g('PLAFON')), admin: g('PERSENTASE BIAYA ADMIN'), fee: numC(g('FEE FRONTING')), tAju: ymdt(g('TANGGAL PENGAJUAN')), tKalk: ymdt(g('TANGGAL APPROVAL KALKULATOR')), tAkad: ymdt(g('TANGGAL APPROVAL PENCAIRAN')) || enDate(g('TANGGAL APPROVAL PENCAIRAN')), kategori: g('KATEGORI PEMBIAYAAN') };
     const t = nik && TIFS.find(z => z.nik === nik);
     o.nama = masked(o.namaCap) && t ? t.nama : o.namaCap;
     const s = pcmStaff(o, nik); o.uid = s ? s.uid : ''; o.src = s ? s.src : '';
@@ -2359,7 +2359,7 @@ const NAS_TABS = [['berkas', 'Berkas'], ['bank', 'Proses Bank'], ['approved', 'A
 const NAS_STEPS = ['TIF', 'Simulasi', 'Berkas diajukan', 'Proses Bank', 'Approved', 'Akad selesai', 'Proses Cair', 'Cair'];
 function nasStage(d) {
   if (d.batal) return 'batal';
-  if (d.tCair) return 'cair';
+  if (tCairOf(d)) return 'cair';
   if (d.tAkad) return 'proses';
   if (d.tApr) return 'approved';
   if (d.ticket) return 'bank';
@@ -2369,12 +2369,17 @@ const nasRej = d => !!(d.cap && d.cap.rej) && nasStage(d) === 'bank';
 const kodeOf = s => [...new Set((String(s || '').toUpperCase().match(/PM\s?\d+/g) || []).map(x => x.replace(/\s/g, '')))];
 // tambah n hari kerja (Senin–Jumat, kecuali libur nasional yang diisi admin)
 function addWork(d, n) { const L = LIBUR(); const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); let k = 0; while (k < n) { x.setDate(x.getDate() + 1); const w = x.getDay(); if (w && w !== 6 && !L.has(iso(x))) k++; } return x; }
-const cairEst = d => d.tAkad ? [addWork(new Date(d.tAkad), 7), addWork(new Date(d.tAkad), 14)] : null;
+// Cair = 7 hari kerja setelah Tanggal Approval Pencairan di web Capital (tAkad), bukan saat data diambil.
+// Tanpa tanggal approval pencairan dari Capital tidak ada cair otomatis; admin tetap bisa menandai manual.
+const CAIR_HARI = 7;
+const cairAuto = d => d.tAkad ? addWork(new Date(d.tAkad), CAIR_HARI) : null;
+// Tanggal cair: tanggal yang ditandai admin, atau otomatis bila sudah lewat 7 hari kerja
+const tCairOf = d => { if (d.tCair) return d.tCair; const a = cairAuto(d); return a && a <= today() ? +a : 0; };
 function nasStatusLine(d) {
   const st = nasStage(d), k = KODE();
   if (st === 'batal') return { t: 'Batal' + (d.batalAlasan ? ' · ' + d.batalAlasan : ''), c: 'var(--muted)' };
-  if (st === 'cair') return { t: 'Sudah cair ' + dShort(new Date(d.tCair)), c: 'var(--ok)' };
-  if (st === 'proses') { const e = cairEst(d); return { t: `Akad ${dShort(new Date(d.tAkad))} · perkiraan cair ${dShort(e[0])} – ${dShort(e[1])}`, c: 'var(--blue)' }; }
+  if (st === 'cair') return { t: d.tCair ? 'Sudah cair ' + dShort(new Date(d.tCair)) : 'Cair ' + dShort(new Date(tCairOf(d))) + ' · 7 hari kerja setelah approval pencairan ' + dShort(new Date(d.tAkad)), c: 'var(--ok)' };
+  if (st === 'proses') return { t: `Approval pencairan ${dShort(new Date(d.tAkad))} · cair ${dShort(cairAuto(d))} (7 hari kerja)`, c: 'var(--blue)' };
   if (st === 'approved') return { t: 'Approved ' + dShort(new Date(d.tApr)) + ' · menunggu akad', c: 'var(--ok)' };
   if (st === 'bank') {
     if (nasRej(d)) { const ks = d.cap.kode || []; return { t: 'Ditolak bank' + (ks.length ? ' · ' + ks.join(', ') + (k[ks[0]] ? ' — ' + k[ks[0]].arti : '') : ''), c: 'var(--bad)' }; }
@@ -2406,7 +2411,7 @@ function nasRow(d) {
   const s = nasStatusLine(d);
   return `<a class="item" href="#${ME.role === 'admin' ? 'a-nasd' : 'nasd'}/${d.id}" style="flex-direction:column;align-items:stretch;gap:5px">
     <span class="row"><b style="font-size:14px">${esc(d.nama)}</b>${nasTag(d)}</span>
-    <span class="row small"><span class="muted">${d.plafon ? rp(d.plafon) : '-'}</span><span class="muted">${d.tUpd ? dShort(new Date(d.tUpd)) : ''}</span></span>
+    <span class="row small"><span class="muted">${d.plafon ? rp(d.plafon) : '-'}</span><span class="muted">${nasStage(d) === 'cair' ? 'cair ' + dShort(new Date(tCairOf(d))) : d.tUpd ? dShort(new Date(d.tUpd)) : ''}</span></span>
     <span class="xs" style="color:${s.c}">${esc(s.t)}</span>
     ${ME.role === 'admin' ? `<span class="xs muted">Staff: ${d.by ? esc(userName(d.by) || '(akun lama)') : '<b style="color:var(--bad)">belum dipasangkan</b>'}</span>` : ''}</a>`;
 }
@@ -2498,9 +2503,9 @@ function capSyncResult(r) {
       if (p.mkt && p.mkt !== d.mkt) quiet.push({ id: d.id, patch: { mkt: p.mkt } });
       return;
     }
-    const st2 = !moveSt ? '' : rejNew ? 'Ditolak bank' + (p.cap.kode.length ? ' · ' + p.cap.kode.join(', ') : '') : b !== a || pindah || baru ? ({ bank: 'Masuk Proses Bank', approved: 'Approved bank', proses: 'Akad selesai, masuk Proses Cair', cair: 'Cair' }[b] || 'Diperbarui') : 'Status bank: ' + p.cap.status;
+    const st2 = !moveSt ? '' : rejNew ? 'Ditolak bank' + (p.cap.kode.length ? ' · ' + p.cap.kode.join(', ') : '') : b !== a || pindah || baru ? ({ bank: 'Masuk Proses Bank', approved: 'Approved bank', proses: 'Akad selesai, masuk Proses Cair', cair: nasStatusLine(nd).t }[b] || 'Diperbarui') : 'Status bank: ' + p.cap.status;
     text = [pindah ? `Pindah tiket ${d.ticket}${d.cap && d.cap.status ? ' (' + d.cap.status + ')' : ''} → ${o.ticket}` : '', dup ? 'Catatan ganda digabung' : '', p.by ? 'Dipasangkan ke ' + (userName(p.by) || '-') : '', st2].filter(Boolean).join(' · ');
-    kind = rejNew ? 'rej' : moveSt && (b === 'approved' || b === 'proses') ? 'ok' : 'info';
+    kind = rejNew ? 'rej' : moveSt && (b === 'approved' || b === 'proses' || b === 'cair') ? 'ok' : 'info';
     changes.push({ id: d.id, nama: d.nama, by: by, from: a, to: b, text, kind, patch: p, del: dup ? dup.id : null, merge: !!(pindah || dup) });
   });
   nasSyncSheet(changes, quiet);
@@ -2559,10 +2564,10 @@ routes['a-mkt'] = () => {
 };
 // Langkah perjalanan (dipakai admin & staff)
 function nasSteps(d) {
-  const t = d.tifId && TIFS.find(x => x.id === d.tifId), s = d.simId && SIMS.find(x => x.id === d.simId), st = nasStage(d), e = cairEst(d);
+  const t = d.tifId && TIFS.find(x => x.id === d.tifId), s = d.simId && SIMS.find(x => x.id === d.simId), st = nasStage(d), e = cairAuto(d), tc = tCairOf(d);
   const dt = v => v ? dShort(new Date(v)) : '';
-  const done = [!!t || !!s || !!d.ticket, !!s || !!d.ticket, !!(d.tBerkas || d.ticket), !!d.ticket, !!d.tApr, !!d.tAkad, !!d.tCair, !!d.tCair];
-  const when = [t ? dt(t.t) : '', s ? dt(s.t) : '', dt(d.tBerkas), dt(d.tBank), dt(d.tApr), dt(d.tAkad), e && !d.tCair ? 'perkiraan ' + dShort(e[0]) + ' – ' + dShort(e[1]) : '', dt(d.tCair)];
+  const done = [!!t || !!s || !!d.ticket, !!s || !!d.ticket, !!(d.tBerkas || d.ticket), !!d.ticket, !!d.tApr, !!d.tAkad, !!tc, !!tc];
+  const when = [t ? dt(t.t) : '', s ? dt(s.t) : '', dt(d.tBerkas), dt(d.tBank), dt(d.tApr), dt(d.tAkad), e && !tc ? 'cair ' + dShort(e) + ' (7 hari kerja)' : '', dt(tc)];
   const cur = done.lastIndexOf(true) + 1;
   return `<ol class="steps">${NAS_STEPS.map((l, i) => { const bad = i === 3 && nasRej(d); const cls = bad ? 'bad' : done[i] ? 'ok' : i === cur && st !== 'batal' ? 'cur' : ''; return `<li class="${cls}"><i>${done[i] && !bad ? svg('check', 12, 3) : bad ? svg('x', 12, 3) : i + 1}</i><span><b>${l}</b>${when[i] ? `<span class="xs muted">${when[i]}</span>` : ''}</span></li>`; }).join('')}</ol>`;
 }
@@ -2812,7 +2817,7 @@ function backupData(mk) {
   const inM = t => t && monKey(new Date(t)) === mk, D = t => t ? new Date(t) : null, nm = uid => userName(uid) || '';
   const sims = SIMS.filter(s => inM(s.t)).sort((a, b) => a.t - b.t).map((s, i) => { const c = calc(s.inp); return [i + 1, D(s.t), s.inp.nama, s.inp.tipe === 'pra' ? 'Pra Pensiun' : 'Pensiun', s.inp.tglLahir, num(s.inp.gaji), num(s.inp.plafon), num(s.inp.tenor), c.terima === undefined ? '' : Math.round(c.terima), s.ok ? 'Bisa diproses' : 'Belum bisa', nm(s.by), D(s.diubah)]; });
   const tifs = TIFS.filter(t => inM(t.t)).sort((a, b) => a.t - b.t).map((t, i) => [i + 1, D(t.t), t.nama, t.nip, (TIF_ST[t.status] || [, t.status])[1], t.catatan || '', (t.cap || {}).statusTif || '', fmtEst((t.cap || {}).estimasi || ''), nm(t.by), t.filesDel ? 'Dihapus otomatis' : t.files && Object.keys(t.files).length ? 'Ada' : '-']);
-  const nas = NAS.filter(d => inM(d.tBerkas) || inM(d.tBank) || inM(d.tApr) || inM(d.tAkad) || inM(d.tCair) || inM(d.tUpd)).sort((a, b) => (a.tBerkas || a.tBank || 0) - (b.tBerkas || b.tBank || 0)).map((d, i) => [i + 1, d.nama, d.ticket || '', { berkas: 'Berkas', bank: nasRej(d) ? 'Ditolak bank' : 'Proses Bank', approved: 'Approved', proses: 'Proses Cair', cair: 'Cair', batal: 'Batal' }[nasStage(d)], (d.cap || {}).status || '', ((d.cap || {}).kode || []).join(', '), d.plafon || '', D(d.tBerkas), D(d.tApr), D(d.tAkad), D(d.tCair), nm(d.by)]);
+  const nas = NAS.filter(d => inM(d.tBerkas) || inM(d.tBank) || inM(d.tApr) || inM(d.tAkad) || inM(tCairOf(d)) || inM(d.tUpd)).sort((a, b) => (a.tBerkas || a.tBank || 0) - (b.tBerkas || b.tBank || 0)).map((d, i) => [i + 1, d.nama, d.ticket || '', { berkas: 'Berkas', bank: nasRej(d) ? 'Ditolak bank' : 'Proses Bank', approved: 'Approved', proses: 'Proses Cair', cair: 'Cair', batal: 'Batal' }[nasStage(d)], (d.cap || {}).status || '', ((d.cap || {}).kode || []).join(', '), d.plafon || '', D(d.tBerkas), D(d.tApr), D(d.tAkad), D(tCairOf(d)), nm(d.by)]);
   return [
     { name: 'Simulasi', rows: sims, heads: [['No', 'n', 6], ['Dibuat', 'd', 17], ['Nama', 't', 24], ['Tipe', 't', 12], ['Tgl Lahir', 't', 12], ['Gaji', 'm', 14], ['Plafon', 'm', 15], ['Tenor', 'n', 8], ['Terima Bersih', 'm', 15], ['Hasil', 't', 13], ['Staff', 't', 18], ['Diedit', 'd', 17]] },
     { name: 'Pengajuan TIF', rows: tifs, heads: [['No', 'n', 6], ['Diajukan', 'd', 17], ['Nama', 't', 24], ['NIP / Taspen', 't', 20], ['Status', 't', 14], ['Catatan', 't', 26], ['Status TIF Capital', 't', 18], ['Estimasi', 't', 34], ['Staff', 't', 18], ['Gambar', 't', 16]] },
@@ -2960,8 +2965,8 @@ routes['a-cap'] = () => {
     <section class="card" style="gap:10px"><h2>KAMUS KODE TOLAK BANK</h2>
       <span class="xs muted">Satu kode per baris: <b>KODE | arti | langkah perbaikan</b>. Kode dikenali dari kolom STATUS Data Pengajuan (contoh PM1). Arti &amp; langkah tampil ke staff.</span>
       <textarea id="ckd" rows="5" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:13px">${esc(Object.entries(KODE()).map(([k, v]) => k + ' | ' + v.arti + ' | ' + (v.langkah || '')).join('\n'))}</textarea></section>
-    <section class="card" style="gap:10px"><h2>LIBUR NASIONAL (PERKIRAAN CAIR)</h2>
-      <span class="xs muted">Proses cair 7–14 hari kerja (Senin–Jumat) setelah akad. Isi tanggal libur, satu per baris, format tahun-bulan-tanggal (contoh 2026-12-25).</span>
+    <section class="card" style="gap:10px"><h2>LIBUR NASIONAL (TANGGAL CAIR)</h2>
+      <span class="xs muted">Nasabah otomatis Cair 7 hari kerja (Senin–Jumat, tanpa libur di bawah) setelah Tanggal Approval Pencairan di web Capital. Isi tanggal libur, satu per baris, format tahun-bulan-tanggal (contoh 2026-12-25).</span>
       <textarea id="clb" rows="4" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:13px" placeholder="2026-12-25">${esc((c.libur || []).join('\n'))}</textarea></section>
     <span class="xs muted" id="cm" role="status"></span>
     <button class="btn" id="cok">Simpan pengaturan</button></main>`);
