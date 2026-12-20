@@ -269,7 +269,7 @@ function tifNotify(snap, was) {
     const fresh = snap.docChanges().filter(ch => ch.type === 'added' && !ch.doc.metadata.hasPendingWrites).map(ch => ch.doc.data()).filter(d => d.status === 'Diproses' && d.by !== ME.uid);
     if (fresh.length) {
       const title = fresh.length === 1 ? 'Pengajuan TIF baru' : fresh.length + ' pengajuan TIF baru';
-      const text = fresh.map(d => (d.nama || '-') + (d.byNama ? ' · dari ' + d.byNama : '')).join('\n');
+      const text = fresh.map(d => (d.nama || '-') + (d.byNama ? ' · dari ' + d.byNama : '') + (d.t ? ' · ' + wib(d.t).jam : '')).join('\n');
       if (document.hidden && window.Android && Android.notifyTif) Android.notifyTif(title, text, (maxT % 100000) | 0);
       else alertBox(title + ': ' + fresh.map(d => d.nama).join(', '));
     }
@@ -1504,11 +1504,14 @@ const tifTag = s => { const x = TIF_ST[s] || TIF_ST.Diproses; return `<span clas
 const tifReady = () => ME && ME.role !== 'admin' ? TIFS.filter(t => t.by === ME.uid && stOf(t) !== 'Diproses' && !t.seen) : [];
 const stamp = d => d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0') + String(d.getSeconds()).padStart(2, '0');
 const hm = d => String(d.getHours()).padStart(2, '0') + '.' + String(d.getMinutes()).padStart(2, '0');
+// Tanggal + jam pengajuan dalam WIB (UTC+7), apa pun zona waktu HP
+const wib = ms => { const d = new Date((+ms || 0) + 7 * 3600000); return { tgl: String(d.getUTCDate()).padStart(2, '0') + ' ' + BLN[d.getUTCMonth()] + ' ' + d.getUTCFullYear(), jam: String(d.getUTCHours()).padStart(2, '0') + '.' + String(d.getUTCMinutes()).padStart(2, '0') + ' WIB' }; };
+const dJam = ms => { const w = wib(ms); return w.tgl + ' · ' + w.jam; };
 
 function tifRow(t) {
   return `<a class="item" href="#tifd/${t.id}" style="flex-direction:column;align-items:stretch;gap:6px">
     <span class="row"><b style="font-size:14px">${esc(t.nama)}</b><span style="display:flex;gap:6px">${ME.role === 'admin' && t.status === 'Diproses' && t.cap && t.cap.submitted ? '<span class="tag t-blu">DI CAPITAL</span>' : ''}${t.tanpaGambar && (t.status === 'Selesai' || t.status === 'Siap') ? '<span class="tag t-pen">DATA SAJA</span>' : ''}${tifTag(stOf(t))}</span></span>
-    <span class="row small"><span class="muted">NIP ${esc(t.nip)}</span><span class="muted">${dShort(new Date(t.t))}</span></span>
+    <span class="row small"><span class="muted">NIP ${esc(t.nip)}</span><span class="muted" style="flex-shrink:0">${dJam(t.t)}</span></span>
     ${ME.role === 'admin' ? `<span class="xs muted">Diajukan oleh ${esc(userName(t.by) || t.byNama || '-')}</span>` : ''}</a>`;
 }
 
@@ -1580,7 +1583,7 @@ routes['tif-baru'] = () => {
     app(hdr('Pengajuan TIF', '', 'tif') + `<main><section class="card" style="align-items:center;text-align:center;padding:22px 16px">
         <span class="circle" style="width:56px;height:56px;background:#DDF3E6;color:var(--ok)">${svg('check', 28, 2.5)}</span>
         <b style="font-size:18px">Pengajuan TIF terkirim</b><span class="small muted">Status: <b style="color:var(--blue2)">Diproses</b> · Anda akan mendapat notifikasi saat hasil tersedia.</span></section>
-      <section class="card" style="gap:8px"><div class="row"><span class="k">Nama nasabah</span><b>${esc(d.nama)}</b></div><div class="hr"></div><div class="row"><span class="k">NIP / No. Taspen</span><b>${esc(d.nip)}</b></div><div class="hr"></div><div class="row"><span class="k">NIK</span><b>${esc(d.nik)}</b></div></section></main>
+      <section class="card" style="gap:8px"><div class="row"><span class="k">Nama nasabah</span><b>${esc(d.nama)}</b></div><div class="hr"></div><div class="row"><span class="k">NIP / No. Taspen</span><b>${esc(d.nip)}</b></div><div class="hr"></div><div class="row"><span class="k">NIK</span><b>${esc(d.nik)}</b></div><div class="hr"></div><div class="row"><span class="k">Jam pengajuan</span><b>${dJam(d.t)}</b></div></section></main>
       <div class="foot"><a class="btn" href="#tifd/${ref.id}">Lihat Status &amp; Hasil TIF</a><a class="btn out sm" href="#tif-baru" onclick="setTimeout(()=>routes['tif-baru'](),0)">Pengajuan TIF Baru</a></div>`);
   };
 };
@@ -1623,7 +1626,8 @@ routes.tifd = id => {
       <div class="row"><span class="k">NIP / No. Taspen</span><b>${esc(t.nip)}</b></div><div class="hr"></div>
       <div class="row"><span class="k">NIK</span><b>${esc(t.nik)}</b></div><div class="hr"></div>
       <div class="row" style="align-items:center"><span class="k">Status</span>${tifTag(stOf(t))}</div>
-      ${admin ? `<div class="hr"></div><div class="row small"><span class="k">Diajukan oleh</span><span>${esc(userName(t.by) || t.byNama || '-')} · ${dShort(new Date(t.t))}</span></div>` : ''}
+      <div class="hr"></div><div class="row"><span class="k">Jam pengajuan</span><b>${dJam(t.t)}</b></div>
+      ${admin ? `<div class="hr"></div><div class="row small"><span class="k">Diajukan oleh</span><span>${esc(userName(t.by) || t.byNama || '-')}</span></div>` : ''}
       ${t.catatan && t.status !== 'Ditolak' ? `<div class="note" style="color:var(--navy)">Catatan admin: ${esc(t.catatan)}</div>` : ''}
     </section>
     ${t.filesDel ? `<div class="note">Gambar TIF dihapus otomatis pada ${dShort(new Date(t.filesDel))} (lebih dari ${tifKeep()} hari) untuk menghemat penyimpanan. Data teks tetap tersimpan.</div>` : ''}
