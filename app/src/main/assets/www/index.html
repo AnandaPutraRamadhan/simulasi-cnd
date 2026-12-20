@@ -115,6 +115,14 @@ label.f input.ro{background:#EEF1F5;color:#4A5A70;border-style:dashed;pointer-ev
 .menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .menu a{background:#fff;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;text-decoration:none;color:var(--navy)}
 .mi{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center}
+.asum{flex-direction:row;padding:12px 6px;gap:0}.asum>div{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}.asum>div+div{border-left:1px solid #EEF2F7}.asum b{font-size:17px;color:var(--navy)}.asum span{font-size:11px;color:var(--muted)}
+.agrp{display:flex;flex-direction:column;gap:6px}.agrp .sec{padding-left:4px}
+.alist{background:#fff;border-radius:14px;display:flex;flex-direction:column;overflow:hidden}
+.alist a{display:flex;align-items:center;gap:12px;padding:0 14px;min-height:52px;text-decoration:none;color:var(--navy)}
+.alist a+a .at{border-top:1px solid #EEF2F7}
+.alist .ai{width:32px;height:32px;border-radius:8px;background:#E8EEF9;color:var(--navy);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.alist .at{flex:1;font-size:15px;font-weight:600;align-self:stretch;display:flex;align-items:center;gap:8px;padding-right:14px;margin-right:-14px}
+.alist a:active{background:#F4F7FB}
 table.sch{width:100%;border-collapse:collapse;font-size:12px}
 table.sch th{position:sticky;top:76px;background:var(--navy);color:#fff;font-weight:600;padding:8px 6px;text-align:right}
 table.sch th:first-child,table.sch td:first-child{text-align:left}
@@ -1128,16 +1136,16 @@ routes.profil = () => {
 
 /* ---------- admin ---------- */
 routes.admin = () => {
-  const items = [['tif', 'Pengajuan TIF', 'Unggah capture hasil', 'table', '#FDEBD7', '#8A4A0B'], ['a-tifst', 'Status Layanan TIF', 'Aktif / Maintenance', 'table', '#FDEBD7', '#8A4A0B'], ['a-param', 'Parameter Produk', 'Rate, biaya, batas usia', 'sliders', '#DCE8F8', 'var(--blue)'], ['a-user', 'Kelola Pengguna', 'Staff mitra & akses', 'users', '#DDF3E6', 'var(--ok)'],
-    ['a-sim', 'Data Simulasi', 'Semua simulasi', 'table', '#FDEBD7', '#8A4A0B'], ['a-apr', 'Data Approval Capital', 'Ambil dari calc.capbnk.net', 'check', '#DDF3E6', 'var(--ok)'], ['a-nas', 'Perjalanan Nasabah', 'Berkas sampai cair', 'sync', '#FDEBD7', '#8A4A0B'], ['a-target', 'Target Staff', 'Target nasabah akad per bulan', 'chart', '#DDF3E6', 'var(--ok)'], ['a-backup', 'Cadangan & Penyimpanan', 'Excel bulanan, gambar TIF lama', 'table', '#E2E9F2', 'var(--navy)'], ['a-pcm', 'Pencairan Mitra Capital', 'Nasabah akad, Excel per bulan', 'chart', '#DCE8F8', 'var(--blue)'], ['a-lap', 'Laporan', 'Rekap per bulan', 'chart', '#EDE6F8', '#5B3A99'],
-    ['a-tpl', 'Template Cetak', 'Judul, label, biaya', 'print', '#E2E9F2', 'var(--navy)'], ['a-log', 'Log Aktivitas', 'Riwayat perubahan', 'clock', '#FCE4E2', 'var(--bad)'], ['a-upd', 'Update Aplikasi', 'Umumkan versi baru', 'bell', '#E8EEF9', 'var(--blue)'], ['a-cap', 'Pengaturan Capital', 'SAVE otomatis, kode tolak, libur', 'sliders', '#DDF3E6', 'var(--ok)']];
-  app(`<header style="background:var(--navy);color:#fff;padding:14px 16px 52px;display:flex;flex-direction:column;gap:12px;box-shadow:inset 0 -4px 0 var(--red)">
-      <div style="display:flex;justify-content:space-between;align-items:center"><a class="ibtn soft" href="#profil" aria-label="Kembali">${svg('back')}</a><span class="tag" style="background:var(--red);color:#fff;font-size:11px;padding:5px 10px">ADMIN</span></div>
-      <div><h1 style="margin:0;font-size:20px">Panel Admin</h1><div class="small" style="color:#C3CEDF">Kelola produk, pengguna &amp; data simulasi</div></div></header>
-    <main style="margin-top:-36px">
-      <div class="g3"><div class="kpi" style="box-shadow:0 4px 14px rgba(3,27,63,.1)"><span class="l">Pengguna aktif</span><span class="v">${USERS.length ? USERS.filter(u => u.aktif).length : '…'}</span></div><div class="kpi" style="box-shadow:0 4px 14px rgba(3,27,63,.1)"><span class="l">Simulasi</span><span class="v">${SIMS.length}</span></div><div class="kpi" style="box-shadow:0 4px 14px rgba(3,27,63,.1)"><span class="l">Plafon</span><span class="v">${jt(SIMS.reduce((a, s) => a + num(s.inp.plafon), 0))}</span></div></div>
-      <div class="sec" style="color:var(--navy);font-size:14px;font-weight:700">Menu Admin</div>
-      <nav class="menu" aria-label="Menu admin">${items.map(([h, t, s, i, bg, fg]) => `<a href="#${h}"><span class="mi" style="background:${bg};color:${fg}">${svg(i)}</span><span><b style="display:block;font-size:14px">${t}</b><span class="xs muted">${s}</span></span></a>`).join('')}</nav>
+  // Menu admin dikelompokkan per kegunaan: daftar sederhana, satu warna ikon, tanpa kartu warna-warni.
+  const groups = [
+    ['Pekerjaan harian', [['tif', 'Pengajuan TIF', 'table'], ['a-nas', 'Perjalanan Nasabah', 'sync'], ['a-apr', 'Data Approval Capital', 'check'], ['a-pcm', 'Pencairan Mitra Capital', 'chart']]],
+    ['Data & laporan', [['a-sim', 'Data Simulasi', 'table'], ['a-lap', 'Laporan', 'chart'], ['a-target', 'Target Staff', 'chart'], ['a-log', 'Log Aktivitas', 'clock'], ['a-backup', 'Cadangan & Penyimpanan', 'table']]],
+    ['Pengaturan', [['a-param', 'Parameter Produk', 'sliders'], ['a-tpl', 'Template Cetak', 'print'], ['a-cap', 'Pengaturan Capital', 'sliders'], ['a-tifst', 'Status Layanan TIF', 'table']]],
+    ['Akun & aplikasi', [['a-user', 'Kelola Pengguna', 'users'], ['a-upd', 'Update Aplikasi', 'bell']]]];
+  const chev = svg('back', 18).replace('<svg ', '<svg style="transform:rotate(180deg);color:#B4BFCE;flex-shrink:0" ');
+  app(hdr('Panel Admin', 'Kelola aplikasi CND', 'profil') + `<main>
+      <section class="card asum" aria-label="Ringkasan"><div><b>${USERS.length ? USERS.filter(u => u.aktif).length : '…'}</b><span>Pengguna aktif</span></div><div><b>${SIMS.length}</b><span>Simulasi</span></div><div><b>${jt(SIMS.reduce((a, s) => a + num(s.inp.plafon), 0))}</b><span>Total plafon</span></div></section>
+      ${groups.map(([g, list]) => `<section class="agrp"><div class="sec">${g.toUpperCase()}</div><nav class="alist" aria-label="${g}">${list.map(([h, t, i]) => `<a href="#${h}"><span class="ai">${svg(i, 18)}</span><span class="at"><span style="flex:1">${t}</span>${chev}</span></a>`).join('')}</nav></section>`).join('')}
       <div class="note">Perubahan parameter berlaku untuk simulasi baru dan saat simulasi dibuka ulang.</div></main>${nav('')}`);
 };
 routes['a-param'] = () => {
