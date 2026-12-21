@@ -94,6 +94,8 @@ label.f input.ro{background:#EEF1F5;color:#4A5A70;border-style:dashed;pointer-ev
 .hero.bad{background:var(--bad)}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;background:rgba(255,255,255,.16);border-radius:999px;padding:4px 10px;align-self:flex-start}
 .note{font-size:12px;color:var(--muted);background:#EEF3FA;border-radius:8px;padding:8px 10px;line-height:1.45}
+.tifm{display:inline-block;font-size:10px;font-weight:700;background:#DCE8FB;color:var(--blue);border-radius:999px;padding:1px 6px;margin-left:6px;vertical-align:1px;letter-spacing:.03em}
+.tifm[hidden]{display:none}
 .warn{font-size:13px;color:#8F1016;background:#FDF1F0;border-radius:10px;padding:9px 10px;line-height:1.4;display:flex;gap:8px}
 .sheet{position:fixed;inset:0;background:rgba(3,27,63,.55);display:flex;align-items:flex-end;justify-content:center;z-index:50}
 .sheet>div{background:#fff;width:100%;max-width:480px;border-radius:22px 22px 0 0;padding:22px 20px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;max-height:92vh;max-height:92dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
@@ -717,6 +719,10 @@ routes.input = arg => {
   if (f.tmt) { const t0 = pd(f.tmt); if (t0 && t0.getDate() !== 1) f.tmt = iso(new Date(t0.getFullYear(), t0.getMonth(), 1)); }
   if (!f.graceMode) f.graceMode = f.tipe === 'pra' && arg && num(f.grace) === 0 ? 'nol' : 'auto';
   const money = k => `<input name="${k}" inputmode="numeric" value="${f[k] ? 'Rp ' + nf(num(f[k])) : ''}" placeholder="Rp 0" data-money>`;
+  // Tanda TIF: tampil selama isian masih sama dengan data dari hasil TIF, hilang bila diubah marketing
+  const tifSame = k => !!(f._tif && f._tif.v && f._tif.v[k] && String(f[k]) === String(f._tif.v[k]));
+  const tifMark = k => f._tif && f._tif.v && f._tif.v[k] ? `<span class="tifm" data-tk="${k}"${tifSame(k) ? '' : ' hidden'}>${k === 'tglLahir' ? 'NIP' : 'TIF'}</span>` : '';
+  let fokusTenor = !editId && !!f._tif && !f.tenor;
   let drawn = false;
   const draw = () => {
     // Gambar ulang form (mis. ganti Pensiun/Pra Pensiun atau pilihan grace) tanpa animasi dan tanpa layar melompat
@@ -724,16 +730,17 @@ routes.input = arg => {
     if (drawn && ap) ap.classList.remove('enter', 'back');
     app(hdr(editId ? 'Edit Simulasi' : 'Simulasi Kredit Pensiun', editId ? (src.inp.nama || '-') : T.versi + ' · Fronting', editId ? 'hasil/' + editId : 'home') + `<main>
       ${editId ? `<div class="note" style="color:var(--navy);display:flex;gap:8px;align-items:center">${svg('edit', 16)}<span>Mengedit simulasi tersimpan. Menyimpan akan <b>mengganti</b> data lama di Riwayat. Tanggal pengajuan memakai hari ini.</span></div>` : ''}
+      ${!editId && f._tif ? `<div class="note" style="color:var(--navy);display:flex;gap:8px;align-items:flex-start;background:#E6F0FF">${svg('check', 16)}<span>Diisi dari <a href="#tifd/${esc(f._tif.id)}"><b>hasil TIF ${esc(f._tif.nama)}</b></a>. Data bertanda <span class="tifm">TIF</span> boleh diubah bila berbeda dengan dokumen.${f._tif.v.tglLahir ? '' : ' <b>Tanggal lahir tidak terbaca dari NIP, isi manual.</b>'}${f._tif.v.gaji ? '' : ' <b>Estimasi manfaat kosong, isi gaji manual.</b>'}</span></div>` : ''}
       <div class="seg" role="radiogroup" aria-label="Tipe pensiun"><button type="button" role="radio" data-t="pen" class="${f.tipe === 'pen' ? 'on' : ''}" aria-checked="${f.tipe === 'pen'}">Pensiun</button><button type="button" role="radio" data-t="pra" class="${f.tipe === 'pra' ? 'on' : ''}" aria-checked="${f.tipe === 'pra'}">Pra Pensiun</button></div>
       <form id="inf" style="display:flex;flex-direction:column;gap:12px">
       <section class="card"><h2>DATA NASABAH</h2>
-        <label class="f">Nama debitur<input name="nama" value="${esc(f.nama)}" autocomplete="off"></label>
+        <label class="f"><span>Nama debitur${tifMark('nama')}</span><input name="nama" value="${esc(f.nama)}" autocomplete="off"></label>
         ${dmyField('tglLahir', 'Tanggal lahir', f.tglLahir, '')}
         ${f.tipe === 'pra' ? dmyField('tmt', 'TMT pensiun', f.tmt, '') : ''}
         ${dmyField('tglAju', 'Tanggal pengajuan', f.tglAju, '')}
       </section>
       <section class="card"><h2>PINJAMAN</h2>
-        <label class="f">Gaji per bulan${money('gaji')}</label>
+        <label class="f"><span>Gaji per bulan${tifMark('gaji')}</span>${money('gaji')}</label>
         <div style="display:flex;flex-direction:column;gap:6px"><label class="f">Plafon yang diajukan${money('plafon')}</label><div class="pmx" id="pmx" aria-live="polite"></div></div>
         <div class="${f.tipe === 'pra' && P.graceOn ? 'g3' : 'g2'}"><label class="f">Tenor (bln)<input name="tenor" inputmode="numeric" value="${esc(f.tenor)}"></label><label class="f">Blokir (bln)<input name="blokir" value="${esc(f.blokir)}" readonly tabindex="-1" class="ro" aria-readonly="true"></label>${f.tipe === 'pra' && P.graceOn ? `<label class="f">Grace (bln)<input name="grace" value="${esc(f.grace)}" readonly tabindex="-1" class="ro" aria-readonly="true"></label>` : ''}</div>
         ${f.tipe === 'pra' && P.graceOn ? `<div style="display:flex;flex-direction:column;gap:6px"><span class="xs muted" style="font-weight:600">Pilihan grace</span><div class="seg" role="radiogroup" aria-label="Pilihan grace"><button type="button" role="radio" data-gm="auto" class="${f.graceMode !== 'nol' ? 'on' : ''}" aria-checked="${f.graceMode !== 'nol'}">Otomatis (s.d. TMT)</button><button type="button" role="radio" data-gm="nol" class="${f.graceMode === 'nol' ? 'on' : ''}" aria-checked="${f.graceMode === 'nol'}">Tanpa grace (0)</button></div></div>` : ''}
@@ -741,6 +748,8 @@ routes.input = arg => {
         <div class="note" id="live"></div>
       </section></form></main>
       <div class="foot"><button class="btn" id="hit">Hitung Simulasi</button></div>`);
+    ['tglLahir', 'tmt'].forEach(k => { const r = document.querySelector('#r-' + k + ' > span'); if (r) r.insertAdjacentHTML('beforeend', tifMark(k)); });
+    if (fokusTenor && !drawn) { fokusTenor = false; setTimeout(() => { const t = document.querySelector('#inf [name=tenor]'); if (t) { t.focus(); t.scrollIntoView({ block: 'center' }); } }, 350); }
     document.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { f.tipe = b.dataset.t; DRAFT = f; save(); draw(); });
     document.querySelectorAll('.seg button[data-gm]').forEach(b => b.onclick = () => { f.graceMode = b.dataset.gm; DRAFT = f; save(); draw(); });
     const form = $('#inf');
@@ -784,6 +793,7 @@ routes.input = arg => {
       }
       if (f.tipe === 'pra' && P.graceOn) bits.push(f.graceMode === 'nol' ? 'Tanpa grace (0 bln): angsuran penuh sejak bulan pertama' : tmt && req && tmt > req ? `Grace otomatis ${g} bln (maks ${gMaks} bln)` : `Grace terisi otomatis dari TMT pensiun (maks ${gMaks} bln)`);
       $('#live').textContent = bits.join(' · ');
+      document.querySelectorAll('[data-tk]').forEach(m => { m.hidden = !tifSame(m.dataset.tk); });
     };
     live();
     $('#hit').onclick = () => sheet(f);
@@ -1638,6 +1648,30 @@ routes['tif-baru'] = () => {
 };
 
 let TIF_FILE_UNSUB = null, TIF_FILE_DATA = {}, TIF_FILE_FOR = null;
+// Simulasi dengan hasil TIF: nama, gaji (estimasi manfaat), TMT, dan tanggal lahir (8 angka pertama NIP = TTTTBBHH) diisi otomatis.
+// Plafon tidak ada di TIF: marketing memakai kotak Plafon maksimal atau mengetik sendiri. Semua isian tetap boleh diubah.
+const tifLahir = nip => {
+  const m = String(nip || '').match(/^(\d{4})(\d{2})(\d{2})\d{10}$/); if (!m) return '';
+  const d = new Date(+m[1], +m[2] - 1, +m[3]);
+  return d.getMonth() === +m[2] - 1 && d.getDate() === +m[3] && +m[1] >= 1930 && d < today() ? iso(d) : '';
+};
+const tifTmt = s => {
+  s = String(s || '').trim(); if (!s) return null; let m;
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return new Date(+m[1], +m[2] - 1, 1);
+  if ((m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/))) return new Date(+m[3], +m[2] - 1, 1);
+  if ((m = s.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/))) { const b = m[2].slice(0, 3).toLowerCase(), i = ['jan', 'feb', 'mar', 'apr', 'mei', 'jun', 'jul', 'agu', 'sep', 'okt', 'nov', 'des'].indexOf(b === 'may' ? 'mei' : b === 'aug' ? 'agu' : b === 'oct' ? 'okt' : b === 'dec' ? 'des' : b); if (i >= 0) return new Date(+m[3], i, 1); }
+  return null;
+};
+const tifGaji = s => { const m = String(s || '').match(/\d[\d.,]{3,}/); return m ? (+m[0].replace(/[.,](\d{2}|\d{4})$/, '').replace(/[.,]/g, '') || 0) : 0; };
+function simDariTif(t) {
+  const c = t.cap || {}, tmt = tifTmt(c.tmt), gaji = tifGaji(c.estimasi), lahir = tifLahir(t.nip);
+  const pra = !!(tmt && tmt > today());
+  const v = { nama: t.nama || '', gaji: gaji ? String(gaji) : '', tglLahir: lahir, tmt: tmt ? iso(tmt) : '' };
+  DRAFT = { tipe: pra ? 'pra' : 'pen', nama: v.nama, tglAju: iso(today()), tglLahir: lahir, tmt: pra ? v.tmt : '', gaji: v.gaji, plafon: '', tenor: '', blokir: String(P.blokirDefault), grace: '0', graceMode: 'auto', pelunasan: '0',
+    _tif: { id: t.id, nama: t.nama || '', v } };
+  save(); addLog('Simulasi', 'Simulasi dari hasil TIF', (t.nama || '-') + ' · NIP ' + (t.nip || '-'));
+  go('input');
+}
 routes.tifd = id => {
   const t = TIFS.find(x => x.id === id);
   if (!t) { if (!READY.tif) return splash('Memuat data…'); return go('tif'); }
@@ -1683,6 +1717,7 @@ routes.tifd = id => {
     ${t.filesDel ? `<div class="note">Gambar TIF dihapus otomatis pada ${dShort(new Date(t.filesDel))} (lebih dari ${tifKeep()} hari) untuk menghemat penyimpanan. Data teks tetap tersimpan.</div>` : ''}
     ${!admin && stOf(t) === 'Diproses' ? '<div class="note">Pengajuan sedang diproses admin. Hasil (capture Flagging dan Estimasi Manfaat) tampil di sini setelah keduanya diunggah, dan Anda akan mendapat notifikasi.</div>' : ''}
     ${!admin && t.status === 'Ditolak' ? `<div class="warn">${svg('x', 16, 2.4)}<span><b>Pengajuan ditolak.</b> ${esc(t.catatan || '')}</span></div>` : ''}
+    ${t.status === 'Selesai' && (t.cap || {}).estimasi ? `<div style="display:flex;flex-direction:column;gap:6px"><button class="btn" id="tsim">${svg('calc', 20)} Simulasi dengan hasil TIF</button><span class="xs muted" style="text-align:center">Nama, tanggal lahir, TMT dan gaji terisi otomatis. Tinggal pilih tenor.</span></div>` : ''}
     ${!admin && canSee && tifDataRows(t.cap || {}).length ? `<section class="card" style="gap:8px"><h2>DATA TIF DARI CAPITAL</h2>${tifDataRows(t.cap).map(([k, v]) => `<div class="row small" style="gap:12px;align-items:flex-start"><span class="k" style="flex-shrink:0">${k}</span><b style="text-align:right">${esc(v)}</b></div>`).join('')}
       ${t.cap.manual ? '<span class="xs muted">Sebagian data diisi admin.</span>' : ''}<button class="btn out sm" id="tshare">${svg('share', 18)} Bagikan data</button></section>` : ''}
     ${canSee && t.tanpaGambar && !have.length ? `<div class="note">Gambar TIF tidak tersedia di Capital${admin ? '' : '. Gunakan data di atas; gambar akan muncul di sini bila admin berhasil mengambilnya belakangan'}.</div>` + (admin ? files.map(card).join('') : '') : canSee ? files.map(card).join('') : ''}
@@ -1693,6 +1728,7 @@ routes.tifd = id => {
   document.querySelectorAll('[data-save]').forEach(b => b.onclick = () => saveImage(TIF_FILE_DATA[b.dataset.save]));
   const sh = $('#shall'); if (sh) sh.onclick = () => shareImages(have.map(x => x.f), t);
   const tsh = $('#tshare'); if (tsh) tsh.onclick = () => tifShareData(t);
+  const tsm = $('#tsim'); if (tsm) tsm.onclick = () => simDariTif(t);
   document.querySelectorAll('[data-up]').forEach(inp => inp.onchange = () => uploadTif(t, inp.dataset.up, inp.files[0]));
   // Ditolak: admin cukup mengetik alasan lalu menekan tombol tolak
   if (admin) wireTifAdmin(t);
