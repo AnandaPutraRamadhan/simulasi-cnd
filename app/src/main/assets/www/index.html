@@ -223,7 +223,7 @@ async function loginEmail(uname) {
   try { const d = await db.collection('logins').doc(uname).get({ source: 'server' }); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
   return toEmail(uname);
 }
-const APP_VERSION = '1.4.6';
+const APP_VERSION = '1.4.7';
 const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
 const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true, graceMaks: 48 };
@@ -366,6 +366,7 @@ const ic = {
   share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
   sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>', users: '<circle cx="9" cy="8" r="4"/><path d="M2 21c1-4 4-6 7-6s6 2 7 6M17 4a4 4 0 0 1 0 8M22 21c-.5-2.5-2-4.3-4-5.2"/>',
   sync: '<path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M3 21v-5h5"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/>',
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>', plus: '<path d="M12 5v14M5 12h14"/>', table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>'
 };
 const svg = (k, s = 20, w = 2) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic[k]}</svg>`;
@@ -665,7 +666,7 @@ routes.home = () => {
   app(`<header style="background:var(--navy);color:#fff;padding:14px 16px 56px;display:flex;flex-direction:column;gap:14px;box-shadow:inset 0 -4px 0 var(--red)">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <div style="display:flex;flex-direction:column;gap:1px"><b style="font-size:15px;letter-spacing:.2px">Simulasi CND <span style="color:#FF8A8A">x</span> Capital</b><span class="xs" style="color:#9FB2CC">Portal Mitra Bank Capital</span></div>
-        <a class="ibtn soft" href="#notif" aria-label="Notifikasi, ${pc} perlu ditindaklanjuti">${svg('bell')}${pc ? `<span class="badge" aria-hidden="true">${pc}</span>` : ''}</a>
+        <span style="display:flex;gap:8px"><a class="ibtn soft" href="#bantuan" aria-label="Bantuan">${svg('help')}</a><a class="ibtn soft" href="#notif" aria-label="Notifikasi, ${pc} perlu ditindaklanjuti">${svg('bell')}${pc ? `<span class="badge" aria-hidden="true">${pc}</span>` : ''}</a></span>
       </div>
       <div style="display:flex;align-items:center;gap:12px"><a href="#profil" aria-label="Profil" style="text-decoration:none">${avatar(u, 46, 'border:2px solid rgba(255,255,255,.7);background:rgba(255,255,255,.15);color:#fff')}</a><div><div style="font-size:20px;font-weight:700">Halo, ${esc(u.nama.split(' ')[0])}</div><div class="small" style="color:#C3CEDF">${u.role === 'admin' ? 'Admin' : 'Staff Mitra'}</div></div></div>
     </header>
@@ -1067,6 +1068,57 @@ routes.riwayat = () => {
   draw();
 };
 
+/* ---------- Bantuan ---------- */
+const WA_ADMIN = 'https://wa.me/6281382334405';
+const BANTUAN_LANGKAH = [
+  ['Buka Simulasi Baru', 'Di Beranda, tekan kotak biru <b>Simulasi Baru</b>. Pilih jenis nasabah: Pensiun atau Pra Pensiun.'],
+  ['Isi data nasabah', 'Ketik nama debitur, atur tanggal lahir, lalu isi gaji per bulan.'],
+  ['Isi plafon dan tenor', 'Ketik plafon yang diajukan, atau tekan <b>Pakai maksimal</b>. Isi tenor (bulan).'],
+  ['Tekan Hitung Simulasi', 'Tombol biru di bawah layar.'],
+  ['Baca hasilnya', 'Lihat <b>Terima Bersih</b>, angsuran, dan tenor. Buka rincian biaya bila perlu.'],
+  ['Cetak atau bagikan', 'Tekan <b>Cetak / Bagikan</b> untuk memberikan hasil ke nasabah.']
+];
+const BANTUAN_FAQ = [
+  ['Kenapa NIP tidak ketemu?', 'Periksa lagi 18 digit NIP tanpa spasi. Bila tetap tidak ketemu, kemungkinan data nasabah belum masuk di Capital. Hubungi admin dengan menyebut nama dan NIP.'],
+  ['Kapan nasabah cair?', 'Setelah status berubah menjadi <b>Proses Cair</b>, dana cair dalam 7 hari kerja setelah tanggal approval pencairan di Capital.'],
+  ['Kenapa pengajuan ditolak?', 'Alasan penolakan dari bank bisa dilihat di detail nasabah, pada status <b>Ditolak</b>. Bila masih kurang jelas, hubungi admin dengan menyebut nama nasabah.'],
+  ['Kenapa plafon lebih kecil dari yang diajukan?', 'Hubungi admin dengan menyebut nama nasabah dan plafon yang diajukan, agar bisa dicek bersama.'],
+  ['Bagaimana kalau salah isi data?', 'Hubungi admin dengan menyebut nama nasabah dan data yang perlu diperbaiki.']
+];
+const BANTUAN_STATUS = [
+  ['Diajukan', 'Berkas sudah dikirim dan menunggu dicek bank.'],
+  ['Disetujui', 'Bank menyetujui. Atur jadwal tanda tangan akad dengan nasabah.'],
+  ['Proses Cair', 'Akad selesai, dana sedang diproses. Kurang lebih 7 hari kerja.'],
+  ['Cair', 'Dana sudah masuk ke rekening nasabah.'],
+  ['Ditolak', 'Pengajuan tidak disetujui. Lihat alasannya di detail nasabah.']
+];
+const BANTUAN_BERKAS = {
+  pensiun: ['Persyaratan Pengajuan Kredit Pensiun', [
+    ['A. Dokumen Identitas', ['KTP cadeb', 'KTP pasangan', 'Kartu Keluarga (KK)', 'Surat Nikah / Kematian / Cerai', 'NPWP']],
+    ['B. Dokumen Kepegawaian', ['Kartu Identitas Pensiun', 'SK Pensiun', 'Bukti berhasil Otentikasi']],
+    ['C. Bukti Penghasilan', ['Rekening koran / mutasi rekening gaji 3 bulan terakhir', 'Cover buku tabungan rekening bank pembayaran gaji', 'Rincian gaji pensiun']]]],
+  pra: ['Persyaratan Pengajuan Kredit Pra Pensiun', [
+    ['A. Dokumen Identitas', ['KTP cadeb', 'KTP pasangan', 'Kartu Keluarga (KK)', 'Surat Nikah / Kematian / Cerai', 'NPWP']],
+    ['B. Dokumen Kepegawaian', ['Kartu Pegawai', 'Kartu Taspen', 'Copy SK 100% — PNS', 'Copy SK 80% — CPNS', 'Copy SK Pangkat Terakhir']],
+    ['C. Bukti Penghasilan', ['Rekening koran / mutasi rekening gaji 3 bulan terakhir', 'Cover buku tabungan rekening bank pembayaran gaji', 'Rincian gaji instansi']]]]
+};
+routes.bantuan = () => {
+  let tab = 'cara', jenis = 'pensiun', buka = -1;
+  const num = n => `<span style="flex:none;width:28px;height:28px;border-radius:50%;background:var(--navy);color:#fff;font-weight:700;font-size:14px;display:grid;place-items:center">${n}</span>`;
+  const draw = () => {
+    let body = '';
+    if (tab === 'cara') body = `<div class="card" style="padding:2px 16px">${BANTUAN_LANGKAH.map(([t, d], i) => `<div style="display:flex;gap:12px;padding:11px 0;${i ? 'border-top:1px solid var(--line)' : ''}">${num(i + 1)}<div style="flex:1"><div style="font-weight:700;font-size:15px;color:var(--navy)">${t}</div><div style="font-size:13.5px;color:#24364F;margin-top:2px;line-height:1.45">${d}</div></div></div>`).join('')}</div>`;
+    else if (tab === 'faq') body = `<div class="card" style="padding:4px 16px">${BANTUAN_FAQ.map(([q, a], i) => `<div style="padding:12px 0;${i ? 'border-top:1px solid var(--line)' : ''}"><button type="button" class="faq-q" data-i="${i}" aria-expanded="${buka === i}" style="all:unset;box-sizing:border-box;width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:700;font-size:15px;color:var(--navy);cursor:pointer"><span>${q}</span><span style="flex:none;color:${buka === i ? 'var(--blue)' : 'var(--muted)'};transform:rotate(${buka === i ? 90 : -90}deg);display:flex">${svg('back', 18, 2.4)}</span></button>${buka === i ? `<div style="font-size:13.5px;color:#24364F;margin-top:8px;line-height:1.5">${a}</div>` : ''}</div>`).join('')}</div>`;
+    else if (tab === 'status') body = `<div class="card" style="padding:4px 16px"><div class="sec" style="padding-top:8px">Urutan perjalanan nasabah:</div>${BANTUAN_STATUS.map(([s, d], i) => `<div style="padding:11px 0;border-top:1px solid var(--line)"><div style="font-weight:700;font-size:15px;color:${s === 'Ditolak' ? 'var(--bad)' : s === 'Cair' ? 'var(--ok)' : 'var(--navy)'}">${i < 4 ? i + 1 + '. ' : ''}${s}</div><div style="font-size:13.5px;color:#24364F;margin-top:2px;line-height:1.45">${d}</div></div>`).join('')}</div>`;
+    else { const [jd, grp] = BANTUAN_BERKAS[jenis]; body = `<div class="seg"><button type="button" data-j="pensiun" class="${jenis === 'pensiun' ? 'on' : ''}">Pensiun</button><button type="button" data-j="pra" class="${jenis === 'pra' ? 'on' : ''}">Pra Pensiun</button></div><div class="card"><h2 style="font-size:15px;color:var(--navy)">${jd}</h2>${grp.map(([g, xs]) => `<div><div style="font-weight:700;font-size:14px;color:var(--navy);margin:6px 0 4px">${g}</div>${xs.map(x => `<div style="display:flex;gap:8px;padding:4px 0;font-size:13.5px;color:#24364F"><span style="color:var(--ok);flex:none">${svg('check', 16, 2.6)}</span><span>${x}</span></div>`).join('')}</div>`).join('')}<div style="border-top:1px solid var(--line);padding-top:8px;font-size:13px;color:#24364F"><b>Catatan</b> — pastikan seluruh dokumen:<br>• Jelas dan terbaca<br>• Tidak terpotong<br>• Data identitas sesuai<br>• Dokumen masih berlaku dan dapat diverifikasi</div></div>`; }
+    $('#bh').innerHTML = `<div class="seg">${[['cara', 'Cara Pakai'], ['faq', 'Tanya Jawab'], ['status', 'Status'], ['berkas', 'Berkas']].map(([k, l]) => `<button type="button" data-t="${k}" class="${tab === k ? 'on' : ''}" style="font-size:13px;padding:0 4px">${l}</button>`).join('')}</div>${body}<a class="btn" id="bwa" href="${WA_ADMIN}" target="_blank" rel="noopener" style="text-decoration:none;display:flex;align-items:center;justify-content:center;gap:8px">Belum ketemu jawabannya? Chat Admin</a>`;
+    document.querySelectorAll('#bh [data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; buka = -1; draw(); });
+    document.querySelectorAll('#bh [data-j]').forEach(b => b.onclick = () => { jenis = b.dataset.j; draw(); });
+    document.querySelectorAll('#bh .faq-q').forEach(b => b.onclick = () => { buka = buka === +b.dataset.i ? -1 : +b.dataset.i; draw(); });
+  };
+  app(hdr('Bantuan', 'Panduan Simulasi CND x Capital', 'home') + `<main id="bh" style="display:flex;flex-direction:column;gap:12px"></main>`);
+  draw();
+};
 routes.notif = () => {
   let tab = 'all';
   const draw = () => {
