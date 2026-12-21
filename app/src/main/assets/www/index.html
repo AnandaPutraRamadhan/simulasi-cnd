@@ -223,7 +223,7 @@ async function loginEmail(uname) {
   try { const d = await db.collection('logins').doc(uname).get({ source: 'server' }); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
   return toEmail(uname);
 }
-const APP_VERSION = '1.4.7';
+const APP_VERSION = '1.4.8';
 const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
 const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true, graceMaks: 48 };
@@ -1714,7 +1714,18 @@ const tifTmt = s => {
   if ((m = s.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/))) { const b = m[2].slice(0, 3).toLowerCase(), i = ['jan', 'feb', 'mar', 'apr', 'mei', 'jun', 'jul', 'agu', 'sep', 'okt', 'nov', 'des'].indexOf(b === 'may' ? 'mei' : b === 'aug' ? 'agu' : b === 'oct' ? 'okt' : b === 'dec' ? 'des' : b); if (i >= 0) return new Date(+m[3], i, 1); }
   return null;
 };
-const tifGaji = s => { const m = String(s || '').match(/\d[\d.,]{3,}/); return m ? (+m[0].replace(/[.,](\d{2}|\d{4})$/, '').replace(/[.,]/g, '') || 0) : 0; };
+const tifAngka = m => +m.replace(/[.,](\d{2}|\d{4})$/, '').replace(/[.,]/g, '') || 0;
+// Estimasi manfaat kadang memuat dua nilai: THT dan gaji pensiun. Yang dipakai untuk gaji adalah nilai pensiun.
+const tifGaji = s => {
+  s = String(s || ''); const re = /\d[\d.,]{3,}/g, nums = []; let m;
+  while ((m = re.exec(s))) nums.push({ v: tifAngka(m[0]), i: m.index, e: m.index + m[0].length });
+  if (!nums.length) return 0;
+  nums.forEach((n, k) => { n.before = s.slice(k ? nums[k - 1].e : 0, n.i).split(/[;,\/)|\n]/).pop(); n.after = s.slice(n.e, k + 1 < nums.length ? nums[k + 1].i : s.length); });
+  const pen = nums.find(n => /pensiun/i.test(n.before)) || nums.find(n => /pensiun/i.test(n.after) && !/tht/i.test(n.after));
+  if (pen) return pen.v;
+  const bukanTht = nums.find(n => !/\bTHT\b/i.test(n.before) && !/\bTHT\b/i.test(n.after));
+  return (bukanTht || nums[0]).v;
+};
 function simDariTif(t) {
   const c = t.cap || {}, tmt = tifTmt(c.tmt), gaji = tifGaji(c.estimasi), lahir = tifLahir(t.nip);
   const pra = !!(tmt && tmt > today());

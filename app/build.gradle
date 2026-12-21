@@ -10,8 +10,8 @@ android {
         applicationId "id.cnd.simulasi"
         minSdk 24
         targetSdk 34
-        versionCode 21
-        versionName "1.4.7"
+        versionCode 22
+        versionName "1.4.8"
     }
 
     // Kunci tanda tangan tetap (dari GitHub Secrets) supaya update bisa dipasang di atas versi lama.
