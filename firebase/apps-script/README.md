@@ -18,7 +18,7 @@ Sebelumnya, aplikasi v1.4.9 sudah terpasang di HP admin dan `firebase/firestore.
 7. Deploy › Deployment baru › Aplikasi web. Jalankan sebagai **Saya**, akses **Siapa saja**. Salin alamat yang berakhiran `/exec`.
 8. Di Fonnte › Device › Edit, isi webhook: `<alamat /exec>?k=<isi WA_WEBHOOK_KEY>`. Nyalakan autoread.
 9. Kirim `#SIMULASI` di grup uji (bot masih diam). Di aplikasi, Admin › Bot WhatsApp: izinkan grupnya, lalu nyalakan bot.
-10. Di editor, jalankan `perbaruiGrup` **sekali**, lalu `tesBalasan`. Pesan tes harus muncul di grup. Ulangi `perbaruiGrup` hanya saat bot masuk ke grup baru.
+10. Di editor, jalankan `perbaruiGrup` **sekali**. Fungsi ini sekaligus mengirim pesan tes yang harus muncul di grup. Kalau pesan tesnya ditolak, tunggu satu menit lalu jalankan `tesBalasan` saja. Ulangi `perbaruiGrup` hanya saat bot masuk ke grup baru.
 11. Isi nomor WhatsApp staff di Admin › Kelola Pengguna.
 
 Token dan alamat webhook lengkap jangan dikirim lewat chat atau disimpan di repo.

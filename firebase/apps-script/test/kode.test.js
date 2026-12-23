@@ -14,7 +14,7 @@ const http = (url, o) => {
 const g = vm.createContext({
   console: { log: s => logs.push(s), error: s => logs.push(s) },
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
-  HtmlService: { createHtmlOutput: s => s }, ScriptApp: { getOAuthToken: () => 'owner' }, Utilities: { getUuid: () => crypto.randomUUID(), formatDate: () => 'WAKTU' },
+  HtmlService: { createHtmlOutput: s => s }, ScriptApp: { getOAuthToken: () => 'owner' }, Utilities: { getUuid: () => crypto.randomUUID(), formatDate: () => 'WAKTU', sleep: () => {} },
   LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
   UrlFetchApp: { fetch(url, o) {
     if (url === 'https://api.fonnte.com/send') { assert.equal(o.headers.Authorization, 'tok'); out.push(o.payload); return { getResponseCode: () => 200, getContentText: () => JSON.stringify(fonnte) }; }
@@ -84,7 +84,7 @@ test('alur webhook Apps Script', { skip }, async t => {
     logs = []; g.cekPemasangan(); const s = logs.join('\n');
     assert.match(s, /balasan DITOLAK Fonnte: target invalid\nWAKTU · diterima\nWAKTU · kunci webhook salah/); assert.ok(!s.includes('99999999999') && !s.includes('BUDI'));
     assert.ok(JSON.parse(props.RIWAYAT).length <= 15);
-    logs = []; g.perbaruiGrup(); assert.match(logs.join('\n'), /✓ Daftar grup Fonnte diperbarui\n✓ Dikenal Fonnte: Uji/);
+    logs = []; g.perbaruiGrup(); assert.match(logs.join('\n'), /✓ Daftar grup Fonnte diperbarui\n✓ Dikenal Fonnte: Uji\nUji: diterima Fonnte/);
     fonnte = { status: false, reason: 'cannot fetch with disconnected device' }; logs = []; g.perbaruiGrup(); assert.match(logs.join(), /✗ .*disconnected device/); fonnte = { status: true };
     out = []; g.tesBalasan(); assert.equal(out.length, 1); assert.equal(out[0].target, G);
   });
