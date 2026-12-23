@@ -6,7 +6,7 @@ const { execFileSync } = require('node:child_process');
 const HOST = process.env.FIRESTORE_EMULATOR_HOST, skip = !HOST && 'butuh Firestore Emulator';
 
 const props = { FONNTE_TOKEN: 'tok', WA_WEBHOOK_KEY: 'k'.repeat(32) };
-let out = [], logs = [], sebelumCommit = null, rusak = false;
+let fonnte = { status: true }, out = [], logs = [], sebelumCommit = null, rusak = false;
 const http = (url, o) => {
   const s = execFileSync('curl', ['-s', '--noproxy', '*', '-w', '\n%{http_code}', '-X', 'POST', '-H', 'Authorization: Bearer owner', '-H', 'Content-Type: application/json', '--data-binary', '@-', url], { input: o.payload }).toString();
   const i = s.lastIndexOf('\n'); return { getResponseCode: () => +s.slice(i + 1), getContentText: () => s.slice(0, i) };
@@ -14,10 +14,13 @@ const http = (url, o) => {
 const g = vm.createContext({
   console: { log: s => logs.push(s), error: s => logs.push(s) },
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
-  HtmlService: { createHtmlOutput: s => s }, ScriptApp: { getOAuthToken: () => 'owner' }, Utilities: { getUuid: () => crypto.randomUUID() },
+  HtmlService: { createHtmlOutput: s => s }, ScriptApp: { getOAuthToken: () => 'owner' }, Utilities: { getUuid: () => crypto.randomUUID(), formatDate: () => 'WAKTU', sleep: () => {} },
   LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
   UrlFetchApp: { fetch(url, o) {
-    if (url === 'https://api.fonnte.com/send') { assert.equal(o.headers.Authorization, 'tok'); out.push(o.payload); return { getResponseCode: () => 200, getContentText: () => '{"status":true}' }; }
+    if (url === 'https://api.fonnte.com/send') { assert.equal(o.headers.Authorization, 'tok'); out.push(o.payload); return { getResponseCode: () => 200, getContentText: () => JSON.stringify(fonnte) }; }
+    if (url === 'https://api.fonnte.com/fetch-group') return { getResponseCode: () => 200, getContentText: () => JSON.stringify(fonnte) };
+    if (url === 'https://api.fonnte.com/get-whatsapp-group') return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ status: true, data: [{ id: G, name: 'Uji' }] }) };
+    if (url === 'https://api.fonnte.com/device') return { getResponseCode: () => 200, getContentText: () => '{"status":true,"device_status":"connect","package":"Free","quota":"900"}' };
     assert.ok(url.startsWith('https://firestore.googleapis.com/v1/projects/simulasi-cnd/'));
     if (url.endsWith(':commit')) { if (rusak) return { getResponseCode: () => 503, getContentText: () => '{"error":{"status":"UNAVAILABLE"}}' }; const f = sebelumCommit; sebelumCommit = null; if (f) f(); }
     return http(url.replace('https://firestore.googleapis.com', 'http://' + HOST), o);
@@ -74,5 +77,15 @@ test('alur webhook Apps Script', { skip }, async t => {
     isiDok('config/tifStatus', { mode: 'maintenance', pesan: 'Perbaikan', estimasi: '17.00 WIB' });
     assert.equal(jalan(pesan(isi('77777777777'))), 'tif-tutup'); assert.match(out[0].message, /17\.00 WIB/); assert.equal(semua().length, awal);
   });
-  await t.test('cekPemasangan', () => { logs = []; g.cekPemasangan(); assert.match(logs.join('\n'), /✓ Firestore.*[\s\S]*Bot menyala, grup diizinkan: 1/); });
+  await t.test('cekPemasangan', () => { logs = []; g.cekPemasangan(); assert.match(logs.join('\n'), /✓ Firestore.*[\s\S]*Bot menyala, grup diizinkan: 1[\s\S]*✓ Device Fonnte: connect/); });
+  await t.test('riwayat mencatat hasil dan penolakan Fonnte tanpa data nasabah', () => {
+    isiDok('config/tifStatus', { mode: 'aktif' }); fonnte = { status: false, reason: 'target invalid' };
+    assert.equal(jalan(pesan(isi('99999999999'))), 'diterima'); fonnte = { status: true }; jalan(pesan('#SIMULASI'), 'salah');
+    logs = []; g.cekPemasangan(); const s = logs.join('\n');
+    assert.match(s, /balasan DITOLAK Fonnte: target invalid\nWAKTU · diterima\nWAKTU · kunci webhook salah/); assert.ok(!s.includes('99999999999') && !s.includes('BUDI'));
+    assert.ok(JSON.parse(props.RIWAYAT).length <= 15);
+    logs = []; g.perbaruiGrup(); assert.match(logs.join('\n'), /✓ Daftar grup Fonnte diperbarui\n✓ Dikenal Fonnte: Uji\nUji: diterima Fonnte/);
+    fonnte = { status: false, reason: 'cannot fetch with disconnected device' }; logs = []; g.perbaruiGrup(); assert.match(logs.join(), /✗ .*disconnected device/); fonnte = { status: true };
+    out = []; g.tesBalasan(); assert.equal(out.length, 1); assert.equal(out[0].target, G);
+  });
 });
