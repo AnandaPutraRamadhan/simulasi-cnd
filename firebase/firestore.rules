@@ -99,6 +99,10 @@ service cloud.firestore {
         && (isAdmin() || (isActive() && request.resource.data.by == request.auth.uid));
     }
 
+    match /waPesan/{id} {
+      allow read, write: if false; // penanda pesan WhatsApp yang sudah diproses, hanya untuk server
+    }
+
     // Pengajuan TIF: staff membuat dan melihat miliknya; admin melihat semua,
     // mengunggah capture dan mengubah status.
     match /tif/{id} {
@@ -106,6 +110,7 @@ service cloud.firestore {
       allow create: if isActive() && (isAdmin() || !tifTutup())
         && request.resource.data.by == request.auth.uid
         && request.resource.data.status == 'Diproses'
+        && !('wa' in request.resource.data) // hanya bot (server) yang menandai pengajuan dari WhatsApp
         && request.resource.data.nik is string && request.resource.data.nik.size() == 16;
       allow update: if isAdmin()
         || (isActive() && resource.data.by == request.auth.uid

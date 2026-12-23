@@ -33,6 +33,8 @@ Data tersimpan di Firebase proyek `simulasi-cnd` (Firestore, lokasi Jakarta) dan
 4. Menonaktifkan pengguna di menu Kelola Pengguna langsung memblokir aksesnya ke data.
    Untuk menghapus akun sepenuhnya atau reset password yang lupa, gunakan Firebase Console › Authentication.
 
+Bot WhatsApp grup (opsional): lihat [`firebase/functions/README.md`](firebase/functions/README.md).
+
 Firebase SDK diunduh otomatis saat build di GitHub Actions. Build lewat Android Studio tetap jalan:
 aplikasi akan mengambil SDK dari internet saat pertama dibuka.
 
