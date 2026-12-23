@@ -18,6 +18,8 @@ const g = vm.createContext({
   LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
   UrlFetchApp: { fetch(url, o) {
     if (url === 'https://api.fonnte.com/send') { assert.equal(o.headers.Authorization, 'tok'); out.push(o.payload); return { getResponseCode: () => 200, getContentText: () => JSON.stringify(fonnte) }; }
+    if (url === 'https://api.fonnte.com/fetch-group') return { getResponseCode: () => 200, getContentText: () => JSON.stringify(fonnte) };
+    if (url === 'https://api.fonnte.com/get-whatsapp-group') return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ status: true, data: [{ id: G, name: 'Uji' }] }) };
     if (url === 'https://api.fonnte.com/device') return { getResponseCode: () => 200, getContentText: () => '{"status":true,"device_status":"connect","package":"Free","quota":"900"}' };
     assert.ok(url.startsWith('https://firestore.googleapis.com/v1/projects/simulasi-cnd/'));
     if (url.endsWith(':commit')) { if (rusak) return { getResponseCode: () => 503, getContentText: () => '{"error":{"status":"UNAVAILABLE"}}' }; const f = sebelumCommit; sebelumCommit = null; if (f) f(); }
@@ -82,6 +84,8 @@ test('alur webhook Apps Script', { skip }, async t => {
     logs = []; g.cekPemasangan(); const s = logs.join('\n');
     assert.match(s, /balasan DITOLAK Fonnte: target invalid\nWAKTU · diterima\nWAKTU · kunci webhook salah/); assert.ok(!s.includes('99999999999') && !s.includes('BUDI'));
     assert.ok(JSON.parse(props.RIWAYAT).length <= 15);
+    logs = []; g.perbaruiGrup(); assert.match(logs.join('\n'), /✓ Daftar grup Fonnte diperbarui\n✓ Dikenal Fonnte: Uji/);
+    fonnte = { status: false, reason: 'cannot fetch with disconnected device' }; logs = []; g.perbaruiGrup(); assert.match(logs.join(), /✗ .*disconnected device/); fonnte = { status: true };
     out = []; g.tesBalasan(); assert.equal(out.length, 1); assert.equal(out[0].target, G);
   });
 });

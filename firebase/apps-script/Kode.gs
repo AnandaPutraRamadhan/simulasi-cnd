@@ -154,6 +154,15 @@ function cekPemasangan() {
   const L = JSON.parse(properti('RIWAYAT') || '[]');
   console.log(L.length ? 'Kejadian terakhir:\n' + L.join('\n') : 'Belum ada pesan #SIMULASI yang tercatat.');
 }
+// Jalankan SEKALI setiap nomor bot masuk ke grup baru. Tanpa ini Fonnte menolak balasan dengan alasan "invalid group id".
+// Jangan dijalankan berulang-ulang: menurut Fonnte, pemakaian berlebihan bisa membuat nomor diblokir WhatsApp.
+function perbaruiGrup() {
+  const j = panggilFonnte('fetch-group', {});
+  if (j.status !== true) return console.log('✗ Daftar grup gagal diperbarui: ' + (j.reason || j.detail || 'HTTP ' + j.http));
+  console.log('✓ Daftar grup Fonnte diperbarui');
+  const dikenal = JSON.stringify(panggilFonnte('get-whatsapp-group', {}));
+  ((ambil(['config/wa'])[0].data || {}).grup || []).forEach(g => console.log((dikenal.includes(g.id) ? '✓ Dikenal Fonnte: ' : '✗ Belum dikenal Fonnte: ') + g.nama));
+}
 // Mengirim satu pesan tes ke setiap grup yang diizinkan, untuk memastikan bot bisa membalas.
 function tesBalasan() {
   const grup = (ambil(['config/wa'])[0].data || {}).grup || [];
