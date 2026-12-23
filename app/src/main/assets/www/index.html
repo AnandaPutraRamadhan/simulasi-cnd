@@ -223,7 +223,7 @@ async function loginEmail(uname) {
   try { const d = await db.collection('logins').doc(uname).get({ source: 'server' }); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
   return toEmail(uname);
 }
-const APP_VERSION = '1.4.8';
+const APP_VERSION = '1.4.9';
 const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
 const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true, graceMaks: 48 };
@@ -285,6 +285,7 @@ function startTifWatch() {
     if (ME && ME.role === 'admin' && cu && cu.refreshToken && window.Android && Android.startTifWatch) Android.startTifWatch(FB_CONFIG.apiKey, FB_CONFIG.projectId, cu.refreshToken, Date.now());
   } catch (e) {}
 }
+let WA = { aktif: false, grup: [] }, WABARU = null; // Bot WhatsApp: config/wa (pengaturan) dan config/waBaru (grup terakhir yang mencoba)
 function startListeners() {
   const isAdmin = ME.role === 'admin';
   unsub.push(db.collection('config').doc('params').onSnapshot(d => { P = Object.assign({}, DEF_PARAMS, d.exists ? d.data() : {}); refresh(); }, () => {}));
@@ -309,6 +310,8 @@ function startListeners() {
   unsub.push(tq.onSnapshot(snap => { TIF_ERR = ''; const was = READY.tif; TIFS = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.t - a.t); READY.tif = true; if (isAdmin) { tifNotify(snap, was); if (!was) tifNipIndex(); } refresh(); },
     err => { READY.tif = true; TIF_ERR = errText(err); refresh(); }));
   if (isAdmin) {
+    unsub.push(db.collection('config').doc('wa').onSnapshot(d => { WA = Object.assign({ aktif: false, grup: [] }, d.exists ? d.data() : {}); refresh(); }, () => {}));
+    unsub.push(db.collection('config').doc('waBaru').onSnapshot(d => { WABARU = d.exists ? d.data() : null; refresh(); }, () => {}));
     unsub.push(db.collection('config').doc('mktmap').onSnapshot(d => { MKTMAP = (d.exists && d.data().map) || {}; }, () => {}));
     unsub.push(db.collection('users').onSnapshot(snap => { USERS = snap.docs.map(d => Object.assign({ uid: d.id }, d.data())); refresh(); }, () => {}));
     unsub.push(db.collection('logs').orderBy('t', 'desc').limit(300).onSnapshot(snap => { LOG = snap.docs.map(d => d.data()); refresh(); }, () => {}));
@@ -324,7 +327,7 @@ async function tifNipIndex() {
     local.set('tifNipIdx', 1);
   } catch (e) { console.warn('indeks NIP:', e); }
 }
-const LIVE = ['nas', 'nasd', 'a-target', 'home', 'riwayat', 'notif', 'admin', 'a-sim', 'a-lap', 'a-log', 'a-user', 'a-tifst', 'hasil', 'jadwal', 'cetak', 'tif', 'tifd', 'a-nas', 'a-nasd'];
+const LIVE = ['nas', 'nasd', 'a-target', 'home', 'riwayat', 'notif', 'admin', 'a-sim', 'a-lap', 'a-log', 'a-user', 'a-tifst', 'a-wa', 'hasil', 'jadwal', 'cetak', 'tif', 'tifd', 'a-nas', 'a-nasd'];
 function refresh() { const r = location.hash.replace(/^#\/?/, '').split('/')[0] || 'home'; if (ME && LIVE.includes(r) && !document.querySelector('.sheet')) render(true); }
 const userName = uid => { const u = USERS.find(x => x.uid === uid); return u ? u.nama + (u.dihapus ? ' (akun dihapus)' : '') : null; };
 let LOGIN_MSG = '', PENDING_LOGIN_LOG = false;
@@ -1215,7 +1218,7 @@ routes.admin = () => {
   const groups = [
     ['Pekerjaan harian', [['tif', 'Pengajuan TIF', 'table'], ['a-nas', 'Perjalanan Nasabah', 'sync'], ['a-apr', 'Data Approval Capital', 'check'], ['a-pcm', 'Pencairan Mitra Capital', 'chart']]],
     ['Data & laporan', [['a-sim', 'Data Simulasi', 'table'], ['a-lap', 'Laporan', 'chart'], ['a-target', 'Target Staff', 'chart'], ['a-log', 'Log Aktivitas', 'clock'], ['a-backup', 'Cadangan & Penyimpanan', 'table']]],
-    ['Pengaturan', [['a-param', 'Parameter Produk', 'sliders'], ['a-tpl', 'Template Cetak', 'print'], ['a-cap', 'Pengaturan Capital', 'sliders'], ['a-tifst', 'Status Layanan TIF', 'table']]],
+    ['Pengaturan', [['a-param', 'Parameter Produk', 'sliders'], ['a-tpl', 'Template Cetak', 'print'], ['a-cap', 'Pengaturan Capital', 'sliders'], ['a-tifst', 'Status Layanan TIF', 'table'], ['a-wa', 'Bot WhatsApp', 'share']]],
     ['Akun & aplikasi', [['a-user', 'Kelola Pengguna', 'users'], ['a-upd', 'Update Aplikasi', 'bell']]]];
   const chev = svg('back', 18).replace('<svg ', '<svg style="transform:rotate(180deg);color:#B4BFCE;flex-shrink:0" ');
   // Penanda: jumlah nasabah dari Capital yang menunggu dipasangkan ke staff
@@ -1269,9 +1272,10 @@ routes['a-user'] = () => {
 function drawUsers() {
   const el = $('#ul'); if (!el) return;
   const list = USERS.filter(u => !u.movedTo && !u.dihapus), admins = list.filter(u => u.role === 'admin' && u.aktif).length;
-  el.innerHTML = list.length ? list.sort((a, b) => (a.nama || '').localeCompare(b.nama || '')).map(u => `<div class="item">${avatar(u, 40)}<span style="flex:1;min-width:0"><b style="font-size:14px">${esc(u.nama)}</b><div class="xs muted">${u.role === 'admin' ? 'Admin' : 'Staff Mitra'} · @${esc(u.username)} · ${SIMS.filter(s => s.by === u.uid).length} simulasi</div></span>
-    ${u.uid === ME.uid ? '<span class="tag t-ok">ANDA</span>' : `<span style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">${u.role === 'staff' ? `<button class="chip" data-pw="${esc(u.uid)}">Ubah password</button>` : ''}${u.foto ? `<button class="chip" data-nofoto="${esc(u.uid)}">Hapus foto</button>` : ''}<button class="chip ${u.aktif ? '' : 'on'}" data-uid="${esc(u.uid)}">${u.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button>${u.role !== 'admin' || admins > 1 ? `<button class="chip" data-hapus="${esc(u.uid)}" style="color:var(--bad)">Hapus akun</button>` : ''}</span>`}</div>`).join('') : '<div class="empty">Memuat pengguna…</div>';
+  el.innerHTML = list.length ? list.sort((a, b) => (a.nama || '').localeCompare(b.nama || '')).map(u => `<div class="item">${avatar(u, 40)}<span style="flex:1;min-width:0"><b style="font-size:14px">${esc(u.nama)}</b><div class="xs muted">${u.role === 'admin' ? 'Admin' : 'Staff Mitra'} · @${esc(u.username)} · ${SIMS.filter(s => s.by === u.uid).length} simulasi</div>${u.wa ? `<div class="xs muted">WA +${esc(u.wa)}</div>` : ''}</span>
+    ${u.uid === ME.uid ? '<span class="tag t-ok">ANDA</span>' : `<span style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">${u.role === 'staff' ? `<button class="chip" data-pw="${esc(u.uid)}">Ubah password</button><button class="chip" data-wa="${esc(u.uid)}">${u.wa ? 'Ubah' : 'Isi'} nomor WA</button>` : ''}${u.foto ? `<button class="chip" data-nofoto="${esc(u.uid)}">Hapus foto</button>` : ''}<button class="chip ${u.aktif ? '' : 'on'}" data-uid="${esc(u.uid)}">${u.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button>${u.role !== 'admin' || admins > 1 ? `<button class="chip" data-hapus="${esc(u.uid)}" style="color:var(--bad)">Hapus akun</button>` : ''}</span>`}</div>`).join('') : '<div class="empty">Memuat pengguna…</div>';
   document.querySelectorAll('[data-pw]').forEach(b => b.onclick = () => resetPassword(USERS.find(x => x.uid === b.dataset.pw)));
+  document.querySelectorAll('[data-wa]').forEach(b => b.onclick = () => waNomorSheet(USERS.find(x => x.uid === b.dataset.wa)));
   document.querySelectorAll('[data-hapus]').forEach(b => b.onclick = () => hapusAkun(USERS.find(x => x.uid === b.dataset.hapus)));
   document.querySelectorAll('[data-nofoto]').forEach(b => b.onclick = () => askBox('Hapus foto profil ' + (userName(b.dataset.nofoto) || '') + '?', 'Hapus foto', () => setFoto(null, b.dataset.nofoto), true));
   document.querySelectorAll('[data-uid]').forEach(b => b.onclick = () => { const u = USERS.find(x => x.uid === b.dataset.uid); db.collection('users').doc(u.uid).update({ aktif: !u.aktif }).then(() => addLog('Pengguna', 'Pengguna ' + (!u.aktif ? 'diaktifkan' : 'dinonaktifkan'), u.nama)).catch(x => alertBox(x.message)); });
@@ -1349,7 +1353,7 @@ function resetPassword(u) {
     } catch (x) { return fail(/weak-password/.test(x.code || '') ? 'Password terlalu lemah (minimal 6 karakter).' : errText(x)); }
     try {
       const b = db.batch(), now = Date.now();
-      b.set(db.collection('users').doc(nu), { username: uname, nama: u.nama, role: u.role, aktif: true, dibuat: u.dibuat || now, prev: u.uid, pwDiubah: now });
+      b.set(db.collection('users').doc(nu), Object.assign({ username: uname, nama: u.nama, role: u.role, aktif: true, dibuat: u.dibuat || now, prev: u.uid, pwDiubah: now }, u.wa ? { wa: u.wa } : {}));
       b.update(db.collection('users').doc(u.uid), { aktif: false, movedTo: nu });
       b.set(db.collection('logins').doc(uname), { email, uid: nu, t: now });
       await b.commit();
@@ -1613,7 +1617,7 @@ function tifGandaSheet(L, nip, onLanjut) {
 }
 function tifRow(t) {
   return `<a class="item" href="#tifd/${t.id}" style="flex-direction:column;align-items:stretch;gap:6px">
-    <span class="row"><b style="font-size:14px">${esc(t.nama)}</b><span style="display:flex;gap:6px">${ME.role === 'admin' && t.status === 'Diproses' && t.cap && t.cap.submitted ? '<span class="tag t-blu">DI CAPITAL</span>' : ''}${t.tanpaGambar && (t.status === 'Selesai' || t.status === 'Siap') ? '<span class="tag t-pen">DATA SAJA</span>' : ''}${tifKembar(t.id, t.nip).length ? '<span class="tag t-bad">NIP GANDA</span>' : ''}${tifTag(stOf(t))}</span></span>
+    <span class="row"><b style="font-size:14px">${esc(t.nama)}</b><span style="display:flex;gap:6px">${ME.role === 'admin' && t.status === 'Diproses' && t.cap && t.cap.submitted ? '<span class="tag t-blu">DI CAPITAL</span>' : ''}${t.tanpaGambar && (t.status === 'Selesai' || t.status === 'Siap') ? '<span class="tag t-pen">DATA SAJA</span>' : ''}${t.wa ? '<span class="tag t-ok">WHATSAPP</span>' : ''}${tifKembar(t.id, t.nip).length ? '<span class="tag t-bad">NIP GANDA</span>' : ''}${tifTag(stOf(t))}</span></span>
     <span class="row small"><span class="muted">NIP ${esc(t.nip)}</span><span class="muted" style="flex-shrink:0">${dJam(t.t)}</span></span>
     ${ME.role === 'admin' ? `<span class="xs muted">Diajukan oleh ${esc(userName(t.by) || t.byNama || '-')}</span>` : ''}</a>`;
 }
@@ -1773,7 +1777,8 @@ routes.tifd = id => {
       <div class="row"><span class="k">NIK</span><b>${esc(t.nik)}</b></div><div class="hr"></div>
       <div class="row" style="align-items:center"><span class="k">Status</span>${tifTag(stOf(t))}</div>
       <div class="hr"></div><div class="row"><span class="k">Jam pengajuan</span><b>${dJam(t.t)}</b></div>
-      ${admin ? `<div class="hr"></div><div class="row small"><span class="k">Diajukan oleh</span><span>${esc(userName(t.by) || t.byNama || '-')}</span></div>` : ''}
+      ${admin ? `<div class="hr"></div><div class="row small"><span class="k">Diajukan oleh</span><span>${esc(userName(t.by) || t.byNama || '-')}${t.wa ? ' · lewat WhatsApp' : ''}</span></div>` : ''}
+      ${admin && t.wa && !t.by ? '<div class="note" style="background:#FFF4E5;color:#8A4A0B">Nomor pengirim belum terdaftar, jadi pengajuan ini hanya terlihat admin.</div><button class="btn out sm" id="tstaff">Pasangkan ke staff</button>' : ''}
       ${t.catatan && t.status !== 'Ditolak' ? `<div class="note" style="color:var(--navy)">Catatan admin: ${esc(t.catatan)}</div>` : ''}
     </section>
     ${tifKembar(t.id, t.nip).length ? `<section class="card" style="gap:8px;background:#FFF4E5;border:1px solid #F1D2A6"><h2 style="color:#8A4A0B">NIP GANDA</h2><span class="small" style="color:#8A4A0B">NIP / No. Taspen ini juga ada di pengajuan lain:</span>${tifGandaList(tifKembar(t.id, t.nip).map(o => ({ id: o.id, t: o.t, oleh: userName(o.by) || o.byNama || '', nama: o.nama, nip: o.nip, st: stOf(o), buka: true })))}</section>` : ''}
@@ -1791,6 +1796,7 @@ routes.tifd = id => {
   document.querySelectorAll('[data-save]').forEach(b => b.onclick = () => saveImage(TIF_FILE_DATA[b.dataset.save]));
   const sh = $('#shall'); if (sh) sh.onclick = () => shareImages(have.map(x => x.f), t);
   const tsh = $('#tshare'); if (tsh) tsh.onclick = () => tifShareData(t);
+  const tst = $('#tstaff'); if (tst) tst.onclick = () => tifStaffSheet(t);
   const tsm = $('#tsim'); if (tsm) tsm.onclick = () => simDariTif(t);
   document.querySelectorAll('[data-up]').forEach(inp => inp.onchange = () => uploadTif(t, inp.dataset.up, inp.files[0]));
   // Ditolak: admin cukup mengetik alasan lalu menekan tombol tolak
@@ -3171,6 +3177,64 @@ routes['a-upd'] = () => {
     catch (x) { $('#um').textContent = 'Gagal: ' + errText(x); }
   };
 };
+/* ===== Bot WhatsApp: nomor staff, grup yang diizinkan, dan pengajuan yang belum punya staff ===== */
+// 0812…, +62 812…, 62812… → 62812…; '' bila bukan nomor HP Indonesia
+const waNomor = v => { const n = String(v || '').replace(/\D/g, '').replace(/^0/, '62').replace(/^8/, '628'); return /^628\d{7,11}$/.test(n) ? n : ''; };
+function waNomorSheet(u) {
+  if (!u) return;
+  const el = document.createElement('div'); el.className = 'sheet';
+  el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="wnt"><h2 id="wnt" style="margin:0;font-size:17px">Nomor WhatsApp ${esc(u.nama)}</h2>
+    <label class="f">Nomor WhatsApp<input id="wni" inputmode="tel" autocomplete="off" placeholder="08…" value="${esc(u.wa ? '0' + u.wa.slice(2) : '')}"></label>
+    <div class="note">Dipakai bot untuk memasukkan pengajuan dari grup WhatsApp ke akun staff ini. Kosongkan untuk menghapus nomor.</div>
+    <div id="wne" class="xs" role="status" style="color:var(--bad)"></div>
+    <button class="btn" id="wnb">Simpan nomor</button><button class="btn ghost sm" id="wnc">Batal</button></div>`;
+  document.body.appendChild(el); const close = () => el.remove();
+  el.onclick = e => { if (e.target === el) close(); }; $('#wnc').onclick = close;
+  $('#wnb').onclick = async () => {
+    const isi = $('#wni').value.trim(), no = waNomor(isi), er = m => { $('#wne').textContent = m; };
+    if (isi && !no) return er('Nomor tidak valid. Contoh: 081234567890.');
+    const lain = no && liveUsers().find(x => x.uid !== u.uid && x.wa === no); if (lain) return er('Nomor ini sudah dipakai ' + lain.nama + '.');
+    $('#wnb').disabled = true;
+    try {
+      await db.collection('users').doc(u.uid).update({ wa: no || firebase.firestore.FieldValue.delete() });
+      addLog('Pengguna', no ? 'Nomor WhatsApp staff diisi' : 'Nomor WhatsApp staff dihapus', u.nama); close(); alertBox(no ? 'Nomor WhatsApp tersimpan.' : 'Nomor WhatsApp dihapus.');
+    } catch (x) { $('#wnb').disabled = false; er(errText(x)); }
+  };
+}
+async function waSimpan(d, what, detail) {
+  try { await db.collection('config').doc('wa').set(Object.assign({ aktif: WA.aktif === true, grup: WA.grup || [] }, d, { t: Date.now(), by: ME.uid })); addLog('TIF', what, detail || ''); alertBox('Pengaturan bot tersimpan.'); }
+  catch (x) { alertBox('Gagal menyimpan. ' + errText(x)); }
+}
+routes['a-wa'] = () => {
+  if ($('#wagn') && document.activeElement === $('#wagn')) return; // jangan hapus nama grup yang sedang diketik
+  const grup = WA.grup || [], baru = WABARU && WABARU.id && !grup.some(g => g.id === WABARU.id) ? WABARU : null;
+  const staff = liveUsers().filter(u => u.role === 'staff' && u.aktif), ada = staff.filter(u => u.wa).length;
+  app(hdr('Bot WhatsApp', 'Pengajuan TIF dari grup marketing', 'admin') + `<main>
+    <section class="card" style="gap:10px"><label style="display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:14px"><span><b>Terima #SIMULASI dari grup</b><br><span class="xs muted">Bila mati, bot diam dan tidak menyimpan apa pun</span></span><input type="checkbox" id="waon" ${WA.aktif === true ? 'checked' : ''} style="width:22px;height:22px;accent-color:var(--blue)"></label></section>
+    ${baru ? `<section class="card" style="gap:8px;background:#FFF4E5;border:1px solid #F1D2A6"><h2 style="color:#8A4A0B">GRUP BELUM DIIZINKAN</h2><span class="small">Pesan #SIMULASI dari ${esc(baru.oleh || 'tanpa nama')} pada ${dJam(baru.t)} diabaikan karena grupnya belum diizinkan.</span><span class="xs muted" style="word-break:break-all">${esc(baru.id)}</span>
+      <label class="f">Nama grup<input id="wagn" maxlength="60" placeholder="Contoh: Marketing CND"></label><button class="btn sm" id="wagb">Izinkan grup ini</button></section>` : ''}
+    <section class="card" style="gap:8px"><h2>GRUP YANG DIIZINKAN</h2>${grup.length ? grup.map((g, i) => `<div class="row" style="align-items:center;gap:10px"><span style="min-width:0"><b class="small">${esc(g.nama)}</b><br><span class="xs muted" style="word-break:break-all">${esc(g.id)}</span></span><button class="chip" data-wag="${i}" style="color:var(--bad);flex-shrink:0">Hapus</button></div>`).join('') : '<span class="small muted">Belum ada. Kirim #SIMULASI di grup yang berisi nomor bot, lalu izinkan grupnya di sini.</span>'}</section>
+    <section class="card" style="gap:8px"><h2>NOMOR STAFF</h2><span class="small">${ada} dari ${staff.length} staff aktif sudah punya nomor WhatsApp. Pengajuan dari nomor yang belum terdaftar hanya terlihat admin.</span><a class="btn out sm" href="#a-user">Atur di Kelola Pengguna</a></section></main>`);
+  $('#waon').onchange = e => waSimpan({ aktif: e.target.checked }, e.target.checked ? 'Bot WhatsApp dinyalakan' : 'Bot WhatsApp dimatikan');
+  const gb = $('#wagb'); if (gb) gb.onclick = () => { const nama = $('#wagn').value.trim(); if (!nama) { $('#wagn').focus(); return alertBox('Isi nama grupnya dulu.'); } waSimpan({ grup: grup.concat([{ id: baru.id, nama }]) }, 'Grup WhatsApp diizinkan', nama); };
+  document.querySelectorAll('[data-wag]').forEach(b => b.onclick = () => { const g = grup[+b.dataset.wag]; askBox('Hapus izin grup ' + g.nama + '? Pesan #SIMULASI dari grup ini akan diabaikan.', 'Hapus izin', () => waSimpan({ grup: grup.filter(x => x.id !== g.id) }, 'Izin grup WhatsApp dihapus', g.nama), true); });
+};
+// Pengajuan dari nomor yang belum terdaftar: admin memilih staff pemiliknya
+function tifStaffSheet(t) {
+  const staff = liveUsers().filter(u => u.role === 'staff' && u.aktif).sort((a, b) => a.nama.localeCompare(b.nama));
+  const el = document.createElement('div'); el.className = 'sheet';
+  el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="tst"><h2 id="tst" style="margin:0;font-size:17px">Pasangkan ke staff</h2><span class="small muted">${esc(t.nama)} · dikirim ${esc(t.byNama || '-')} lewat WhatsApp</span>
+    <label class="f">Staff<select id="tss" style="height:44px;border:1px solid var(--field);border-radius:10px;padding:0 10px;font:inherit;background:#fff"><option value="">Pilih staff</option>${staff.map(u => `<option value="${esc(u.uid)}">${esc(u.nama)}</option>`).join('')}</select></label>
+    <button class="btn" id="tsb">Pasangkan</button><button class="btn ghost sm" id="tsc">Batal</button></div>`;
+  document.body.appendChild(el); const close = () => el.remove();
+  el.onclick = e => { if (e.target === el) close(); }; $('#tsc').onclick = close;
+  $('#tsb').onclick = async () => {
+    const u = staff.find(x => x.uid === $('#tss').value); if (!u) return $('#tss').focus();
+    $('#tsb').disabled = true;
+    try { await db.collection('tif').doc(t.id).update({ by: u.uid, byNama: u.nama }); addLog('TIF', 'TIF WhatsApp dipasangkan', t.nama + ' → ' + u.nama); close(); alertBox('Pengajuan dipasangkan ke ' + u.nama + '.'); }
+    catch (x) { $('#tsb').disabled = false; alertBox(errText(x)); }
+  };
+}
 routes['a-tifst'] = () => {
   let selMode = isTifMaintenance() ? 'maintenance' : 'aktif';
   let estVal = TIFST.estimasi || '', msgVal = TIFST.pesan || '';
