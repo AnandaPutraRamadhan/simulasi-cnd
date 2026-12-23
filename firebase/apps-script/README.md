@@ -26,6 +26,10 @@ Bila `cekPemasangan` menampilkan galat 403 tentang API yang belum aktif di proje
 Ubah project, isi nomor project Firebase `simulasi-cnd`. Layar izin OAuth-nya harus berstatus *In production*,
 karena izin pada status *Testing* berakhir setelah 7 hari.
 
+## Bot tidak membalas
+1. Jalankan `cekPemasangan`. Bagian *Kejadian terakhir* menunjukkan apakah pesan sampai dan apakah Fonnte menerima balasannya.
+2. Jalankan `tesBalasan` untuk mengirim satu pesan tes ke grup yang diizinkan.
+
 ## Memperbarui
 Tempel `Kode.gs` yang baru, lalu Deploy › Kelola deployment › Edit › Versi baru, supaya alamatnya tetap sama.
 

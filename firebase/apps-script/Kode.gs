@@ -13,11 +13,18 @@ const properti = k => (PropertiesService.getScriptProperties().getProperty(k) ||
 /* ===== Webhook ===== */
 function doPost(e) {
   const kunci = properti('WA_WEBHOOK_KEY');
-  if (!kunci || ((e && e.parameter) || {}).k !== kunci) return jawab('ditolak');
+  if (!kunci || ((e && e.parameter) || {}).k !== kunci) { catatRiwayat('kunci webhook salah'); return jawab('ditolak'); }
   let kode;
   try { kode = prosesPesan(bacaBody(e)); } catch (x) { kode = 'galat'; console.error('Webhook gagal: ' + x.message); }
-  if (kode !== 'chat-biasa' && kode !== 'bukan-grup') console.log('Pesan #SIMULASI: ' + kode); // tanpa data nasabah
+  if (kode !== 'chat-biasa' && kode !== 'bukan-grup') { console.log('Pesan #SIMULASI: ' + kode); catatRiwayat(kode); }
   return jawab('ok');
+}
+// 15 kejadian terakhir (tanpa data nasabah), ditampilkan oleh cekPemasangan. Log doPost tidak selalu muncul di halaman Eksekusi.
+function catatRiwayat(s) {
+  try {
+    const L = JSON.parse(properti('RIWAYAT') || '[]'); L.push(Utilities.formatDate(new Date(), 'Asia/Jakarta', 'dd/MM HH.mm.ss') + ' · ' + s);
+    PropertiesService.getScriptProperties().setProperty('RIWAYAT', JSON.stringify(L.slice(-15)));
+  } catch (x) { console.error('Riwayat tidak tersimpan.'); }
 }
 const jawab = s => HtmlService.createHtmlOutput(s); // ContentService membalas dengan pengalihan (302), yang bisa dianggap gagal oleh pengirim webhook
 function bacaBody(e) {
@@ -118,15 +125,20 @@ function cariStaff(no) {
 }
 
 /* ===== Fonnte ===== */
+function panggilFonnte(aksi, isi) {
+  const res = UrlFetchApp.fetch('https://api.fonnte.com/' + aksi, { method: 'post', headers: { Authorization: properti('FONNTE_TOKEN') }, payload: isi, muteHttpExceptions: true });
+  let j = {}; try { j = JSON.parse(res.getContentText()); } catch (x) {}
+  return Object.assign({ http: res.getResponseCode() }, j);
+}
 function kirimFonnte(target, message) {
-  try {
-    const res = UrlFetchApp.fetch('https://api.fonnte.com/send', { method: 'post', headers: { Authorization: properti('FONNTE_TOKEN') }, payload: { target, message }, muteHttpExceptions: true });
-    let j = {}; try { j = JSON.parse(res.getContentText()); } catch (x) {}
-    if (j.status !== true) console.error('Balasan WhatsApp tidak terkirim: ' + res.getResponseCode() + ' ' + (j.reason || ''));
-  } catch (x) { console.error('Fonnte tidak bisa dihubungi.'); }
+  let hasil;
+  try { const j = panggilFonnte('send', { target, message }); hasil = j.status === true ? 'diterima Fonnte' : 'DITOLAK Fonnte: ' + (j.reason || 'HTTP ' + j.http); } catch (x) { hasil = 'GAGAL, Fonnte tidak bisa dihubungi'; }
+  if (hasil !== 'diterima Fonnte') console.error('Balasan WhatsApp ' + hasil);
+  catatRiwayat('balasan ' + hasil);
+  return hasil;
 }
 
-/* ===== Jalankan sekali dari editor untuk memberi izin dan memeriksa pemasangan. Tidak mengubah data. ===== */
+/* ===== Jalankan sekali dari editor untuk memberi izin dan memeriksa pemasangan. Tidak mengubah data nasabah. ===== */
 function cekPemasangan() {
   console.log(properti('FONNTE_TOKEN') ? '✓ FONNTE_TOKEN terisi' : '✗ FONNTE_TOKEN belum diisi di Properti Skrip');
   console.log(/^[A-Za-z0-9]{32,}$/.test(properti('WA_WEBHOOK_KEY')) ? '✓ WA_WEBHOOK_KEY terisi' : '✗ WA_WEBHOOK_KEY harus minimal 32 huruf/angka tanpa spasi. Jalankan buatKunci untuk mengisinya.');
@@ -135,6 +147,18 @@ function cekPemasangan() {
     console.log('✓ Firestore ' + PROYEK + ' bisa dibaca');
     console.log(cfg ? 'Bot ' + (cfg.aktif ? 'menyala' : 'mati') + ', grup diizinkan: ' + (cfg.grup || []).length : 'Bot belum diatur di aplikasi (Admin › Bot WhatsApp)');
   } catch (x) { console.log('✗ ' + x.message + '\n' + (x.rinci || '')); }
+  try {
+    const j = panggilFonnte('device', {});
+    console.log(j.status !== true ? '✗ Token ditolak Fonnte: ' + (j.reason || 'HTTP ' + j.http) : (j.device_status === 'connect' ? '✓' : '✗') + ' Device Fonnte: ' + j.device_status + ', paket ' + j.package + ', sisa kuota ' + j.quota);
+  } catch (x) { console.log('✗ Fonnte tidak bisa dihubungi'); }
+  const L = JSON.parse(properti('RIWAYAT') || '[]');
+  console.log(L.length ? 'Kejadian terakhir:\n' + L.join('\n') : 'Belum ada pesan #SIMULASI yang tercatat.');
+}
+// Mengirim satu pesan tes ke setiap grup yang diizinkan, untuk memastikan bot bisa membalas.
+function tesBalasan() {
+  const grup = (ambil(['config/wa'])[0].data || {}).grup || [];
+  if (!grup.length) return console.log('Belum ada grup yang diizinkan di aplikasi.');
+  grup.forEach(g => console.log(g.nama + ': ' + kirimFonnte(g.id, 'Tes balasan bot Simulasi CND. Abaikan pesan ini.')));
 }
 // Mengisi WA_WEBHOOK_KEY dengan kunci acak bila belum ada. Lihat isinya di Properti Skrip.
 function buatKunci() {
