@@ -204,19 +204,19 @@ a.item:active,button.item:active{transform:scale(.98)}
 /* Versi Chrome (admin): menu samping dan dialog di tengah pada layar lebar */
 #side{display:none}
 @media screen and (min-width:900px){
-.web.masuk #side{display:flex;flex-direction:column;gap:2px;position:fixed;left:0;top:0;bottom:0;width:248px;overflow-y:auto;background:var(--navy);color:#fff;padding:18px 12px;z-index:6}
+.web.masuk #side{display:flex;flex-direction:column;gap:2px;position:fixed;left:0;top:0;bottom:0;width:248px;overflow-y:auto;background:var(--navy);color:#fff;padding:18px 12px;z-index:6;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
 .web.masuk #app{max-width:none;margin-left:248px}
 .web.masuk #app>main,.web.masuk #app>.foot{width:100%;max-width:920px;margin-left:auto;margin-right:auto}
 .web.masuk .nav{display:none}
 .web .sheet{align-items:center}
 .web .sheet>div{border-radius:22px;max-width:520px}
 .web .sheet .grab{display:none}
-#side .slogo{display:flex;align-items:center;gap:10px;padding:0 8px 14px}
-#side .slogo img{width:40px;height:40px;border-radius:10px;background:#fff}
-#side .slogo span{display:flex;flex-direction:column;font-size:14px;font-weight:700}
-#side .slogo small{font-weight:400;font-size:11px;color:#9FB2CC}
+#side .slogo{display:flex;align-items:center;gap:8px;padding:0 4px 14px}
+#side .slogo img{flex:none;width:36px;height:36px;border-radius:10px;background:#fff}
+#side .slogo span{display:flex;flex-direction:column;font-size:13px;font-weight:700;min-width:0;white-space:nowrap}
+#side .slogo small{overflow:hidden;text-overflow:ellipsis;font-weight:400;font-size:11px;color:#9FB2CC}
 #side .sg{font-size:11px;color:#9FB2CC;padding:14px 10px 4px}
-#side a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;color:#D6E1F0;text-decoration:none;font-size:13.5px}
+#side a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;color:#D6E1F0;text-decoration:none;font-size:13.5px}
 #side a:hover{background:rgba(255,255,255,.08)}
 #side a.on{background:var(--blue);color:#fff;font-weight:600}
 #side a b{margin-left:auto;background:var(--red);color:#fff;border-radius:999px;font-size:11px;padding:1px 7px}
@@ -250,7 +250,7 @@ async function loginEmail(uname) {
   try { const d = await db.collection('logins').doc(uname).get({ source: 'server' }); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
   return toEmail(uname);
 }
-const APP_VERSION = '1.4.12';
+const APP_VERSION = '1.4.13';
 const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
 const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true, graceMaks: 48 };
@@ -2068,7 +2068,7 @@ if (IS_WEB) {
       CAP = CAP || { capitalOpen: j => kirim('buka', { tugas: JSON.parse(j) }), capitalResults: () => JSON.stringify(EKS_HASIL.splice(0)) };
       if (m.ada) eksAmbil(); if (baru) refresh();
     } else if (m.jenis === 'hasil') { EKS_HASIL.push(...(m.daftar || [])); window.onCapital(); }
-    else if (m.jenis === 'gagal') alertBox(m.pesan || 'Ekstensi tidak menjawab.');
+    else if (m.jenis === 'gagal') sekStop(m.pesan) || alertBox(m.pesan || 'Ekstensi tidak menjawab.');
   });
   kirim('halo');
 }
@@ -2200,18 +2200,72 @@ function sideMenu() {
   const same = { tifd: 'tif', 'tif-baru': 'tif', 'a-nasd': 'a-nas', 'a-mkt': 'a-nas', 'a-aprd': 'a-apr' }[on] || on;
   el.innerHTML = `<div class="slogo"><img src="icon.png" alt=""><span>Simulasi CND x Capital<small>Admin · ${esc(ME.nama)}</small></span></div>` + G.map(([g, L]) => (g ? `<div class="sg">${g}</div>` : '') + L.map(([h, l, i, n]) => `<a href="#${h}"${h === same ? ' class="on" aria-current="page"' : ''}>${svg(i, 18)}${l}${n ? `<b>${n}</b>` : ''}</a>`).join('')).join('');
 }
+/* Ajukan beberapa TIF sekaligus (Chrome + ekstensi): satu per satu, yang berikutnya baru dibuka setelah yang sebelumnya tersimpan di Capital.
+   Antrean hanya di memori halaman: bila halaman ditutup, sisanya tidak diajukan. */
+let SEK = null, SEK_HASIL = null;
+const SEK_PILIH = new Set();
+const sekBisa = t => !!t && t.status === 'Diproses' && !(t.cap || {}).submitted && !hpAktif(hpTugasTif(t)) && !EKS_ANTRE.includes(t.id);
+function sekMulai(L) {
+  const el = document.createElement('div'); el.className = 'sheet';
+  el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="skt"><h2 id="skt" style="margin:0;font-size:17px">Ajukan ${L.length} TIF ke Capital?</h2>
+    <div style="max-height:44vh;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:2px 12px">${L.map((t, i) => `<div class="small" style="padding:9px 0;${i ? 'border-top:1px solid var(--line)' : ''}"><b>${esc(t.nama)}</b><br><span class="xs muted">NIP ${esc(t.nip || '-')} · NIK ${esc(t.nik || '-')}</span></div>`).join('')}</div>
+    <span class="xs muted">Diproses satu per satu di tab baru. Login cukup sekali bila diminta. ${CAPCFG.autoSave ? 'Form diisi dan SAVE ditekan otomatis' : 'Form diisi otomatis, Anda tekan SAVE di setiap pengajuan'}${CAPCFG.dedupe ? ', setelah memastikan NIP belum diajukan hari ini' : ''}. Biarkan halaman ini dan tab portal tetap terbuka.</span>
+    <button class="btn" id="sko">Ya, ajukan semua</button><button class="btn ghost sm" id="skc">Batal</button></div>`;
+  document.body.appendChild(el); const close = () => el.remove();
+  el.addEventListener('click', e => { if (e.target === el) close(); }); $('#skc').onclick = close;
+  $('#sko').onclick = () => { close(); if (SEK) return; SEK_HASIL = null; SEK = { sisa: L.map(t => t.id), total: L.length, ke: 0, kini: '', ok: 0, gagal: [] }; SEK_PILIH.clear(); sekBerikut(); };
+}
+function sekBerikut() {
+  if (!SEK) return;
+  SEK.kini = '';
+  while (SEK.sisa.length) {
+    const id = SEK.sisa.shift(), t = TIFS.find(x => x.id === id); SEK.ke++;
+    // Bisa sudah diproses admin lain sementara antrean berjalan
+    if (!sekBisa(t)) { SEK.gagal.push([t ? t.nama : 'Pengajuan', 'dilewati, statusnya sudah berubah']); continue; }
+    SEK.kini = t.id; capOpenTif(t, 'submit', true); return refresh();
+  }
+  sekStop('');
+}
+// Mengakhiri antrean. Mengembalikan true bila memang ada antrean.
+function sekStop(alasan) {
+  if (!SEK) return false;
+  const k = TIFS.find(t => t.id === SEK.kini); if (k && alasan) SEK.gagal.push([k.nama, alasan]);
+  SEK_HASIL = { ok: SEK.ok, gagal: SEK.gagal, sisa: SEK.sisa.length + (SEK.berhenti || 0) }; SEK = null;
+  alertBox(SEK_HASIL.ok + ' pengajuan tersimpan di Capital.'); refresh(); return true;
+}
+function sekLanjut(r) {
+  if (!SEK || r.tifId !== SEK.kini) return;
+  if (r.queued || r.ok) SEK.ok++;
+  else if (r.cancel) return sekStop('dibatalkan');
+  else SEK.gagal.push([(TIFS.find(t => t.id === r.tifId) || {}).nama || '-', r.err || 'gagal']);
+  sekBerikut();
+}
+const sekKartu = () => SEK ? `<section class="card" role="status" style="gap:10px"><div class="row" style="align-items:center"><b>Mengajukan ${SEK.ke} dari ${SEK.total}${SEK.kini ? ' · ' + esc((TIFS.find(t => t.id === SEK.kini) || {}).nama || '') : ''}</b><button class="btn out sm" id="skx" style="width:auto;padding:0 16px">Hentikan sisanya</button></div><div style="height:8px;border-radius:9px;background:var(--line);overflow:hidden"><i style="display:block;height:100%;width:${Math.round(SEK.ok / SEK.total * 100)}%;background:var(--ok)"></i></div><span class="xs muted">${SEK.ok} tersimpan di Capital. Jangan tutup halaman ini sampai selesai.</span></section>`
+  : SEK_HASIL ? `<section class="card" role="status" style="gap:8px"><b>${SEK_HASIL.ok} pengajuan tersimpan di Capital</b>${SEK_HASIL.gagal.map(([n, e]) => `<span class="small" style="color:var(--bad)">${esc(n)}: ${esc(e)}</span>`).join('')}${SEK_HASIL.sisa ? `<span class="small muted">${SEK_HASIL.sisa} pengajuan berikutnya belum diajukan.</span>` : ''}<button class="btn ghost sm" id="skh">Tutup ringkasan</button></section>` : '';
 /* Portal Capital versi Chrome: status ekstensi, cara pasang, dan pengajuan yang belum diajukan */
 routes['a-portal'] = () => {
   if (!IS_WEB) return go('admin');
   const L = TIFS.filter(t => t.status === 'Diproses').sort((a, b) => a.t - b.t);
+  // Bisa dicentang: belum diajukan; NIP yang sama hanya satu kali. Yang punya hasil lama ditandai, tidak ikut "Pilih semua".
+  const nip = new Set(), P = SEK ? [] : L.filter(t => sekBisa(t) && !nip.has(t.nip) && nip.add(t.nip)), cocok = P.filter(t => !tifUlang(t));
+  [...SEK_PILIH].forEach(id => { if (!P.some(t => t.id === id)) SEK_PILIH.delete(id); });
+  const semua = cocok.length > 0 && cocok.every(t => SEK_PILIH.has(t.id));
   const langkah = ['Unduh ZIP di atas, lalu klik kanan dan pilih <b>Ekstrak semua</b>. Simpan foldernya di tempat tetap, misalnya Documents.', 'Buka <b>chrome://extensions</b> di Chrome (ketik di bilah alamat).', 'Nyalakan <b>Mode pengembang</b> di kanan atas.', 'Tekan <b>Muat yang belum dikemas</b>, lalu pilih folder <b>ekstensi-capital</b> hasil ekstrak.', 'Kembali ke sini dan muat ulang halaman (F5).'];
   app(hdr('Portal Capital', CAP ? 'Terhubung langsung dari Chrome' : 'Belum terhubung', 'home') + `<main>
     ${CAP ? `<section class="card" style="gap:10px"><div class="row" style="align-items:center"><b>Ekstensi terpasang</b><span class="tag t-ok">TERHUBUNG</span></div><span class="small muted">Tekan Ajukan, portal Capital terbuka di tab baru. Login sendiri bila diminta; password tidak dibaca atau disimpan.</span><a class="btn out sm" href="https://calc.capbnk.net/Dashboard/Home" target="_blank" rel="noopener">Buka portal Capital</a></section>
+    ${sekKartu()}
     <div class="sec">BELUM SELESAI DIAJUKAN (${L.length})</div>
-    <div style="display:flex;flex-direction:column;gap:8px">${L.map(t => { const k = hpAktif(hpTugasTif(t)), c = t.cap || {}, a = EKS_ANTRE.includes(t.id); return `<div class="card" style="flex-direction:row;align-items:center;gap:12px"><a href="#tifd/${t.id}" style="flex:1;min-width:0;text-decoration:none;color:inherit"><b style="font-size:14px">${esc(t.nama)}</b><br><span class="xs muted">NIP ${esc(t.nip)} · ${esc(userName(t.by) || t.byNama || '-')} · ${dJam(t.t)}</span></a>${k ? '<span class="tag t-blu">DI HP</span>' : a ? '<span class="tag t-blu">MENGAMBIL HASIL</span>' : `<button class="btn sm${c.submitted ? ' out' : ''}" data-pj="${t.id}" style="width:auto;padding:0 18px">${c.submitted ? 'Cek hasil' : 'Ajukan'}</button>`}</div>`; }).join('') || '<div class="empty">Tidak ada pengajuan yang menunggu.</div>'}</div>`
+    ${P.length > 1 ? `<div class="card" style="flex-direction:row;align-items:center;gap:12px;position:sticky;top:78px;z-index:4;box-shadow:0 4px 14px rgba(3,27,63,.1)"><label class="small" style="flex:1;display:flex;align-items:center;gap:12px;cursor:pointer"><input type="checkbox" id="ska"${semua ? ' checked' : ''}${cocok.length ? '' : ' disabled'} style="width:20px;height:20px;margin:0"><b>Pilih semua</b></label><button class="btn sm" id="skg" style="width:auto;padding:0 18px${SEK_PILIH.size ? '' : ';opacity:.45;cursor:default'}"${SEK_PILIH.size ? '' : ' disabled'}>${SEK_PILIH.size ? 'Ajukan ' + SEK_PILIH.size + ' sekaligus' : 'Ajukan sekaligus'}</button></div>` : ''}
+    <div style="display:flex;flex-direction:column;gap:8px">${L.map(t => { const k = hpAktif(hpTugasTif(t)), c = t.cap || {}, a = EKS_ANTRE.includes(t.id); return `<div class="card" style="flex-direction:row;align-items:center;gap:12px">${P.length > 1 ? `<input type="checkbox" data-sk="${t.id}" aria-label="Pilih ${esc(t.nama)}"${SEK_PILIH.has(t.id) ? ' checked' : ''}${P.includes(t) ? '' : ' disabled'} style="width:20px;height:20px;margin:0;flex:none">` : ''}<a href="#tifd/${t.id}" style="flex:1;min-width:0;text-decoration:none;color:inherit"><b style="font-size:14px">${esc(t.nama)}</b><br><span class="xs muted">NIP ${esc(t.nip)} · ${esc(userName(t.by) || t.byNama || '-')} · ${dJam(t.t)}</span>${!c.submitted && tifUlang(t) ? '<br><span class="xs" style="color:#8A4A0B">Sudah ada hasil sebelumnya. Buka untuk memakainya tanpa mengajukan lagi.</span>' : ''}</a>${k ? '<span class="tag t-blu">DI HP</span>' : a ? '<span class="tag t-blu">MENGAMBIL HASIL</span>' : SEK ? (SEK.sisa.includes(t.id) ? '<span class="tag t-pen">ANTRE</span>' : SEK.kini === t.id ? '<span class="tag t-blu">DIAJUKAN</span>' : '') : `<button class="btn sm${c.submitted ? ' out' : ''}" data-pj="${t.id}" style="width:auto;padding:0 18px">${c.submitted ? 'Cek hasil' : 'Ajukan'}</button>`}</div>`; }).join('') || '<div class="empty">Tidak ada pengajuan yang menunggu.</div>'}</div>`
     : `<section class="card" style="gap:12px"><b>Pasang ekstensi agar bisa mengajukan TIF langsung dari Chrome</b><span class="small muted">Khusus Chrome di komputer, dipasang sekali per komputer. Tanpa ekstensi, pengajuan tetap bisa dikirim ke HP.</span>
       <a class="btn" href="ekstensi-capital.zip" download>Unduh ekstensi (ZIP)</a>
       <ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:14px">${langkah.map(x => `<li>${x}</li>`).join('')}</ol></section>`}</main>`);
+  const ulang = () => { const y = window.scrollY; render(true); window.scrollTo(0, y); }, on = (id, f) => { const b = $('#' + id); if (b) b.onclick = f; };
+  document.querySelectorAll('[data-sk]').forEach(b => b.onchange = () => { b.checked ? SEK_PILIH.add(b.dataset.sk) : SEK_PILIH.delete(b.dataset.sk); ulang(); });
+  on('ska', () => { cocok.forEach(t => semua ? SEK_PILIH.delete(t.id) : SEK_PILIH.add(t.id)); ulang(); });
+  on('skg', () => { const X = P.filter(t => SEK_PILIH.has(t.id)); if (X.length) sekMulai(X); });
+  on('skx', () => { if (SEK) { SEK.berhenti = SEK.sisa.length; SEK.sisa = []; alertBox('Sisanya dihentikan. Pengajuan yang sedang terbuka tetap diselesaikan.'); ulang(); } });
+  on('skh', () => { SEK_HASIL = null; ulang(); });
   document.querySelectorAll('[data-pj]').forEach(b => b.onclick = () => { const t = TIFS.find(x => x.id === b.dataset.pj); if (t) capOpenTif(t, (t.cap || {}).submitted ? 'check' : 'submit'); });
 };
 window.onCapital = () => {
@@ -2221,7 +2275,7 @@ window.onCapital = () => {
     if (CAP.capitalResults) list = JSON.parse(CAP.capitalResults() || '[]');
     else { const r = JSON.parse(CAP.capitalResult() || 'null'); if (r) list = [r]; }
   } catch (e) {}
-  (async () => { for (const r of list) { if (r.mode === 'tif') { await capTifResult(r, list.length > 1); hpTifSelesai(r); } else if (r.mode === 'approval') capAprResult(r); else if (r.mode === 'pcm') capPcmResult(r); else if (r.mode === 'sync') capSyncResult(r); } })();
+  (async () => { for (const r of list) { if (r.mode === 'tif') { await capTifResult(r, list.length > 1 || !!SEK); hpTifSelesai(r); sekLanjut(r); } else if (r.mode === 'approval') capAprResult(r); else if (r.mode === 'pcm') capPcmResult(r); else if (r.mode === 'sync') capSyncResult(r); } })();
 };
 const tifCapFields = (r, now) => ({ submitted: true, at: now, ambil: now, salin: null, reffId: r.reffId || '', statusTif: r.statusTif || '', estimasi: r.estimasi || '', tmt: r.tmt || '', instansi: r.instansi || '', persetujuan: r.persetujuan || '', disetujui: r.disetujui || '', disetujuiOleh: r.disetujuiOleh || '', notFound: !!r.notFound });
 // Data kolom TIF (pengganti/pendamping gambar) dan teks untuk dibagikan staff
