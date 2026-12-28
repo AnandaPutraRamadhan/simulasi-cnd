@@ -250,7 +250,7 @@ async function loginEmail(uname) {
   try { const d = await db.collection('logins').doc(uname).get({ source: 'server' }); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
   return toEmail(uname);
 }
-const APP_VERSION = '1.4.11';
+const APP_VERSION = '1.4.12';
 const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
 const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true, graceMaks: 48 };
@@ -336,7 +336,7 @@ function startListeners() {
     err => { READY.sims = true; alertBox('Gagal memuat simulasi: ' + err.message); refresh(); }));
   TIF_ERR = '';
   const tq = isAdmin ? db.collection('tif').orderBy('t', 'desc').limit(500) : db.collection('tif').where('by', '==', ME.uid);
-  unsub.push(tq.onSnapshot(snap => { TIF_ERR = ''; const was = READY.tif; TIFS = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.t - a.t); READY.tif = true; if (isAdmin) { tifNotify(snap, was); if (!was) tifNipIndex(); } refresh(); hpCek(); },
+  unsub.push(tq.onSnapshot(snap => { TIF_ERR = ''; const was = READY.tif; TIFS = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.t - a.t); READY.tif = true; if (isAdmin) { tifNotify(snap, was); if (!was) { tifNipIndex(); if (IS_WEB) eksAmbil(); } } refresh(); hpCek(); },
     err => { READY.tif = true; TIF_ERR = errText(err); refresh(); }));
   if (isAdmin) {
     unsub.push(db.collection('config').doc('hpTugas').onSnapshot(d => { HPT = d.exists ? d.data() : {}; refresh(); hpCek(); }, () => {}));
@@ -357,7 +357,7 @@ async function tifNipIndex() {
     local.set('tifNipIdx', 1);
   } catch (e) { console.warn('indeks NIP:', e); }
 }
-const LIVE = ['nas', 'nasd', 'a-target', 'home', 'riwayat', 'notif', 'admin', 'a-sim', 'a-lap', 'a-log', 'a-user', 'a-tifst', 'a-wa', 'hasil', 'jadwal', 'cetak', 'tif', 'tifd', 'a-nas', 'a-nasd'];
+const LIVE = ['nas', 'nasd', 'a-target', 'home', 'riwayat', 'notif', 'admin', 'a-sim', 'a-lap', 'a-log', 'a-user', 'a-tifst', 'a-wa', 'hasil', 'jadwal', 'cetak', 'tif', 'tifd', 'a-nas', 'a-nasd', 'a-portal'];
 function refresh() { const r = location.hash.replace(/^#\/?/, '').split('/')[0] || 'home'; if (ME && LIVE.includes(r) && !document.querySelector('.sheet')) render(true); }
 const userName = uid => { const u = USERS.find(x => x.uid === uid); return u ? u.nama + (u.dihapus ? ' (akun dihapus)' : '') : null; };
 let LOGIN_MSG = '', PENDING_LOGIN_LOG = false;
@@ -2053,22 +2053,40 @@ function shareImages(list, t) {
 
 /* ===================== v1.3.0 ===================== */
 /* ---------- Portal Capital (khusus admin, aplikasi Android) ---------- */
-const HAS_CAP = () => !!(window.Android && Android.capitalOpen);
+// CAP: jalan ke portal Capital. Di Android = aplikasi; di Chrome = ekstensi "Simulasi CND · Portal Capital" (folder ekstensi/), bila terpasang.
+let CAP = window.Android && Android.capitalOpen ? Android : null;
+const HAS_CAP = () => !!CAP;
+const VIA_HP = () => IS_WEB && !CAP; // Chrome tanpa ekstensi: tugas Capital dititipkan ke HP
+let EKS_ANTRE = [], EKS_HASIL = [];
+if (IS_WEB) {
+  const kirim = (jenis, x) => window.postMessage(Object.assign({ cndKe: 'ekstensi', jenis }, x), location.origin);
+  window.eksAmbil = () => { if (CAP && ME && ME.role === 'admin' && READY.tif) kirim('ambil'); };
+  window.addEventListener('message', e => {
+    const m = e.data; if (e.source !== window || e.origin !== location.origin || !m || m.cndDari !== 'ekstensi') return;
+    if (m.jenis === 'siap') {
+      const baru = !CAP || JSON.stringify(EKS_ANTRE) !== JSON.stringify(m.antre || []); EKS_ANTRE = m.antre || [];
+      CAP = CAP || { capitalOpen: j => kirim('buka', { tugas: JSON.parse(j) }), capitalResults: () => JSON.stringify(EKS_HASIL.splice(0)) };
+      if (m.ada) eksAmbil(); if (baru) refresh();
+    } else if (m.jenis === 'hasil') { EKS_HASIL.push(...(m.daftar || [])); window.onCapital(); }
+    else if (m.jenis === 'gagal') alertBox(m.pesan || 'Ekstensi tidak menjawab.');
+  });
+  kirim('halo');
+}
 const fmtEst = s => String(s || '').replace(/\d[\d.,]{3,}/g, m => { const n = +m.replace(/[.,](\d{2}|\d{4})$/, '').replace(/[.,]/g, ''); return n ? rp(n) : m; });
 const DEF_CAPCFG = { autoSave: true, dedupe: true };
 let CAPCFG = Object.assign({}, DEF_CAPCFG);
 function capOpenTif(t, phase, langsung) {
   phase = phase || 'submit';
   if (!HAS_CAP() && !IS_WEB) return alertBox('Ajukan ke Capital hanya tersedia di aplikasi Android.');
-  const open = () => IS_WEB ? hpKirim(t.id, { jenis: 'tif', tifId: t.id, phase, at0: (t.cap || {}).at || 0 }, t.nama) : Android.capitalOpen(JSON.stringify({ mode: 'tif', tifId: t.id, nip: t.nip, nama: t.nama, nik: t.nik, phase, days: phase === 'check' ? Math.min(29, Math.max(2, daysSince(t.t) + 1)) : 0,
-    autoSave: !!CAPCFG.autoSave, dedupe: !!CAPCFG.dedupe, bg: !!Android.capitalResults }));
-  if (langsung || phase !== 'submit' || (!CAPCFG.autoSave && !IS_WEB)) return open();
+  const open = () => VIA_HP() ? hpKirim(t.id, { jenis: 'tif', tifId: t.id, phase, at0: (t.cap || {}).at || 0 }, t.nama) : CAP.capitalOpen(JSON.stringify({ mode: 'tif', tifId: t.id, nip: t.nip, nama: t.nama, nik: t.nik, phase, days: phase === 'check' ? Math.min(29, Math.max(2, daysSince(t.t) + 1)) : 0,
+    autoSave: !!CAPCFG.autoSave, dedupe: !!CAPCFG.dedupe, bg: !!CAP.capitalResults }));
+  if (langsung || phase !== 'submit' || (!CAPCFG.autoSave && !VIA_HP())) return open();
   const el = document.createElement('div'); el.className = 'sheet';
   el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="cft"><h2 id="cft" style="margin:0;font-size:17px">Ajukan TIF ke Capital?</h2>
     <div class="card" style="gap:6px;padding:12px;box-shadow:none;border:1px solid var(--line)">
       ${[['Nama', t.nama], ['NIP / No Pensiun', t.nip], ['NIK', t.nik]].map(([k, v]) => `<div class="row small"><span class="k">${k}</span><b>${esc(v || '-')}</b></div>`).join('')}</div>
-    <span class="xs muted">${IS_WEB ? HP_INFO : `Aplikasi mengisi form dan menekan SAVE otomatis${CAPCFG.dedupe ? ', setelah memastikan NIP ini belum diajukan hari ini' : ''}. Setelah tersimpan, halaman Capital boleh ditutup: hasil diambil di latar belakang dan Anda diberi notifikasi.`}</span>
-    <button class="btn" id="cfo">${IS_WEB ? 'Kirim ke HP' : 'Ya, ajukan'}</button><button class="btn ghost sm" id="cfc">Batal</button></div>`;
+    <span class="xs muted">${VIA_HP() ? HP_INFO : IS_WEB ? `Portal Capital terbuka di tab baru. Login bila diminta, lalu form diisi dan SAVE ditekan otomatis${CAPCFG.dedupe ? ', setelah memastikan NIP ini belum diajukan hari ini' : ''}. Biarkan tab itu terbuka; tab tertutup sendiri setelah hasil diambil.` : `Aplikasi mengisi form dan menekan SAVE otomatis${CAPCFG.dedupe ? ', setelah memastikan NIP ini belum diajukan hari ini' : ''}. Setelah tersimpan, halaman Capital boleh ditutup: hasil diambil di latar belakang dan Anda diberi notifikasi.`}</span>
+    <button class="btn" id="cfo">${VIA_HP() ? 'Kirim ke HP' : 'Ya, ajukan'}</button><button class="btn ghost sm" id="cfc">Batal</button></div>`;
   document.body.appendChild(el);
   const close = () => el.remove();
   el.addEventListener('click', e => { if (e.target === el) close(); });
@@ -2082,7 +2100,7 @@ function capOpenTif(t, phase, langsung) {
 let HPT = {};
 const HP_NANTI = new Set(), HP_KABAR = new Set();
 const HP_INFO = 'Portal Capital hanya bisa dibuka di HP. Buka aplikasi Simulasi CND (versi 1.4.11 atau lebih baru) di HP dengan akun ini, lalu ketuk "Kerjakan".';
-const HP_SAJA = 'Data ini hanya diambil dan disimpan di aplikasi Android (HP), tidak dikirim ke server, jadi tidak tampil di Chrome.';
+const HP_SAJA = 'Data ini hanya diambil dan disimpan di aplikasi Android (HP), tidak dikirim ke server. Agar bisa diambil dari Chrome, pasang ekstensi di menu Portal Capital.';
 const hpRef = () => db.collection('config').doc('hpTugas');
 const hpAktif = k => !!k && (k.st === 'tunggu' || k.st === 'jalan');
 const hpBasi = k => {
@@ -2094,7 +2112,7 @@ const hpBasi = k => {
 const hpDaftar = () => ME ? Object.entries(HPT).filter(([, k]) => k && k.uid === ME.uid).map(([key, k]) => Object.assign({ key }, k)).sort((a, b) => a.t - b.t) : [];
 const hpSaya = jenis => hpDaftar().find(k => k.jenis === jenis);
 const hpTugasTif = t => hpDaftar().find(k => k.tifId === t.id && !hpBasi(k));
-const hpMenunggu = () => HAS_CAP() && ME && ME.role === 'admin' && READY.tif ? hpDaftar().filter(k => k.st === 'tunggu' && !hpBasi(k)) : [];
+const hpMenunggu = () => HAS_CAP() && !IS_WEB && ME && ME.role === 'admin' && READY.tif ? hpDaftar().filter(k => k.st === 'tunggu' && !hpBasi(k)) : [];
 const hpHapus = key => hpRef().set({ [key]: firebase.firestore.FieldValue.delete() }, { merge: true });
 async function hpKirim(key, d, nama) {
   try {
@@ -2129,7 +2147,7 @@ function hpBanner() {
 }
 // Di HP: tampilkan tugas baru, atau notifikasi bila aplikasi di latar belakang. Tidak menyela layar yang sedang diisi.
 function hpCek() {
-  if (!HAS_CAP() || !ME || ME.role !== 'admin' || !READY.tif) return;
+  if (IS_WEB || !HAS_CAP() || !ME || ME.role !== 'admin' || !READY.tif) return;
   hpDaftar().filter(k => k.st !== 'jalan' && hpBasi(k)).forEach(k => hpHapus(k.key).catch(() => {}));
   const id = k => k.key + k.t, L = hpMenunggu();
   if (document.hidden) {
@@ -2175,19 +2193,33 @@ function sideMenu() {
   if (!IS_WEB) return;
   document.documentElement.classList.toggle('masuk', !!ME); const el = $('#side'); if (!ME) { el.innerHTML = ''; return; }
   const on = location.hash.replace(/^#\/?/, '').split('/')[0] || 'home', tw = TIFS.filter(t => ['Diproses', 'Siap', 'Cek'].includes(t.status)).length, un = nasUnpaired();
-  const G = [['', [['home', 'Beranda', 'home'], ['tif', 'Pengajuan TIF', 'table', tw], ['a-nas', 'Perjalanan Nasabah', 'sync', un], ['notif', 'Notifikasi', 'bell']]],
+  const G = [['', [['home', 'Beranda', 'home'], ['tif', 'Pengajuan TIF', 'table', tw], ['a-nas', 'Perjalanan Nasabah', 'sync', un], ['a-portal', 'Portal Capital', 'share'], ['a-apr', 'Data Approval', 'check'], ['a-pcm', 'Pencairan Mitra', 'chart'], ['notif', 'Notifikasi', 'bell']]],
     ['Simulasi', [['input', 'Simulasi baru', 'calc'], ['riwayat', 'Riwayat', 'clock'], ['a-sim', 'Data simulasi', 'table']]],
     ['Laporan', [['a-lap', 'Laporan', 'chart'], ['a-target', 'Target staff', 'chart'], ['a-log', 'Log aktivitas', 'clock'], ['a-backup', 'Cadangan', 'table']]],
     ['Pengaturan', [['a-user', 'Kelola pengguna', 'users'], ['a-param', 'Parameter produk', 'sliders'], ['admin', 'Semua menu admin', 'sliders'], ['profil', 'Profil & keluar', 'user']]]];
-  const same = { tifd: 'tif', 'tif-baru': 'tif', 'a-nasd': 'a-nas', 'a-mkt': 'a-nas' }[on] || on;
+  const same = { tifd: 'tif', 'tif-baru': 'tif', 'a-nasd': 'a-nas', 'a-mkt': 'a-nas', 'a-aprd': 'a-apr' }[on] || on;
   el.innerHTML = `<div class="slogo"><img src="icon.png" alt=""><span>Simulasi CND x Capital<small>Admin · ${esc(ME.nama)}</small></span></div>` + G.map(([g, L]) => (g ? `<div class="sg">${g}</div>` : '') + L.map(([h, l, i, n]) => `<a href="#${h}"${h === same ? ' class="on" aria-current="page"' : ''}>${svg(i, 18)}${l}${n ? `<b>${n}</b>` : ''}</a>`).join('')).join('');
 }
+/* Portal Capital versi Chrome: status ekstensi, cara pasang, dan pengajuan yang belum diajukan */
+routes['a-portal'] = () => {
+  if (!IS_WEB) return go('admin');
+  const L = TIFS.filter(t => t.status === 'Diproses').sort((a, b) => a.t - b.t);
+  const langkah = ['Unduh ZIP di atas, lalu klik kanan dan pilih <b>Ekstrak semua</b>. Simpan foldernya di tempat tetap, misalnya Documents.', 'Buka <b>chrome://extensions</b> di Chrome (ketik di bilah alamat).', 'Nyalakan <b>Mode pengembang</b> di kanan atas.', 'Tekan <b>Muat yang belum dikemas</b>, lalu pilih folder <b>ekstensi-capital</b> hasil ekstrak.', 'Kembali ke sini dan muat ulang halaman (F5).'];
+  app(hdr('Portal Capital', CAP ? 'Terhubung langsung dari Chrome' : 'Belum terhubung', 'home') + `<main>
+    ${CAP ? `<section class="card" style="gap:10px"><div class="row" style="align-items:center"><b>Ekstensi terpasang</b><span class="tag t-ok">TERHUBUNG</span></div><span class="small muted">Tekan Ajukan, portal Capital terbuka di tab baru. Login sendiri bila diminta; password tidak dibaca atau disimpan.</span><a class="btn out sm" href="https://calc.capbnk.net/Dashboard/Home" target="_blank" rel="noopener">Buka portal Capital</a></section>
+    <div class="sec">BELUM SELESAI DIAJUKAN (${L.length})</div>
+    <div style="display:flex;flex-direction:column;gap:8px">${L.map(t => { const k = hpAktif(hpTugasTif(t)), c = t.cap || {}, a = EKS_ANTRE.includes(t.id); return `<div class="card" style="flex-direction:row;align-items:center;gap:12px"><a href="#tifd/${t.id}" style="flex:1;min-width:0;text-decoration:none;color:inherit"><b style="font-size:14px">${esc(t.nama)}</b><br><span class="xs muted">NIP ${esc(t.nip)} · ${esc(userName(t.by) || t.byNama || '-')} · ${dJam(t.t)}</span></a>${k ? '<span class="tag t-blu">DI HP</span>' : a ? '<span class="tag t-blu">MENGAMBIL HASIL</span>' : `<button class="btn sm${c.submitted ? ' out' : ''}" data-pj="${t.id}" style="width:auto;padding:0 18px">${c.submitted ? 'Cek hasil' : 'Ajukan'}</button>`}</div>`; }).join('') || '<div class="empty">Tidak ada pengajuan yang menunggu.</div>'}</div>`
+    : `<section class="card" style="gap:12px"><b>Pasang ekstensi agar bisa mengajukan TIF langsung dari Chrome</b><span class="small muted">Khusus Chrome di komputer, dipasang sekali per komputer. Tanpa ekstensi, pengajuan tetap bisa dikirim ke HP.</span>
+      <a class="btn" href="ekstensi-capital.zip" download>Unduh ekstensi (ZIP)</a>
+      <ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:14px">${langkah.map(x => `<li>${x}</li>`).join('')}</ol></section>`}</main>`);
+  document.querySelectorAll('[data-pj]').forEach(b => b.onclick = () => { const t = TIFS.find(x => x.id === b.dataset.pj); if (t) capOpenTif(t, (t.cap || {}).submitted ? 'check' : 'submit'); });
+};
 window.onCapital = () => {
-  if (!ME || ME.role !== 'admin' || !window.Android) return;
+  if (!ME || ME.role !== 'admin' || !CAP) return;
   let list = [];
   try {
-    if (Android.capitalResults) list = JSON.parse(Android.capitalResults() || '[]');
-    else { const r = JSON.parse(Android.capitalResult() || 'null'); if (r) list = [r]; }
+    if (CAP.capitalResults) list = JSON.parse(CAP.capitalResults() || '[]');
+    else { const r = JSON.parse(CAP.capitalResult() || 'null'); if (r) list = [r]; }
   } catch (e) {}
   (async () => { for (const r of list) { if (r.mode === 'tif') { await capTifResult(r, list.length > 1); hpTifSelesai(r); } else if (r.mode === 'approval') capAprResult(r); else if (r.mode === 'pcm') capPcmResult(r); else if (r.mode === 'sync') capSyncResult(r); } })();
 };
@@ -2259,7 +2291,7 @@ async function capTifResult(r, many) {
   if (here) routes.tifd(t.id); else if (r.bg || many) refresh(); else go('tifd/' + t.id);
 }
 function adminTifSection(t, have) {
-  const c = t.cap || {}, st = t.status, tugas = hpTugasTif(t), cap = HAS_CAP() || (IS_WEB && !hpAktif(tugas));
+  const c = t.cap || {}, st = t.status, tugas = hpTugasTif(t), cap = (HAS_CAP() || IS_WEB) && !(IS_WEB && hpAktif(tugas));
   const info = (c.statusTif || c.estimasi || c.reffId) ? `<div class="hr"></div>
     ${[['Reff Capital', c.reffId], ['Status TIF', c.statusTif], ['Estimasi', fmtEst(c.estimasi)], ['TMT Pensiun', c.tmt], ['Instansi juru bayar', c.instansi], ['Persetujuan', [c.persetujuan, c.disetujui, c.disetujuiOleh].filter(Boolean).join(' · ')]].filter(x => x[1]).map(([k, v]) => `<div class="row small" style="gap:12px;align-items:flex-start"><span class="k" style="flex-shrink:0">${k}</span><span style="text-align:right">${esc(v)}</span></div>`).join('')}
     ${c.at && !c.salin ? `<span class="xs muted">Diambil otomatis dari Capital · ${dShort(new Date(c.ambil || c.at))} ${hm(new Date(c.ambil || c.at))}</span>` : ''}` : '';
@@ -2268,9 +2300,9 @@ function adminTifSection(t, have) {
   const baru = c.salin && !c.submitted && cap ? '<button class="btn out sm" id="capsub">Ajukan ke Capital untuk hasil terbaru</button>' : '';
   let body = '', btns = '';
   if (st === 'Diproses') {
-    const q = HAS_CAP() && Android.capitalQueue && Android.capitalQueue() > 0 && c.submitted;
-    body = c.submitted ? (q ? 'Sudah tersimpan di Capital. <b>Hasil sedang diambil di latar belakang</b>, Anda akan diberi notifikasi.' : 'Sudah diajukan ke Capital, hasil belum diambil.') : `Tekan <b>Ajukan ke Capital</b>: ${CAPCFG.autoSave ? 'form terisi dan SAVE ditekan otomatis' : 'form terisi otomatis, Anda cek lalu tekan SAVE'}, hasil diambil otomatis. Bisa juga unggah capture manual (${(t.files ? Object.keys(t.files).length : 0)}/2).`;
-    btns = cap ? (c.submitted ? `<button class="btn" id="capchk">Cek hasil lagi</button><button class="btn out sm" id="capsub">Ajukan ulang ke Capital</button>` : `<button class="btn" id="capsub">${svg('share', 18)} Ajukan ke Capital${IS_WEB ? ' lewat HP' : ''}</button>`)
+    const q = c.submitted && (IS_WEB ? EKS_ANTRE.includes(t.id) : HAS_CAP() && Android.capitalQueue && Android.capitalQueue() > 0);
+    body = c.submitted ? (q ? 'Sudah tersimpan di Capital. <b>Hasil sedang diambil di latar belakang</b>' + (IS_WEB ? ' lewat tab portal Capital. Jangan tutup tab itu dulu.' : ', Anda akan diberi notifikasi.') : 'Sudah diajukan ke Capital, hasil belum diambil.') : `Tekan <b>Ajukan ke Capital</b>: ${CAPCFG.autoSave ? 'form terisi dan SAVE ditekan otomatis' : 'form terisi otomatis, Anda cek lalu tekan SAVE'}, hasil diambil otomatis. Bisa juga unggah capture manual (${(t.files ? Object.keys(t.files).length : 0)}/2).`;
+    btns = cap ? (c.submitted ? `<button class="btn" id="capchk">Cek hasil lagi</button><button class="btn out sm" id="capsub">Ajukan ulang ke Capital</button>` : `<button class="btn" id="capsub">${svg('share', 18)} Ajukan ke Capital${VIA_HP() ? ' lewat HP' : ''}</button>${VIA_HP() ? '<a class="small b" href="#a-portal" style="text-align:center;text-decoration:none">Ajukan langsung dari Chrome? Pasang ekstensi ›</a>' : ''}`)
       : IS_WEB ? '' : '<div class="note">Ajukan ke Capital hanya tersedia di aplikasi Android.</div>';
     const o = q ? null : tifUlang(t), kembar = q || o ? null : tifKembar(t.id, t.nip)[0];
     if (o) {
@@ -2446,7 +2478,7 @@ routes['a-apr'] = () => {
       <div class="g2"><label class="f">Dari<input type="date" id="aprf" value="${APR_F.from}"></label><label class="f">Sampai<input type="date" id="aprt" value="${APR_F.to}"></label></div>
       <label class="f">Nama debitur / Ticket No (opsional)<input id="aprn" value="${esc(APR_F.q)}" placeholder="Kosongkan untuk semua" autocomplete="off"></label>
       <button class="btn" id="aprgo"${HAS_CAP() ? '' : ' disabled'}>Ambil data dari Capital</button>
-      <span class="xs muted">${HAS_CAP() ? 'Membuka calc.capbnk.net di dalam aplikasi (login bila sesi habis), lalu membaca tabel Data Approval. Halaman detail dibuka hanya untuk Nama Marketing Mitra dan catatan. Data tidak disimpan ke server.' : HP_SAJA}</span></section>
+      <span class="xs muted">${HAS_CAP() ? 'Membuka calc.capbnk.net ' + (IS_WEB ? 'di tab baru' : 'di dalam aplikasi') + ' (login bila sesi habis), lalu membaca tabel Data Approval. Halaman detail dibuka hanya untuk Nama Marketing Mitra dan catatan. Data tidak disimpan ke server.' : HP_SAJA}</span></section>
     ${res}</main>`);
   document.querySelectorAll('#aprp .chip').forEach(b => b.onclick = () => { const [f, t] = per[b.dataset.k]; Object.assign(APR_F, { p: b.dataset.k, from: iso(f), to: iso(t) }); $('#aprf').value = APR_F.from; $('#aprt').value = APR_F.to; document.querySelectorAll('#aprp .chip').forEach(x => x.classList.toggle('on', x === b)); });
   document.querySelectorAll('#aprv .chip').forEach(b => b.onclick = () => { APR_V = b.dataset.k; const y = window.scrollY; render(true); window.scrollTo(0, y); });
@@ -2455,7 +2487,7 @@ routes['a-apr'] = () => {
   $('#aprgo').onclick = () => {
     if (!APR_F.from || !APR_F.to || APR_F.from > APR_F.to) return alertBox('Periksa rentang tanggal.');
     const q = APR_F.q, cache = local.get('mkt', {}), known = {}; Object.keys(cache).forEach(k => { if (cache[k].m) known[k] = 1; });
-    Android.capitalOpen(JSON.stringify({ mode: 'approval', from: APR_F.from, to: APR_F.to, nama: /^\d{6,}/.test(q) ? '' : q.toUpperCase(), ticket: /^\d{6,}/.test(q) ? q.toUpperCase() : '', known }));
+    CAP.capitalOpen(JSON.stringify({ mode: 'approval', from: APR_F.from, to: APR_F.to, nama: /^\d{6,}/.test(q) ? '' : q.toUpperCase(), ticket: /^\d{6,}/.test(q) ? q.toUpperCase() : '', known }));
   };
   const x = $('#aprx'); if (x) x.onclick = () => aprExport();
   const qi = $('#aprq'); if (qi) qi.oninput = () => { APR_Q = qi.value.trim(); const y = window.scrollY; render(true); window.scrollTo(0, y); const n = $('#aprq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
@@ -2574,7 +2606,7 @@ routes['a-pcm'] = () => {
     const q = PCM_Q.toLowerCase(), list = L.filter(a => !q || (a.nama + ' ' + a.namaCap + ' ' + a.ticket + ' ' + pcmStaffName(a)).toLowerCase().includes(q));
     res = `<section class="card" style="gap:8px"><h2>TAMPILKAN</h2>${perChips('pcmv', ['all', 'hari', 'minggu', 'bulan', 'lalu'], PCM_V)}
         <label class="f">Atau pilih bulan<select id="pcmm" style="height:44px;border:1px solid var(--field);border-radius:10px;padding:0 10px;font:inherit;background:#fff"><option value="">—</option>${months.map(k => `<option value="${k}"${V.mk === k ? ' selected' : ''}>${monLbl(k)} · ${P.rows.filter(o => o.tAkad && monKey(o.tAkad) === k).length} akad</option>`).join('')}</select></label>
-        <span class="xs muted">Bulan tersimpan di HP ini: ${months.map(monLbl).join(', ') || '-'}. Ringkasan &amp; Excel mengikuti pilihan ini.</span></section>` + (n ? `
+        <span class="xs muted">Bulan tersimpan di ${ALAT} ini: ${months.map(monLbl).join(', ') || '-'}. Ringkasan &amp; Excel mengikuti pilihan ini.</span></section>` + (n ? `
       <div class="g2"><div class="kpi"><span class="l">Nasabah akad</span><span class="v">${n}</span><span class="s">${esc(V.label)}</span></div><div class="kpi"><span class="l">Total plafon</span><span class="v">Rp ${jt(tot)}</span><span class="s">rata-rata Rp ${jt(tot / n)}</span></div></div>
       <div class="g2"><div class="kpi"><span class="l">Fee fronting</span><span class="v">Rp ${jt(fee)}</span></div><div class="kpi"><span class="l">Rata-rata tenor</span><span class="v">${ten} bln</span><span class="s">Pra ${pra} · Pensiun ${n - pra}</span></div></div>
       ${un ? `<div class="note">${un} nasabah belum cocok dengan staff CND (—). Ambil Data Approval dulu agar Nama Marketing Mitra terbaca, atau pasangkan di Data Approval.</div>` : ''}
@@ -2594,12 +2626,12 @@ routes['a-pcm'] = () => {
     <section class="card" style="gap:10px"><h2>AMBIL DATA · TANGGAL AKAD / APPROVAL PENCAIRAN</h2>
       ${perChips('pcmp', ['bulan', 'lalu', 'dua', 'tiga', 'tahun'], PCM_F)}
       <button class="btn" id="pcmgo"${HAS_CAP() ? '' : ' disabled'}>Ambil data dari Capital</button>
-      <span class="xs muted">${HAS_CAP() ? 'Dibaca per bulan dari Report Pencairan Mitra. Data disimpan hanya di HP ini (tanpa NIK), maksimal 12 bulan terakhir, tidak dikirim ke server.' : HP_SAJA}</span></section>
+      <span class="xs muted">${HAS_CAP() ? 'Dibaca per bulan dari Report Pencairan Mitra. Data disimpan hanya di ' + ALAT + ' ini (tanpa NIK), maksimal 12 bulan terakhir, tidak dikirim ke server.' : HP_SAJA}</span></section>
     ${res}</main>`);
   document.querySelectorAll('#pcmp .chip').forEach(b => b.onclick = () => { PCM_F = b.dataset.k; document.querySelectorAll('#pcmp .chip').forEach(x => x.classList.toggle('on', x === b)); });
   document.querySelectorAll('#pcmv .chip').forEach(b => b.onclick = () => { PCM_V = b.dataset.k; const y = window.scrollY; render(true); window.scrollTo(0, y); });
   const ms = $('#pcmm'); if (ms) ms.onchange = () => { PCM_V = ms.value ? 'm:' + ms.value : 'bulan'; const y = window.scrollY; render(true); window.scrollTo(0, y); };
-  $('#pcmgo').onclick = () => Android.capitalOpen(JSON.stringify({ mode: 'pcm', title: 'Capital · Pencairan Mitra', ranges: pcmRanges(PCM_F) }));
+  $('#pcmgo').onclick = () => CAP.capitalOpen(JSON.stringify({ mode: 'pcm', title: 'Capital · Pencairan Mitra', ranges: pcmRanges(PCM_F) }));
   const x = $('#pcmx'); if (x) x.onclick = pcmExport;
   const qi = $('#pcmq'); if (qi) qi.oninput = () => { PCM_Q = qi.value.trim(); const y = window.scrollY; render(true); window.scrollTo(0, y); const n = $('#pcmq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
 };
@@ -2872,11 +2904,11 @@ function buildNasXlsx(list, per) {
 }
 const NAS_SYNC_AT = () => { const t = CAPCFG && CAPCFG.syncAt; return t ? dShort(new Date(t)) + ' ' + hm(new Date(t)) : ''; };
 function nasSyncOpen() {
-  if (IS_WEB) return askBox('Minta HP Anda memperbarui data Capital? ' + HP_INFO + ' Perubahan yang disimpan di HP langsung tampil di sini.', 'Kirim ke HP', () => hpKirim('sync-' + ME.uid, { jenis: 'sync' }, 'Perbarui data Capital'));
+  if (VIA_HP()) return askBox('Minta HP Anda memperbarui data Capital? ' + HP_INFO + ' Perubahan yang disimpan di HP langsung tampil di sini.', 'Kirim ke HP', () => hpKirim('sync-' + ME.uid, { jenis: 'sync' }, 'Perbarui data Capital'));
   if (!HAS_CAP()) return alertBox('Hanya tersedia di aplikasi Android.');
   const t0 = today(), d = n => iso(new Date(t0.getTime() - n * 864e5)), cache = local.get('mkt', {}), known = {};
   Object.keys(cache).forEach(k => { if (cache[k].m) known[k] = 1; });
-  Android.capitalOpen(JSON.stringify({ mode: 'sync', title: 'Capital · Perbarui data', peng: [[d(59), d(30)], [d(29), iso(t0)]], apr: [iso(new Date(t0.getFullYear(), t0.getMonth() - 1, 1)), iso(t0)], pcm: pcmRanges('dua'), known }));
+  CAP.capitalOpen(JSON.stringify({ mode: 'sync', title: 'Capital · Perbarui data', peng: [[d(59), d(30)], [d(29), iso(t0)]], apr: [iso(new Date(t0.getFullYear(), t0.getMonth() - 1, 1)), iso(t0)], pcm: pcmRanges('dua'), known }));
 }
 // Gabungkan tiga sumber per Ticket No, cocokkan ke perjalanan yang ada, susun daftar perubahan.
 // v1.4.2: tiket Expired/Deleted tidak pernah dipakai untuk catatan baru; catatan yang tertaut ke tiket mati
@@ -2958,7 +2990,7 @@ function nasSyncSheet(changes, quiet) {
     ${changes.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${n('ok') ? `<span class="tag t-ok">${n('ok')} approved/akad</span>` : ''}${n('rej') ? `<span class="tag t-bad">${n('rej')} ditolak</span>` : ''}${baru ? `<span class="tag t-blu">${baru} baru</span>` : ''}${gab ? `<span class="tag t-pen">${gab} pindah tiket/gabung</span>` : ''}${psg ? `<span class="tag t-blu">${psg} dipasangkan</span>` : ''}${un ? `<span class="tag t-or">${un} belum dipasangkan</span>` : ''}</div>
     <div style="max-height:46vh;overflow:auto;display:flex;flex-direction:column;gap:6px">${changes.map(c => `<div class="row small" style="gap:10px;align-items:flex-start;border-bottom:1px solid var(--line);padding:6px 0"><span style="min-width:0"><b>${esc(c.nama)}</b><br><span class="xs muted">${c.by ? esc(userName(c.by) || '-') : 'belum dipasangkan'}</span></span><span class="xs" style="text-align:right;color:${c.kind === 'rej' ? 'var(--bad)' : c.kind === 'ok' ? 'var(--ok)' : 'var(--navy)'}">${esc(c.text)}</span></div>`).join('')}</div>
     <span class="xs muted" id="nsm" role="status">Staff akan melihat perubahan nasabahnya di aplikasi.</span>
-    <button class="btn" id="nsok">Simpan &amp; kabari staff</button>` : '<span class="small muted">Semua perjalanan nasabah sudah sesuai dengan Capital. Data Approval &amp; Pencairan Mitra di HP ini sudah diperbarui.</span>'}
+    <button class="btn" id="nsok">Simpan &amp; kabari staff</button>` : '<span class="small muted">Semua perjalanan nasabah sudah sesuai dengan Capital. Data Approval &amp; Pencairan Mitra di ' + ALAT + ' ini sudah diperbarui.</span>'}
     <button class="btn ghost sm" id="nsc">${changes.length ? 'Batal' : 'Tutup'}</button></div>`;
   document.body.appendChild(el);
   const close = () => { el.remove(); if (location.hash === '#a-nas') render(true); else go('a-nas'); };

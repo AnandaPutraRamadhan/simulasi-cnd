@@ -31,6 +31,7 @@ jobs:
           for m in app auth firestore; do
             curl -fsSL "https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-$m-compat.js" -o "_site/vendor/firebase-$m-compat.js"
           done
+          sh ekstensi/buat.sh _site/ekstensi-capital.zip
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Simulasi CND · Portal Capital",
+  "version": "1.0.0",
+  "description": "Untuk admin CND: menghubungkan Simulasi CND versi Chrome dengan portal calc.capbnk.net.",
+  "minimum_chrome_version": "116",
+  "icons": { "48": "ikon-48.png", "128": "ikon-128.png" },
+  "permissions": ["scripting", "storage"],
+  "host_permissions": ["https://calc.capbnk.net/*", "https://anandaputraramadhan.github.io/simulasi-cnd/*"],
+  "optional_host_permissions": ["https://*/*"],
+  "background": { "service_worker": "latar.js" },
+  "content_scripts": [
+    { "matches": ["https://anandaputraramadhan.github.io/simulasi-cnd/*"], "js": ["situs.js"], "run_at": "document_start" },
+    { "matches": ["https://calc.capbnk.net/*"], "js": ["portal.js"], "run_at": "document_idle" }
+  ]
+}
