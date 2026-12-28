@@ -1,0 +1,39 @@
+name: Terbitkan versi Chrome (admin)
+
+# Isi www yang sama dengan aplikasi Android diterbitkan ke GitHub Pages.
+# Alamat: https://anandaputraramadhan.github.io/simulasi-cnd/
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Siapkan file web
+        run: |
+          cp -r app/src/main/assets/www _site
+          mkdir -p _site/vendor
+          for m in app auth firestore; do
+            curl -fsSL "https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-$m-compat.js" -o "_site/vendor/firebase-$m-compat.js"
+          done
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: pages
+        uses: actions/deploy-pages@v4

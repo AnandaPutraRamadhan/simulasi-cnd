@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#031B3F">
+<meta name="robots" content="noindex">
 <title>Simulasi CND x Capital</title>
 <link rel="icon" href="icon.png">
 <script src="vendor/firebase-app-compat.js"></script>
@@ -200,9 +201,31 @@ a.item:active,button.item:active{transform:scale(.98)}
 .skel span:first-child{width:55%;height:14px}
 .skel span:last-child{width:80%}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* Versi Chrome (admin): menu samping dan dialog di tengah pada layar lebar */
+#side{display:none}
+@media screen and (min-width:900px){
+.web.masuk #side{display:flex;flex-direction:column;gap:2px;position:fixed;left:0;top:0;bottom:0;width:248px;overflow-y:auto;background:var(--navy);color:#fff;padding:18px 12px;z-index:6}
+.web.masuk #app{max-width:none;margin-left:248px}
+.web.masuk #app>main,.web.masuk #app>.foot{width:100%;max-width:920px;margin-left:auto;margin-right:auto}
+.web.masuk .nav{display:none}
+.web .sheet{align-items:center}
+.web .sheet>div{border-radius:22px;max-width:520px}
+.web .sheet .grab{display:none}
+#side .slogo{display:flex;align-items:center;gap:10px;padding:0 8px 14px}
+#side .slogo img{width:40px;height:40px;border-radius:10px;background:#fff}
+#side .slogo span{display:flex;flex-direction:column;font-size:14px;font-weight:700}
+#side .slogo small{font-weight:400;font-size:11px;color:#9FB2CC}
+#side .sg{font-size:11px;color:#9FB2CC;padding:14px 10px 4px}
+#side a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;color:#D6E1F0;text-decoration:none;font-size:13.5px}
+#side a:hover{background:rgba(255,255,255,.08)}
+#side a.on{background:var(--blue);color:#fff;font-weight:600}
+#side a b{margin-left:auto;background:var(--red);color:#fff;border-radius:999px;font-size:11px;padding:1px 7px}
+}
+@media print{#side{display:none!important}.web #app{margin-left:0!important}}
 </style>
 </head>
 <body>
+<aside id="side" aria-label="Menu admin"></aside>
 <div id="app"></div>
 <script>
 'use strict';
@@ -216,6 +239,10 @@ const FB_CONFIG = {
   messagingSenderId: "472789263624",
   appId: "1:472789263624:web:c273271e1a451b94f1f8bd"
 };
+// Dibuka lewat browser (Chrome), bukan di dalam aplikasi Android. Versi browser khusus akun admin.
+const IS_WEB = !window.Android;
+const ALAT = IS_WEB ? 'komputer' : 'HP';
+if (IS_WEB) document.documentElement.classList.add('web');
 const EMAIL_DOMAIN = 'simulasi-cnd.firebaseapp.com';
 // Bila admin pernah mengganti password staff, akun login staff itu pindah ke email baru; logins/{username} menyimpan email aktifnya.
 async function loginEmail(uname) {
@@ -223,7 +250,7 @@ async function loginEmail(uname) {
   try { const d = await db.collection('logins').doc(uname).get({ source: 'server' }); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
   return toEmail(uname);
 }
-const APP_VERSION = '1.4.10';
+const APP_VERSION = '1.4.11';
 const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
 const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true, graceMaks: 48 };
@@ -240,16 +267,18 @@ function stopListeners() { unsub.forEach(f => { try { f(); } catch (e) {} }); un
 function initFirebase() {
   fb = firebase.initializeApp(FB_CONFIG);
   auth = firebase.auth(); db = firebase.firestore();
-  try { db.enablePersistence({ synchronizeTabs: false }).catch(() => {}); } catch (e) {}
+  // Di komputer data nasabah tidak disimpan di disk
+  if (!IS_WEB) try { db.enablePersistence({ synchronizeTabs: false }).catch(() => {}); } catch (e) {}
   db.collection('config').doc('setup').onSnapshot(d => { SETUP_DONE = d.exists; if (!ME) render(true); }, () => { SETUP_DONE = true; });
   auth.onAuthStateChanged(u => {
-    stopListeners(); ME = null; USERS = []; SIMS = []; LOG = []; TIFS = []; NAS = []; READY.sims = false; READY.tif = false;
+    stopListeners(); ME = null; USERS = []; SIMS = []; LOG = []; TIFS = []; NAS = []; HPT = {}; READY.sims = false; READY.tif = false;
     if (!u) { READY.auth = true; return render(); }
     unsub.push(db.collection('users').doc(u.uid).onSnapshot(d => {
       const first = !ME;
       if (!d.exists) { READY.auth = true; LOGIN_MSG = 'Akun ini belum terdaftar di aplikasi. Hubungi admin.'; return auth.signOut(); }
       const data = d.data();
       if (!data.aktif) { READY.auth = true; LOGIN_MSG = data.dihapus ? 'Akun sudah dihapus. Hubungi admin.' : data.movedTo ? 'Password akun Anda sudah diubah oleh admin. Silakan masuk dengan password baru.' : 'Akun dinonaktifkan. Hubungi admin.'; return auth.signOut(); }
+      if (IS_WEB && data.role !== 'admin') { READY.auth = true; PENDING_LOGIN_LOG = false; LOGIN_MSG = 'Versi Chrome khusus admin. Staff silakan masuk lewat aplikasi Android.'; return auth.signOut(); }
       ME = Object.assign({ uid: u.uid }, data); READY.auth = true;
       if (first && PENDING_LOGIN_LOG) { PENDING_LOGIN_LOG = false; addLog('Login', 'Masuk ke aplikasi', data.role === 'admin' ? 'Admin' : 'Staff Mitra'); }
       if (first) { startListeners(); startTifWatch(); if (!location.hash || location.hash === '#login') go('home'); else render(); }
@@ -307,9 +336,10 @@ function startListeners() {
     err => { READY.sims = true; alertBox('Gagal memuat simulasi: ' + err.message); refresh(); }));
   TIF_ERR = '';
   const tq = isAdmin ? db.collection('tif').orderBy('t', 'desc').limit(500) : db.collection('tif').where('by', '==', ME.uid);
-  unsub.push(tq.onSnapshot(snap => { TIF_ERR = ''; const was = READY.tif; TIFS = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.t - a.t); READY.tif = true; if (isAdmin) { tifNotify(snap, was); if (!was) tifNipIndex(); } refresh(); },
+  unsub.push(tq.onSnapshot(snap => { TIF_ERR = ''; const was = READY.tif; TIFS = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.t - a.t); READY.tif = true; if (isAdmin) { tifNotify(snap, was); if (!was) tifNipIndex(); } refresh(); hpCek(); },
     err => { READY.tif = true; TIF_ERR = errText(err); refresh(); }));
   if (isAdmin) {
+    unsub.push(db.collection('config').doc('hpTugas').onSnapshot(d => { HPT = d.exists ? d.data() : {}; refresh(); hpCek(); }, () => {}));
     unsub.push(db.collection('config').doc('wa').onSnapshot(d => { WA = Object.assign({ aktif: false, grup: [] }, d.exists ? d.data() : {}); refresh(); }, () => {}));
     unsub.push(db.collection('config').doc('waBaru').onSnapshot(d => { WABARU = d.exists ? d.data() : null; refresh(); }, () => {}));
     unsub.push(db.collection('config').doc('mktmap').onSnapshot(d => { MKTMAP = (d.exists && d.data().map) || {}; }, () => {}));
@@ -428,6 +458,7 @@ function splash(msg) { app(`<div style="flex:1;display:flex;flex-direction:colum
 function render(keepScroll) {
   if (!db) return;
   if (!READY.auth) return splash('Memuat…');
+  sideMenu();
   const [name, arg] = location.hash.replace(/^#\/?/, '').split('/');
   if (!ME) { if (name !== 'login') history.replaceState(null, '', '#login'); return routes.login(); }
   if (name === 'login') return go('home');
@@ -439,7 +470,7 @@ function render(keepScroll) {
   if (keepScroll === true) { const ap = $('#app'); if (ap) ap.classList.remove('enter', 'back'); }
   fn(arg);
   window.scrollTo(0, keepScroll === true ? y : 0);
-  if (keepScroll !== true) animateEnter(location.hash);
+  if (keepScroll !== true) { animateEnter(location.hash); hpCek(); }
 }
 /* ===== Navigasi kembali (v1.2.7) =====
    Panah kembali di layar dan tombol back HP selalu menuju tujuan yang sama: tujuan panah di header layar itu.
@@ -585,7 +616,7 @@ routes.login = () => {
       <div id="lerr" class="warn" style="display:${LOGIN_MSG ? 'flex' : 'none'}">${esc(LOGIN_MSG)}</div>
       <button class="btn" type="submit" id="lb">${setup ? 'Buat admin &amp; masuk' : 'Masuk'}</button>
     </form>
-    <div class="xs muted" style="text-align:center">Mitra Bank Capital · Versi ${APP_VERSION} · Butuh internet untuk masuk</div>
+    <div class="xs muted" style="text-align:center">Mitra Bank Capital · ${IS_WEB ? 'Versi Chrome untuk admin · ' : ''}Versi ${APP_VERSION} · Butuh internet untuk masuk</div>
   </main>`);
   const err = m => { LOGIN_MSG = m; $('#lerr').style.display = 'flex'; $('#lerr').textContent = m; $('#lb').disabled = false; };
   $('#lf').onsubmit = async e => {
@@ -674,7 +705,7 @@ routes.home = () => {
       <div style="display:flex;align-items:center;gap:12px"><a href="#profil" aria-label="Profil" style="text-decoration:none">${avatar(u, 46, 'border:2px solid rgba(255,255,255,.7);background:rgba(255,255,255,.15);color:#fff')}</a><div><div style="font-size:20px;font-weight:700">Halo, ${esc(u.nama.split(' ')[0])}</div><div class="small" style="color:#C3CEDF">${u.role === 'admin' ? 'Admin' : 'Staff Mitra'}</div></div></div>
     </header>
     <main style="margin-top:-40px">
-      ${updBanner()}${backupNote()}
+      ${hpBanner()}${updBanner()}${backupNote()}
       <a href="#input" class="item" style="background:var(--blue);color:#fff;box-shadow:0 6px 18px rgba(3,27,63,.22);padding:16px">
         <span class="av" style="background:rgba(255,255,255,.18);color:#fff;width:48px;height:48px">${svg('calc', 24)}</span>
         <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b style="font-size:16px">Simulasi Baru</b><span class="small" style="color:#D6E4F7">Hitung angsuran, blokir &amp; terima bersih</span></span>${svg('back', 20).replace('M15 18l-6-6 6-6', 'M9 18l6-6-6-6')}
@@ -699,6 +730,7 @@ routes.home = () => {
     </main>${nav('home')}`);
   const ub = $('#updb'); if (ub) ub.onclick = () => updSheet(false);
   const homeTifLink = $('#homeTifLink'); if (homeTifLink) homeTifLink.onclick = e => { e.preventDefault(); showTifMaintenanceDialog(); };
+  const hb = $('#hpbn'); if (hb) hb.onclick = () => hpSheet(hpMenunggu());
   if (u.role === 'admin') { setTimeout(() => tifCleanup(), 1500); setTimeout(() => kunciMigrate(), 2500); }
 };
 function simRow(s) {
@@ -955,7 +987,7 @@ function shareSheet(s, c) {
     <div style="display:flex;flex-direction:column;gap:6px"><span class="xs muted" style="font-weight:600">Format</span><div class="seg" role="radiogroup" aria-label="Format">${[['jpg', 'Gambar (JPG)'], ['pdf', 'PDF']].map(([k, l]) => `<button type="button" role="radio" data-f="${k}">${l}</button>`).join('')}</div></div>
     <label class="f">Pesan (bisa diubah)<textarea id="bmsg" rows="5" style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;font-size:14px;resize:vertical">${esc(CETAK_MSG)}</textarea></label>
     <button class="btn" id="bgo">${svg('share', 18)} Bagikan</button>
-    <button class="btn ghost sm" id="bsv">Simpan ke HP</button>
+    <button class="btn ghost sm" id="bsv">Simpan ke ${ALAT}</button>
     <span class="xs muted" id="bnote" role="status"></span></div>`;
   document.body.appendChild(el);
   const sync = () => {
@@ -1376,7 +1408,7 @@ function exportSheet(list) {
   el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="ext"><h2 id="ext" style="margin:0;font-size:17px">Ekspor ke Excel</h2>
     <div class="small muted" style="margin-top:-6px">${list.length} simulasi · ${new Set(list.map(x => x.by)).size} staff · sheet Ringkasan + Data Simulasi</div>
     <div id="exs" class="xs muted" role="status" style="min-height:16px;text-align:center"></div>
-    <button class="btn" id="exb">${svg('share', 18)} Bagikan file Excel</button><button class="btn out" id="exv">Simpan ke HP (Download)</button><button class="btn ghost sm" id="exc">Tutup</button></div>`;
+    <button class="btn" id="exb">${svg('share', 18)} Bagikan file Excel</button><button class="btn out" id="exv">Simpan ke ${ALAT} (Download)</button><button class="btn ghost sm" id="exc">Tutup</button></div>`;
   document.body.appendChild(el);
   const close = () => el.remove();
   el.addEventListener('click', e => { if (e.target === el) close(); });
@@ -2025,22 +2057,130 @@ const HAS_CAP = () => !!(window.Android && Android.capitalOpen);
 const fmtEst = s => String(s || '').replace(/\d[\d.,]{3,}/g, m => { const n = +m.replace(/[.,](\d{2}|\d{4})$/, '').replace(/[.,]/g, ''); return n ? rp(n) : m; });
 const DEF_CAPCFG = { autoSave: true, dedupe: true };
 let CAPCFG = Object.assign({}, DEF_CAPCFG);
-function capOpenTif(t, phase) {
-  if (!HAS_CAP()) return alertBox('Ajukan ke Capital hanya tersedia di aplikasi Android.');
+function capOpenTif(t, phase, langsung) {
   phase = phase || 'submit';
-  const open = () => Android.capitalOpen(JSON.stringify({ mode: 'tif', tifId: t.id, nip: t.nip, nama: t.nama, nik: t.nik, phase, days: phase === 'check' ? Math.min(29, Math.max(2, daysSince(t.t) + 1)) : 0,
+  if (!HAS_CAP() && !IS_WEB) return alertBox('Ajukan ke Capital hanya tersedia di aplikasi Android.');
+  const open = () => IS_WEB ? hpKirim(t.id, { jenis: 'tif', tifId: t.id, phase, at0: (t.cap || {}).at || 0 }, t.nama) : Android.capitalOpen(JSON.stringify({ mode: 'tif', tifId: t.id, nip: t.nip, nama: t.nama, nik: t.nik, phase, days: phase === 'check' ? Math.min(29, Math.max(2, daysSince(t.t) + 1)) : 0,
     autoSave: !!CAPCFG.autoSave, dedupe: !!CAPCFG.dedupe, bg: !!Android.capitalResults }));
-  if (phase !== 'submit' || !CAPCFG.autoSave) return open();
+  if (langsung || phase !== 'submit' || (!CAPCFG.autoSave && !IS_WEB)) return open();
   const el = document.createElement('div'); el.className = 'sheet';
   el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="cft"><h2 id="cft" style="margin:0;font-size:17px">Ajukan TIF ke Capital?</h2>
     <div class="card" style="gap:6px;padding:12px;box-shadow:none;border:1px solid var(--line)">
       ${[['Nama', t.nama], ['NIP / No Pensiun', t.nip], ['NIK', t.nik]].map(([k, v]) => `<div class="row small"><span class="k">${k}</span><b>${esc(v || '-')}</b></div>`).join('')}</div>
-    <span class="xs muted">Aplikasi mengisi form dan menekan SAVE otomatis${CAPCFG.dedupe ? ', setelah memastikan NIP ini belum diajukan hari ini' : ''}. Setelah tersimpan, halaman Capital boleh ditutup: hasil diambil di latar belakang dan Anda diberi notifikasi.</span>
-    <button class="btn" id="cfo">Ya, ajukan</button><button class="btn ghost sm" id="cfc">Batal</button></div>`;
+    <span class="xs muted">${IS_WEB ? HP_INFO : `Aplikasi mengisi form dan menekan SAVE otomatis${CAPCFG.dedupe ? ', setelah memastikan NIP ini belum diajukan hari ini' : ''}. Setelah tersimpan, halaman Capital boleh ditutup: hasil diambil di latar belakang dan Anda diberi notifikasi.`}</span>
+    <button class="btn" id="cfo">${IS_WEB ? 'Kirim ke HP' : 'Ya, ajukan'}</button><button class="btn ghost sm" id="cfc">Batal</button></div>`;
   document.body.appendChild(el);
   const close = () => el.remove();
   el.addEventListener('click', e => { if (e.target === el) close(); });
   $('#cfc').onclick = close; $('#cfo').onclick = () => { close(); open(); };
+}
+/* ---------- Tugas dari Chrome ke HP (v1.4.11) ----------
+   Portal Capital hanya bisa dibuka di aplikasi Android. Di Chrome, admin menitipkan tugas di config/hpTugas;
+   aplikasi Android dengan akun yang sama menampilkannya, lalu mengerjakannya setelah admin mengetuk "Kerjakan".
+   Isi tugas: { uid, t, st, jenis: 'tif'|'sync', tifId, phase, at0, pesan }, tanpa nama/NIP nasabah.
+   st: tunggu → jalan → (dihapus bila selesai) | gagal | selesai. at0 = cap.at saat dititipkan; bila berubah, tugas sudah basi. */
+let HPT = {};
+const HP_NANTI = new Set(), HP_KABAR = new Set();
+const HP_INFO = 'Portal Capital hanya bisa dibuka di HP. Buka aplikasi Simulasi CND (versi 1.4.11 atau lebih baru) di HP dengan akun ini, lalu ketuk "Kerjakan".';
+const HP_SAJA = 'Data ini hanya diambil dan disimpan di aplikasi Android (HP), tidak dikirim ke server, jadi tidak tampil di Chrome.';
+const hpRef = () => db.collection('config').doc('hpTugas');
+const hpAktif = k => !!k && (k.st === 'tunggu' || k.st === 'jalan');
+const hpBasi = k => {
+  if (k.jenis !== 'tif') return false;
+  const t = TIFS.find(x => x.id === k.tifId); if (!t || t.status === 'Ditolak') return true;
+  if (k.phase === 'submit' && t.status !== 'Diproses') return true;
+  return k.st !== 'gagal' && ((t.cap || {}).at || 0) !== k.at0;
+};
+const hpDaftar = () => ME ? Object.entries(HPT).filter(([, k]) => k && k.uid === ME.uid).map(([key, k]) => Object.assign({ key }, k)).sort((a, b) => a.t - b.t) : [];
+const hpSaya = jenis => hpDaftar().find(k => k.jenis === jenis);
+const hpTugasTif = t => hpDaftar().find(k => k.tifId === t.id && !hpBasi(k));
+const hpMenunggu = () => HAS_CAP() && ME && ME.role === 'admin' && READY.tif ? hpDaftar().filter(k => k.st === 'tunggu' && !hpBasi(k)) : [];
+const hpHapus = key => hpRef().set({ [key]: firebase.firestore.FieldValue.delete() }, { merge: true });
+async function hpKirim(key, d, nama) {
+  try {
+    const k = Object.assign({ uid: ME.uid, t: Date.now(), st: 'tunggu', pesan: '' }, d);
+    await Promise.race([hpRef().set({ [key]: k }, { merge: true }), new Promise((_, rej) => setTimeout(() => rej({ code: 'timeout' }), 20000))]);
+    addLog('TIF', 'Tugas dikirim dari Chrome ke HP', nama); alertBox('Terkirim ke HP.');
+  } catch (x) { alertBox('Belum terkirim ke HP. ' + errText(x)); }
+  render(true);
+}
+// Dipanggil di HP setelah tugas dikerjakan. Tanpa pesan = berhasil, tugas dihapus.
+function hpSelesai(key, pesan, st) {
+  const k = HPT[key]; if (IS_WEB || !k || k.uid !== ME.uid || k.st !== 'jalan') return;
+  (pesan ? hpRef().set({ [key]: { st: st || 'gagal', pesan } }, { merge: true }) : hpHapus(key)).catch(() => {});
+}
+function hpTifSelesai(r) {
+  if (r.queued || r.ok) return hpSelesai(r.tifId);
+  if (r.cancel) return hpSelesai(r.tifId, r.phase === 'check' ? '' : 'Dibatalkan di HP.');
+  hpSelesai(r.tifId, r.timeout ? (r.noNip ? 'NIP tidak ditemukan lewat Search Report TIF.' : 'Hasil belum keluar di Capital. Coba lagi beberapa saat lagi.') : 'Capital: ' + (r.err || 'gagal'));
+}
+const hpJudul = k => { const t = TIFS.find(x => x.id === k.tifId); return k.jenis === 'sync' ? 'Perbarui data Capital' : (k.phase === 'check' ? 'Ambil hasil TIF' : 'Ajukan TIF ke Capital') + (t ? ' · ' + t.nama : ''); };
+// Kartu status tugas di Chrome
+function hpNote(k) {
+  if (!IS_WEB || !k) return '';
+  const jam = hm(new Date(k.t)), isi = { tunggu: `<b>Menunggu HP</b> sejak ${jam}. ${esc(HP_INFO)}`, jalan: `<b>Sedang dikerjakan di HP.</b> Hasilnya tampil di sini setelah selesai.`,
+    gagal: `<b>Belum berhasil di HP.</b> ${esc(k.pesan || '')}`, selesai: esc(k.pesan || 'Selesai.') }[k.st] || '';
+  return `<div class="note" role="status" style="display:flex;flex-direction:column;gap:8px"><span>${isi}</span><button class="btn out sm" data-hpx="${esc(k.key)}">${hpAktif(k) ? 'Batalkan permintaan' : 'Tutup pesan'}</button></div>`;
+}
+function hpWire() { document.querySelectorAll('[data-hpx]').forEach(b => b.onclick = () => hpHapus(b.dataset.hpx).catch(x => alertBox(errText(x)))); }
+function hpBanner() {
+  const n = hpMenunggu().length; if (!n) return '';
+  return `<button class="item" id="hpbn" style="background:#E8EEF9;border:1px solid #B9C9E6;text-align:left;font:inherit;color:inherit;width:100%;cursor:pointer;box-shadow:0 6px 18px rgba(3,27,63,.18)"><span class="av" style="background:var(--blue);color:#fff;width:40px;height:40px">${svg('share', 18)}</span><span style="flex:1"><b style="font-size:14px">${n} permintaan dari Chrome</b><br><span class="xs muted">Menunggu dikerjakan di HP ini</span></span><b class="small" style="color:var(--blue)">Buka ›</b></button>`;
+}
+// Di HP: tampilkan tugas baru, atau notifikasi bila aplikasi di latar belakang. Tidak menyela layar yang sedang diisi.
+function hpCek() {
+  if (!HAS_CAP() || !ME || ME.role !== 'admin' || !READY.tif) return;
+  hpDaftar().filter(k => k.st !== 'jalan' && hpBasi(k)).forEach(k => hpHapus(k.key).catch(() => {}));
+  const id = k => k.key + k.t, L = hpMenunggu();
+  if (document.hidden) {
+    const B = L.filter(k => !HP_KABAR.has(id(k)));
+    if (B.length && Android.notifyTif) { B.forEach(k => HP_KABAR.add(id(k))); Android.notifyTif('Permintaan dari Chrome', B.map(hpJudul).join('\n'), 100002); }
+    return;
+  }
+  const r = location.hash.replace(/^#\/?/, '').split('/')[0];
+  if (['input', 'tif-baru', 'a-param', 'a-cap', 'a-wa', 'a-upd'].includes(r) || document.querySelector('.sheet,.cropper,.dlg-overlay')) return;
+  const B = L.filter(k => !HP_NANTI.has(id(k))); if (B.length) hpSheet(B);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) hpCek(); });
+function hpSheet(L) {
+  if (!L.length) return;
+  const el = document.createElement('div'); el.className = 'sheet';
+  L.forEach(k => HP_NANTI.add(k.key + k.t)); // ditutup dengan cara apa pun = nanti; tetap ada di Beranda
+  el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="hpt"><h2 id="hpt" style="margin:0;font-size:17px">Permintaan dari Chrome</h2>
+    ${L.map((k, i) => { const t = TIFS.find(x => x.id === k.tifId); return `<div class="card" style="gap:8px;padding:12px;box-shadow:none;border:1px solid var(--line)"><b style="font-size:14px">${esc(hpJudul(k))}</b>
+      ${t ? `<span class="small muted">NIP ${esc(t.nip || '-')} · NIK ${esc(t.nik || '-')}</span>` : ''}<span class="xs muted">Dikirim ${dShort(new Date(k.t))} ${hm(new Date(k.t))}</span>
+      <div class="g2"><button class="btn sm" data-hpk="${i}">Kerjakan</button><button class="btn ghost sm" data-hpt="${i}">Tolak</button></div></div>`; }).join('')}
+    <span class="xs muted">${CAPCFG.autoSave ? 'Untuk pengajuan TIF, form diisi dan SAVE ditekan otomatis setelah Anda mengetuk Kerjakan.' : 'Form diisi otomatis, Anda periksa lalu tekan SAVE.'}</span>
+    <button class="btn ghost sm" id="hpl">Nanti</button></div>`;
+  document.body.appendChild(el);
+  const close = () => el.remove(); $('#hpl').onclick = close; el.addEventListener('click', e => { if (e.target === el) close(); });
+  el.querySelectorAll('[data-hpt]').forEach(b => b.onclick = () => { const k = L[b.dataset.hpt]; close(); hpRef().set({ [k.key]: { st: 'gagal', pesan: 'Ditolak di HP.' } }, { merge: true }).catch(() => {}); });
+  el.querySelectorAll('[data-hpk]').forEach(b => b.onclick = async () => {
+    const k = L[b.dataset.hpk]; b.disabled = true; b.textContent = 'Membuka…';
+    try {
+      // Transaksi: satu tugas hanya dikerjakan sekali, walau akun ini terbuka di dua HP
+      await db.runTransaction(async x => {
+        const d = await x.get(hpRef()), n = d.exists && d.data()[k.key];
+        if (!n || n.t !== k.t || n.st !== 'tunggu') throw { message: 'permintaan ini sudah dibatalkan atau sudah dikerjakan.' };
+        x.set(hpRef(), { [k.key]: { st: 'jalan' } }, { merge: true });
+      });
+    } catch (x) { close(); return alertBox(x && x.code ? errText(x) : 'Tidak dikerjakan: ' + ((x && x.message) || x)); }
+    close();
+    if (k.jenis === 'sync') return nasSyncOpen();
+    const t = TIFS.find(x => x.id === k.tifId); if (t) capOpenTif(t, k.phase, true);
+  });
+}
+/* Menu samping versi Chrome */
+function sideMenu() {
+  if (!IS_WEB) return;
+  document.documentElement.classList.toggle('masuk', !!ME); const el = $('#side'); if (!ME) { el.innerHTML = ''; return; }
+  const on = location.hash.replace(/^#\/?/, '').split('/')[0] || 'home', tw = TIFS.filter(t => ['Diproses', 'Siap', 'Cek'].includes(t.status)).length, un = nasUnpaired();
+  const G = [['', [['home', 'Beranda', 'home'], ['tif', 'Pengajuan TIF', 'table', tw], ['a-nas', 'Perjalanan Nasabah', 'sync', un], ['notif', 'Notifikasi', 'bell']]],
+    ['Simulasi', [['input', 'Simulasi baru', 'calc'], ['riwayat', 'Riwayat', 'clock'], ['a-sim', 'Data simulasi', 'table']]],
+    ['Laporan', [['a-lap', 'Laporan', 'chart'], ['a-target', 'Target staff', 'chart'], ['a-log', 'Log aktivitas', 'clock'], ['a-backup', 'Cadangan', 'table']]],
+    ['Pengaturan', [['a-user', 'Kelola pengguna', 'users'], ['a-param', 'Parameter produk', 'sliders'], ['admin', 'Semua menu admin', 'sliders'], ['profil', 'Profil & keluar', 'user']]]];
+  const same = { tifd: 'tif', 'tif-baru': 'tif', 'a-nasd': 'a-nas', 'a-mkt': 'a-nas' }[on] || on;
+  el.innerHTML = `<div class="slogo"><img src="icon.png" alt=""><span>Simulasi CND x Capital<small>Admin · ${esc(ME.nama)}</small></span></div>` + G.map(([g, L]) => (g ? `<div class="sg">${g}</div>` : '') + L.map(([h, l, i, n]) => `<a href="#${h}"${h === same ? ' class="on" aria-current="page"' : ''}>${svg(i, 18)}${l}${n ? `<b>${n}</b>` : ''}</a>`).join('')).join('');
 }
 window.onCapital = () => {
   if (!ME || ME.role !== 'admin' || !window.Android) return;
@@ -2049,7 +2189,7 @@ window.onCapital = () => {
     if (Android.capitalResults) list = JSON.parse(Android.capitalResults() || '[]');
     else { const r = JSON.parse(Android.capitalResult() || 'null'); if (r) list = [r]; }
   } catch (e) {}
-  (async () => { for (const r of list) { if (r.mode === 'tif') await capTifResult(r, list.length > 1); else if (r.mode === 'approval') capAprResult(r); else if (r.mode === 'pcm') capPcmResult(r); else if (r.mode === 'sync') capSyncResult(r); } })();
+  (async () => { for (const r of list) { if (r.mode === 'tif') { await capTifResult(r, list.length > 1); hpTifSelesai(r); } else if (r.mode === 'approval') capAprResult(r); else if (r.mode === 'pcm') capPcmResult(r); else if (r.mode === 'sync') capSyncResult(r); } })();
 };
 const tifCapFields = (r, now) => ({ submitted: true, at: now, ambil: now, salin: null, reffId: r.reffId || '', statusTif: r.statusTif || '', estimasi: r.estimasi || '', tmt: r.tmt || '', instansi: r.instansi || '', persetujuan: r.persetujuan || '', disetujui: r.disetujui || '', disetujuiOleh: r.disetujuiOleh || '', notFound: !!r.notFound });
 // Data kolom TIF (pengganti/pendamping gambar) dan teks untuk dibagikan staff
@@ -2119,7 +2259,7 @@ async function capTifResult(r, many) {
   if (here) routes.tifd(t.id); else if (r.bg || many) refresh(); else go('tifd/' + t.id);
 }
 function adminTifSection(t, have) {
-  const c = t.cap || {}, st = t.status, cap = HAS_CAP();
+  const c = t.cap || {}, st = t.status, tugas = hpTugasTif(t), cap = HAS_CAP() || (IS_WEB && !hpAktif(tugas));
   const info = (c.statusTif || c.estimasi || c.reffId) ? `<div class="hr"></div>
     ${[['Reff Capital', c.reffId], ['Status TIF', c.statusTif], ['Estimasi', fmtEst(c.estimasi)], ['TMT Pensiun', c.tmt], ['Instansi juru bayar', c.instansi], ['Persetujuan', [c.persetujuan, c.disetujui, c.disetujuiOleh].filter(Boolean).join(' · ')]].filter(x => x[1]).map(([k, v]) => `<div class="row small" style="gap:12px;align-items:flex-start"><span class="k" style="flex-shrink:0">${k}</span><span style="text-align:right">${esc(v)}</span></div>`).join('')}
     ${c.at && !c.salin ? `<span class="xs muted">Diambil otomatis dari Capital · ${dShort(new Date(c.ambil || c.at))} ${hm(new Date(c.ambil || c.at))}</span>` : ''}` : '';
@@ -2128,10 +2268,10 @@ function adminTifSection(t, have) {
   const baru = c.salin && !c.submitted && cap ? '<button class="btn out sm" id="capsub">Ajukan ke Capital untuk hasil terbaru</button>' : '';
   let body = '', btns = '';
   if (st === 'Diproses') {
-    const q = cap && Android.capitalQueue && Android.capitalQueue() > 0 && c.submitted;
+    const q = HAS_CAP() && Android.capitalQueue && Android.capitalQueue() > 0 && c.submitted;
     body = c.submitted ? (q ? 'Sudah tersimpan di Capital. <b>Hasil sedang diambil di latar belakang</b>, Anda akan diberi notifikasi.' : 'Sudah diajukan ke Capital, hasil belum diambil.') : `Tekan <b>Ajukan ke Capital</b>: ${CAPCFG.autoSave ? 'form terisi dan SAVE ditekan otomatis' : 'form terisi otomatis, Anda cek lalu tekan SAVE'}, hasil diambil otomatis. Bisa juga unggah capture manual (${(t.files ? Object.keys(t.files).length : 0)}/2).`;
-    btns = cap ? (c.submitted ? `<button class="btn" id="capchk">Cek hasil lagi</button><button class="btn out sm" id="capsub">Ajukan ulang ke Capital</button>` : `<button class="btn" id="capsub">${svg('share', 18)} Ajukan ke Capital</button>`)
-      : '<div class="note">Ajukan ke Capital hanya tersedia di aplikasi Android.</div>';
+    btns = cap ? (c.submitted ? `<button class="btn" id="capchk">Cek hasil lagi</button><button class="btn out sm" id="capsub">Ajukan ulang ke Capital</button>` : `<button class="btn" id="capsub">${svg('share', 18)} Ajukan ke Capital${IS_WEB ? ' lewat HP' : ''}</button>`)
+      : IS_WEB ? '' : '<div class="note">Ajukan ke Capital hanya tersedia di aplikasi Android.</div>';
     const o = q ? null : tifUlang(t), kembar = q || o ? null : tifKembar(t.id, t.nip)[0];
     if (o) {
       const w = tifTglHasil(o), hr = Math.floor((Date.now() - w) / 864e5);
@@ -2153,12 +2293,13 @@ function adminTifSection(t, have) {
   } else if (st === 'Selesai') body = milik ? 'Pengajuan selesai.' : 'Sudah dikirim ke staff.';
   else body = 'Pengajuan ini <b>ditolak</b>.' + (milik ? '' : ' Staff sudah melihat alasannya.');
   const rej = st === 'Cek' ? 'NIP/No Pensiun tidak ditemukan di sistem, mohon cek kembali nomor nasabah.' : '';
-  return `<section class="card" style="gap:10px"><h2>STATUS PENGAJUAN</h2><p class="small muted" style="margin:0">${body}</p>${salin}${info}${btns}
+  return `<section class="card" style="gap:10px"><h2>STATUS PENGAJUAN</h2><p class="small muted" style="margin:0">${body}</p>${salin}${info}${hpNote(tugas)}${btns}
     ${st === 'Ditolak' ? `<div class="note" style="color:var(--bad)">Alasan: ${esc(t.catatan || '-')}</div><button class="btn out sm" id="tunrej">Batalkan penolakan</button>`
       : st === 'Selesai' ? '' : `<label class="f">Tolak pengajuan<textarea id="tnote" rows="2" placeholder="Ketik alasan, contoh: NIP tidak ditemukan di portal capbnk" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:14px">${esc(rej)}</textarea></label>
       <button class="btn sm danger" id="trej"${rej ? '' : ' disabled'}>Tolak dengan alasan ini</button>`}</section>`;
 }
 function wireTifAdmin(t) {
+  hpWire();
   const on = (id, f) => { const b = $('#' + id); if (b) b.onclick = f; };
   on('tulang', () => { const o = tifUlang(t); if (o) tifPakaiUlang(t, o); else routes.tifd(t.id); });
   on('capsub', () => capOpenTif(t, 'submit'));
@@ -2305,7 +2446,7 @@ routes['a-apr'] = () => {
       <div class="g2"><label class="f">Dari<input type="date" id="aprf" value="${APR_F.from}"></label><label class="f">Sampai<input type="date" id="aprt" value="${APR_F.to}"></label></div>
       <label class="f">Nama debitur / Ticket No (opsional)<input id="aprn" value="${esc(APR_F.q)}" placeholder="Kosongkan untuk semua" autocomplete="off"></label>
       <button class="btn" id="aprgo"${HAS_CAP() ? '' : ' disabled'}>Ambil data dari Capital</button>
-      <span class="xs muted">${HAS_CAP() ? 'Membuka calc.capbnk.net di dalam aplikasi (login bila sesi habis), lalu membaca tabel Data Approval. Halaman detail dibuka hanya untuk Nama Marketing Mitra dan catatan. Data tidak disimpan ke server.' : 'Hanya tersedia di aplikasi Android.'}</span></section>
+      <span class="xs muted">${HAS_CAP() ? 'Membuka calc.capbnk.net di dalam aplikasi (login bila sesi habis), lalu membaca tabel Data Approval. Halaman detail dibuka hanya untuk Nama Marketing Mitra dan catatan. Data tidak disimpan ke server.' : HP_SAJA}</span></section>
     ${res}</main>`);
   document.querySelectorAll('#aprp .chip').forEach(b => b.onclick = () => { const [f, t] = per[b.dataset.k]; Object.assign(APR_F, { p: b.dataset.k, from: iso(f), to: iso(t) }); $('#aprf').value = APR_F.from; $('#aprt').value = APR_F.to; document.querySelectorAll('#aprp .chip').forEach(x => x.classList.toggle('on', x === b)); });
   document.querySelectorAll('#aprv .chip').forEach(b => b.onclick = () => { APR_V = b.dataset.k; const y = window.scrollY; render(true); window.scrollTo(0, y); });
@@ -2347,7 +2488,7 @@ function aprExport() {
   el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="axt"><h2 id="axt" style="margin:0;font-size:17px">Ekspor Data Approval</h2>
     <div class="small muted" style="margin-top:-6px">${V.rows.length} data${APR_V !== 'all' ? ' (' + PER_LBL[APR_V].toLowerCase() + ')' : ''} · sheet Ringkasan + Data Approval · tanpa NIK, No Taspen, alamat, NPWP, rekening</div>
     <div id="axs" class="xs muted" role="status" style="min-height:16px;text-align:center"></div>
-    <button class="btn" id="axb">${svg('share', 18)} Bagikan file Excel</button><button class="btn out" id="axv">Simpan ke HP (Download)</button><button class="btn ghost sm" id="axc">Tutup</button></div>`;
+    <button class="btn" id="axb">${svg('share', 18)} Bagikan file Excel</button><button class="btn out" id="axv">Simpan ke ${ALAT} (Download)</button><button class="btn ghost sm" id="axc">Tutup</button></div>`;
   document.body.appendChild(el);
   const close = () => el.remove(); el.addEventListener('click', e => { if (e.target === el) close(); }); $('#axc').onclick = close;
   const run = mode => {
@@ -2453,7 +2594,7 @@ routes['a-pcm'] = () => {
     <section class="card" style="gap:10px"><h2>AMBIL DATA · TANGGAL AKAD / APPROVAL PENCAIRAN</h2>
       ${perChips('pcmp', ['bulan', 'lalu', 'dua', 'tiga', 'tahun'], PCM_F)}
       <button class="btn" id="pcmgo"${HAS_CAP() ? '' : ' disabled'}>Ambil data dari Capital</button>
-      <span class="xs muted">${HAS_CAP() ? 'Dibaca per bulan dari Report Pencairan Mitra. Data disimpan hanya di HP ini (tanpa NIK), maksimal 12 bulan terakhir, tidak dikirim ke server.' : 'Hanya tersedia di aplikasi Android.'}</span></section>
+      <span class="xs muted">${HAS_CAP() ? 'Dibaca per bulan dari Report Pencairan Mitra. Data disimpan hanya di HP ini (tanpa NIK), maksimal 12 bulan terakhir, tidak dikirim ke server.' : HP_SAJA}</span></section>
     ${res}</main>`);
   document.querySelectorAll('#pcmp .chip').forEach(b => b.onclick = () => { PCM_F = b.dataset.k; document.querySelectorAll('#pcmp .chip').forEach(x => x.classList.toggle('on', x === b)); });
   document.querySelectorAll('#pcmv .chip').forEach(b => b.onclick = () => { PCM_V = b.dataset.k; const y = window.scrollY; render(true); window.scrollTo(0, y); });
@@ -2468,7 +2609,7 @@ function pcmExport() {
   el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="pxt"><h2 id="pxt" style="margin:0;font-size:17px">Ekspor Pencairan Mitra</h2>
     <div class="small muted" style="margin-top:-6px">${esc(V.label)} · ${V.rows.length} nasabah akad · total plafon dijumlahkan · tanpa NIK</div>
     <div id="pxs" class="xs muted" role="status" style="min-height:16px;text-align:center"></div>
-    <button class="btn" id="pxb">${svg('share', 18)} Bagikan file Excel</button><button class="btn out" id="pxv">Simpan ke HP (Download)</button><button class="btn ghost sm" id="pxc">Tutup</button></div>`;
+    <button class="btn" id="pxb">${svg('share', 18)} Bagikan file Excel</button><button class="btn out" id="pxv">Simpan ke ${ALAT} (Download)</button><button class="btn ghost sm" id="pxc">Tutup</button></div>`;
   document.body.appendChild(el);
   const close = () => el.remove(); el.addEventListener('click', e => { if (e.target === el) close(); }); $('#pxc').onclick = close;
   const run = mode => {
@@ -2667,7 +2808,8 @@ routes['a-nas'] = () => {
   const L = NAS.filter(d => d.stage !== 'batal' || NAS_TAB === 'batal'), un = NAS.filter(d => !d.by && !d.batal), c = nasCounts(NAS);
   const q = NAS_Q.toLowerCase(), list = (NAS_UN ? un : L.filter(d => nasStage(d) === NAS_TAB)).filter(d => !q || (d.nama + ' ' + (d.ticket || '') + ' ' + userName(d.by)).toLowerCase().includes(q))
     .sort((a, b) => (nasRej(b) - nasRej(a)) || (b.tUpd || 0) - (a.tUpd || 0));
-  app(hdr('Perjalanan Nasabah', NAS_SYNC_AT() ? 'Data Capital diperbarui ' + NAS_SYNC_AT() : 'Berkas sampai cair', 'admin', `<button class="ibtn" id="nsync" aria-label="Perbarui data Capital"${HAS_CAP() ? '' : ' disabled'}>${svg('sync', 21)}</button>`) + `<main>
+  app(hdr('Perjalanan Nasabah', NAS_SYNC_AT() ? 'Data Capital diperbarui ' + NAS_SYNC_AT() : 'Berkas sampai cair', 'admin', `<button class="ibtn" id="nsync" aria-label="Perbarui data Capital"${HAS_CAP() || (IS_WEB && !hpAktif(hpSaya('sync'))) ? '' : ' disabled'}>${svg('sync', 21)}</button>`) + `<main>
+    ${hpNote(hpSaya('sync'))}
     ${nasStageBar(c, NAS_UN ? '' : NAS_TAB, 'nst')}
     ${un.length ? `<button class="note" id="nun" style="text-align:left;border:0;font:inherit;cursor:pointer;color:var(--bad)">${un.length} nasabah dari Capital belum dipasangkan ke staff. ${NAS_UN ? 'Tampilkan per tahap ›' : 'Lihat ›'}</button>` : ''}
     ${un.length ? `<a class="btn out sm" href="#a-mkt">Pasangkan per Nama Marketing</a>` : ''}
@@ -2679,7 +2821,7 @@ routes['a-nas'] = () => {
   document.querySelectorAll('#nst button').forEach(b => b.onclick = () => { NAS_TAB = b.dataset.k; NAS_UN = false; render(true); });
   const nu = $('#nun'); if (nu) nu.onclick = () => { NAS_UN = !NAS_UN; render(true); };
   const nb = $('#nbt'); if (nb) nb.onclick = () => { NAS_TAB = NAS_TAB === 'batal' ? 'berkas' : 'batal'; NAS_UN = false; render(true); };
-  $('#nsync').onclick = nasSyncOpen;
+  $('#nsync').onclick = nasSyncOpen; hpWire();
   const ne = $('#nexp'); if (ne) ne.onclick = nasExport;
   const qi = $('#nq'); qi.oninput = () => { NAS_Q = qi.value.trim(); render(true); const n = $('#nq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
 };
@@ -2694,7 +2836,7 @@ function nasExport() {
     <div class="small muted" style="margin-top:-6px">Sheet Ringkasan (per tahap &amp; per staff) + data nasabah · tanpa NIK</div>
     <div class="chips" id="nxs"><button class="chip on" data-k="all">Semua (${pick.all.length})</button><button class="chip" data-k="tab">${esc(tl)} (${pick.tab.length})</button></div>
     <div id="nxm" class="xs muted" role="status" style="min-height:16px;text-align:center"></div>
-    <button class="btn" id="nxb">${svg('share', 18)} Bagikan file Excel</button><button class="btn out" id="nxv">Simpan ke HP (Download)</button><button class="btn ghost sm" id="nxc">Tutup</button></div>`;
+    <button class="btn" id="nxb">${svg('share', 18)} Bagikan file Excel</button><button class="btn out" id="nxv">Simpan ke ${ALAT} (Download)</button><button class="btn ghost sm" id="nxc">Tutup</button></div>`;
   document.body.appendChild(el);
   const close = () => el.remove(); el.addEventListener('click', e => { if (e.target === el) close(); }); $('#nxc').onclick = close;
   el.querySelectorAll('#nxs .chip').forEach(b => b.onclick = () => { scope = b.dataset.k; el.querySelectorAll('#nxs .chip').forEach(x => x.classList.toggle('on', x === b)); });
@@ -2730,6 +2872,7 @@ function buildNasXlsx(list, per) {
 }
 const NAS_SYNC_AT = () => { const t = CAPCFG && CAPCFG.syncAt; return t ? dShort(new Date(t)) + ' ' + hm(new Date(t)) : ''; };
 function nasSyncOpen() {
+  if (IS_WEB) return askBox('Minta HP Anda memperbarui data Capital? ' + HP_INFO + ' Perubahan yang disimpan di HP langsung tampil di sini.', 'Kirim ke HP', () => hpKirim('sync-' + ME.uid, { jenis: 'sync' }, 'Perbarui data Capital'));
   if (!HAS_CAP()) return alertBox('Hanya tersedia di aplikasi Android.');
   const t0 = today(), d = n => iso(new Date(t0.getTime() - n * 864e5)), cache = local.get('mkt', {}), known = {};
   Object.keys(cache).forEach(k => { if (cache[k].m) known[k] = 1; });
@@ -2742,6 +2885,7 @@ const capDead = o => !!o && /deleted|expired/i.test(o.status || '') && !o.approv
 const capRank = o => (o.tAkad ? 3 : o.approved ? 2 : 1) * 1e13 + +(o.tAkad || o.tApr || o.tAju || 0);
 const nasFromApp = x => !!(x.simId || x.tifId);
 function capSyncResult(r) {
+  if (!r.ok) hpSelesai('sync-' + ME.uid, r.cancel ? 'Dibatalkan di HP.' : 'Capital: ' + (r.err || 'gagal'));
   if (!r.ok) return alertBox(r.cancel ? 'Perbarui data Capital dibatalkan.' : 'Capital: ' + (r.err || 'gagal'));
   capAprResult(Object.assign({ ok: true }, r.apr), true);
   capPcmResult(Object.assign({ ok: true }, r.pcm), true);
@@ -2818,7 +2962,9 @@ function nasSyncSheet(changes, quiet) {
     <button class="btn ghost sm" id="nsc">${changes.length ? 'Batal' : 'Tutup'}</button></div>`;
   document.body.appendChild(el);
   const close = () => { el.remove(); if (location.hash === '#a-nas') render(true); else go('a-nas'); };
-  $('#nsc').onclick = close;
+  const kunci = 'sync-' + ME.uid;
+  if (!changes.length) hpSelesai(kunci, 'Data sudah sesuai dengan Capital, tidak ada perubahan.', 'selesai');
+  $('#nsc').onclick = () => { if (changes.length) hpSelesai(kunci, 'Perubahan tidak disimpan di HP.'); close(); };
   const ok = $('#nsok'); if (ok) ok.onclick = async () => {
     ok.disabled = true; $('#nsm').textContent = 'Menyimpan…';
     try {
@@ -2828,7 +2974,7 @@ function nasSyncSheet(changes, quiet) {
       }
       for (const q of quiet) { await db.collection('nasabah').doc(q.id).update(q.patch); const x = NAS.find(y => y.id === q.id); if (x) Object.assign(x, q.patch); }
       const at = Date.now(); await db.collection('config').doc('capital').set(Object.assign({}, CAPCFG, { syncAt: at })); CAPCFG.syncAt = at;
-      addLog('Laporan', 'Perbarui data Capital', changes.length + ' perubahan'); el.remove(); alertBox(changes.length + ' perubahan disimpan.'); if (location.hash === '#a-nas') render(true); else go('a-nas');
+      hpSelesai(kunci); addLog('Laporan', 'Perbarui data Capital', changes.length + ' perubahan'); el.remove(); alertBox(changes.length + ' perubahan disimpan.'); if (location.hash === '#a-nas') render(true); else go('a-nas');
     } catch (x) { ok.disabled = false; $('#nsm').textContent = 'Gagal: ' + errText(x); }
   };
 }
@@ -3198,7 +3344,8 @@ function backupNote() {
 const UPD_URL = 'https://github.com/AnandaPutraRamadhan/simulasi-cnd/releases/latest/download/SimulasiCND.apk';
 let UPD = null;
 const verNum = v => String(v || '0').split('.').slice(0, 3).reduce((a, n, i) => a + (parseInt(n, 10) || 0) * Math.pow(1000, 2 - i), 0);
-const updNew = () => !!(UPD && UPD.ver && verNum(UPD.ver) > verNum(APP_VERSION));
+const updNew = () => !IS_WEB && !!( // versi Chrome selalu yang terbaru
+  UPD && UPD.ver && verNum(UPD.ver) > verNum(APP_VERSION));
 function updBanner() {
   if (!updNew() || local.get('updSkip', '') === UPD.ver + '|' + iso(today())) return '';
   return `<button class="item" id="updb" style="background:#E8EEF9;border:1px solid #B9C9E6;text-align:left;font:inherit;color:inherit;width:100%;cursor:pointer;box-shadow:0 6px 18px rgba(3,27,63,.18)">
@@ -3241,7 +3388,7 @@ window.onUpd = p => {
 routes['a-upd'] = () => {
   const u = UPD || {};
   app(hdr('Update Aplikasi', 'Umumkan versi baru ke semua pengguna', 'admin') + `<main>
-    <section class="card" style="gap:8px"><div class="row"><span class="k">Versi di HP ini</span><b>${APP_VERSION}</b></div><div class="hr"></div><div class="row"><span class="k">Terakhir diumumkan</span><b>${esc(u.ver || '-')}${u.wajib ? ' (wajib)' : ''}</b></div>
+    <section class="card" style="gap:8px"><div class="row"><span class="k">Versi di ${ALAT} ini</span><b>${APP_VERSION}</b></div><div class="hr"></div><div class="row"><span class="k">Terakhir diumumkan</span><b>${esc(u.ver || '-')}${u.wajib ? ' (wajib)' : ''}</b></div>
       ${u.t ? `<span class="xs muted">${dShort(new Date(u.t))} ${hm(new Date(u.t))} oleh ${esc(u.byNama || '-')}</span>` : ''}</section>
     <section class="card" style="gap:12px"><h2>UMUMKAN VERSI BARU</h2>
       <label class="f">Versi terbaru<input id="uv" value="${esc(u.ver && verNum(u.ver) >= verNum(APP_VERSION) ? u.ver : APP_VERSION)}" placeholder="contoh 1.3.1" inputmode="decimal" autocomplete="off"></label>

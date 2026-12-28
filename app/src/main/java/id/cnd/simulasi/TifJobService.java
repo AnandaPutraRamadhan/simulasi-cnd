@@ -15,6 +15,7 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 
 /** Pemeriksaan latar belakang (±15 menit): ambil pengajuan TIF yang lebih baru dari yang terakhir diketahui. */
@@ -77,17 +78,54 @@ public class TifJobService extends JobService {
             TifNotif.show(this, title, sb.toString(), (int) (maxT % 100000));
         }
         TifNotif.setLastT(this, maxT);
+
+        // 3. Tugas yang dititipkan admin dari Chrome (config/hpTugas) untuk akun ini
+        checkChrome(p, project, idToken, tok.optString("user_id", ""));
+    }
+
+    private void checkChrome(SharedPreferences p, String project, String idToken, String uid) throws Exception {
+        if (uid.isEmpty()) return;
+        JSONObject fields;
+        try {
+            fields = new JSONObject(http("https://firestore.googleapis.com/v1/projects/" + project + "/databases/(default)/documents/config/hpTugas",
+                    null, null, idToken)).optJSONObject("fields");
+        } catch (Exception e) {
+            if (String.valueOf(e.getMessage()).startsWith("HTTP 404")) return; // belum pernah ada tugas
+            throw e;
+        }
+        if (fields == null) return;
+        long last = p.getLong("lastChrome", 0), max = last;
+        int n = 0;
+        for (Iterator<String> it = fields.keys(); it.hasNext(); ) {
+            JSONObject m = fields.getJSONObject(it.next()).optJSONObject("mapValue");
+            JSONObject f = m == null ? null : m.optJSONObject("fields");
+            if (f == null || !uid.equals(str(f, "uid")) || !"tunggu".equals(str(f, "st")) || !f.has("t")) continue;
+            long t = Long.parseLong(f.getJSONObject("t").optString("integerValue", "0"));
+            if (t <= last) continue;
+            n++;
+            if (t > max) max = t;
+        }
+        if (n == 0) return;
+        TifNotif.show(this, "Permintaan dari Chrome", n + " tugas Capital menunggu dikerjakan di HP ini. Ketuk untuk membuka.", 100002);
+        p.edit().putLong("lastChrome", max).apply();
+    }
+
+    private static String str(JSONObject f, String k) {
+        JSONObject v = f.optJSONObject(k);
+        return v == null ? "" : v.optString("stringValue", "");
     }
 
     private static String http(String url, String type, String body, String bearer) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(15000);
         c.setReadTimeout(20000);
-        c.setRequestMethod("POST");
-        c.setDoOutput(true);
-        c.setRequestProperty("Content-Type", type);
         if (bearer != null) c.setRequestProperty("Authorization", "Bearer " + bearer);
-        try (OutputStream o = c.getOutputStream()) { o.write(body.getBytes(StandardCharsets.UTF_8)); }
+        if (body != null) { // tanpa body = GET
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", type);
+            try (OutputStream o = c.getOutputStream()) { o.write(body.getBytes(StandardCharsets.UTF_8)); }
+        }
         int code = c.getResponseCode();
         InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
         ByteArrayOutputStream bo = new ByteArrayOutputStream();
