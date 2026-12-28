@@ -223,7 +223,7 @@ async function loginEmail(uname) {
   try { const d = await db.collection('logins').doc(uname).get({ source: 'server' }); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
   return toEmail(uname);
 }
-const APP_VERSION = '1.4.9';
+const APP_VERSION = '1.4.10';
 const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
 const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true, graceMaks: 48 };
@@ -1615,6 +1615,65 @@ function tifGandaSheet(L, nip, onLanjut) {
   el.addEventListener('click', e => { if (e.target === el) close(); }); $('#tgb').onclick = close;
   $('#tgl').onclick = () => { close(); onLanjut(); };
 }
+/* Pakai ulang hasil TIF sebelumnya untuk NIP ganda (admin), tanpa mengambil lagi dari portal Capital.
+   Syarat: NIP dan NIK sama, hasil lama Siap/Selesai, umur hasil maksimal 30 hari, dan gambarnya belum terhapus.
+   Umur dihitung dari saat hasil diambil dari Capital (cap.ambil), bukan dari saat disalin. */
+const TIF_ULANG_HARI = 30;
+// Data sebelum ada cap.ambil: pakai waktu tertua yang tercatat, karena cap.at ikut berubah saat "Cek hasil lagi" gagal.
+const tifTglHasil = t => {
+  const c = t.cap || {}; if (c.ambil) return c.ambil;
+  const w = Object.values(t.files || {}).map(f => f && f.t).concat(c.at, t.tSelesai).filter(Boolean);
+  return w.length ? Math.min(...w) : 0;
+};
+// '' = bisa dipakai; selain itu alasan kenapa tidak
+function tifTolakUlang(t, o) {
+  if (!t.nip || !t.nik || o.nip !== t.nip || o.nik !== t.nik) return 'NIK berbeda';
+  if (o.status === 'Ditolak') return 'pengajuannya ditolak';
+  if (o.status === 'Cek' || (o.cap || {}).notFound) return 'datanya perlu dicek';
+  if (!['Siap', 'Selesai'].includes(o.status)) return 'hasilnya belum ada';
+  const w = tifTglHasil(o);
+  if (!w || Date.now() - w > TIF_ULANG_HARI * 864e5) return 'hasilnya sudah lebih dari ' + TIF_ULANG_HARI + ' hari';
+  if (o.filesDel) return 'gambarnya sudah terhapus';
+  const f = o.files || {};
+  if (!(f.flagging && f.estimasi) && !(o.tanpaGambar && tifDataRows(Object.assign({}, o.cap, { salin: null })).length)) return 'gambarnya tidak lengkap';
+  return '';
+}
+const tifUlang = t => tifKembar(t.id, t.nip).filter(o => !tifTolakUlang(t, o)).sort((a, b) => tifTglHasil(b) - tifTglHasil(a))[0] || null;
+async function tifPakaiUlang(t, o) {
+  const btn = $('#tulang'); if (btn) { btn.disabled = true; btn.textContent = 'Menyalin hasil…'; }
+  try {
+    const src = db.collection('tif').doc(o.id), ref = db.collection('tif').doc(t.id), now = Date.now(), ambil = tifTglHasil(o);
+    const pakaiGambar = !!((o.files || {}).flagging && (o.files || {}).estimasi), b = db.batch(), files = {};
+    if (pakaiGambar) for (const [k] of TIF_FILES) {
+      const d = await src.collection('files').doc(k).get();
+      if (!d.exists) throw { message: 'gambar hasil sebelumnya sudah terhapus. Ajukan ke Capital seperti biasa.' };
+      b.set(ref.collection('files').doc(k), d.data()); files[k] = { name: d.data().name, t: d.data().t };
+    }
+    // Bisa berubah selama gambar dibaca (hasil dari Capital masuk, atau diproses admin lain)
+    const kini = TIFS.find(x => x.id === t.id), asal = TIFS.find(x => x.id === o.id);
+    if (!kini || kini.status !== 'Diproses' || !asal || tifTolakUlang(kini, asal)) throw { message: 'data pengajuan baru saja berubah. Periksa lagi.' };
+    const c = kini.cap || {};
+    const cap = Object.assign({}, asal.cap || {}, { submitted: !!c.submitted, at: ambil, ambil, salin: { dari: o.id, t: now, oleh: ME.nama } });
+    const upd = { cap, files, status: 'Siap', catatan: '', tanpaGambar: !pakaiGambar };
+    b.update(ref, upd); await b.commit();
+    Object.assign(kini, upd);
+    addLog('TIF', 'Hasil TIF sebelumnya dipakai ulang', t.nama + ' · NIP ' + t.nip + ' · hasil ' + dJam(ambil));
+    alertBox('Hasil sebelumnya disalin. Periksa, lalu kirim.');
+  } catch (x) { alertBox('Belum disalin: ' + (x && x.code ? errText(x) : (x && x.message) || x)); }
+  if (location.hash === '#tifd/' + t.id) routes.tifd(t.id);
+}
+// Admin mengajukan atas namanya sendiri atau atas nama staff. Pilihan pemilik: admin yang masuk, lalu semua staff aktif.
+const tifStaffAktif = () => liveUsers().filter(u => u.role === 'staff').sort((a, b) => a.nama.localeCompare(b.nama));
+const tifPemilikOpsi = pilih => [{ uid: ME.uid, nama: ME.nama + ' (admin)' }].concat(tifStaffAktif()).map(u => `<option value="${esc(u.uid)}"${u.uid === pilih ? ' selected' : ''}>${esc(u.nama)}</option>`).join('');
+// Pemilik baru melihat pengajuan ini di akunnya; hasil yang sudah Selesai muncul sebagai hasil baru (seen: false)
+async function tifGantiPemilik(t, u) {
+  const upd = { by: u.uid, byNama: u.nama, seen: false };
+  await Promise.race([db.collection('tif').doc(t.id).update(upd), new Promise((_, rej) => setTimeout(() => rej({ code: 'timeout' }), 20000))]);
+  Object.assign(t, upd);
+  if (t.nip && !TIFS.some(x => x.id !== t.id && x.nip === t.nip && x.t > t.t)) db.collection('tifNip').doc(t.nip).set({ by: u.uid, byNama: u.nama, t: t.t, tifId: t.id }).catch(() => {});
+}
+// Pengajuan milik admin sendiri: tidak ada staff yang perlu dikirimi
+const tifMilikAdmin = t => !!t.by && (t.by === ME.uid || (USERS.find(u => u.uid === t.by) || {}).role === 'admin');
 function tifRow(t) {
   return `<a class="item" href="#tifd/${t.id}" style="flex-direction:column;align-items:stretch;gap:6px">
     <span class="row"><b style="font-size:14px">${esc(t.nama)}</b><span style="display:flex;gap:6px">${ME.role === 'admin' && t.status === 'Diproses' && t.cap && t.cap.submitted ? '<span class="tag t-blu">DI CAPITAL</span>' : ''}${t.tanpaGambar && (t.status === 'Selesai' || t.status === 'Siap') ? '<span class="tag t-pen">DATA SAJA</span>' : ''}${t.wa ? '<span class="tag t-ok">WHATSAPP</span>' : ''}${tifKembar(t.id, t.nip).length ? '<span class="tag t-bad">NIP GANDA</span>' : ''}${tifTag(stOf(t))}</span></span>
@@ -1633,12 +1692,12 @@ routes.tif = () => {
     document.querySelectorAll('#tc .chip').forEach(b => { b.classList.toggle('on', b.dataset.k === tab); const n = b.dataset.k === 'all' ? TIFS.length : TIFS.filter(t => stOf(t) === b.dataset.k).length; b.textContent = b.dataset.l + ' (' + n + ')'; });
     $('#tl').innerHTML = TIF_ERR ? `<div class="warn">${svg('x', 16, 2.4)}<span>${esc(TIF_ERR)}</span></div>` : !READY.tif ? skel(3) : list.length ? list.map(tifRow).join('') : q ? `<div class="empty">Tidak ada pengajuan dengan nama "${esc(TIF_Q)}".</div>` : `<div class="empty">${ME.role === 'admin' ? 'Belum ada pengajuan TIF.' : 'Belum ada pengajuan TIF. Ketuk "Ajukan TIF" untuk memulai.'}</div>`;
   };
-  app(hdr('Pengajuan TIF', ME.role === 'admin' ? 'Semua pengajuan dari staff' : 'Pengajuan Anda', ME.role === 'admin' && PREV_HASH === '#admin' ? 'admin' : 'home') + `<main>
+  app(hdr('Pengajuan TIF', ME.role === 'admin' ? 'Semua pengajuan' : 'Pengajuan Anda', ME.role === 'admin' && PREV_HASH === '#admin' ? 'admin' : 'home') + `<main>
     ${ME.role === 'admin' ? '<div class="note">Buka pengajuan berstatus Diproses, lalu tekan <b>Ajukan ke Capital</b> (form terisi otomatis, Anda tekan SAVE) atau unggah capture manual. Hasil berstatus <b>Siap dikirim</b> dan baru terlihat staff setelah Anda menekan <b>Kirim ke staff</b>.</div>' : ''}
     <div class="srch">${svg('search', 18)}<input id="tq" type="search" value="${esc(TIF_Q)}" placeholder="Cari nama nasabah${ME.role === 'admin' ? ', staff' : ''}, NIP atau NIK" aria-label="Cari pengajuan TIF" autocomplete="off">${TIF_Q ? `<button class="srx" id="tqx" aria-label="Hapus pencarian">${svg('x', 16)}</button>` : ''}</div>
     <div class="chips" id="tc">${(ME.role === 'admin' ? [['all', 'Semua'], ['Diproses', 'Diproses'], ['Siap', 'Siap dikirim'], ['Cek', 'Perlu dicek'], ['Selesai', 'Selesai'], ['Ditolak', 'Ditolak']] : [['all', 'Semua'], ['Diproses', 'Diproses'], ['Selesai', 'Selesai'], ['Ditolak', 'Ditolak']]).map(([k, l]) => `<button class="chip" data-k="${k}" data-l="${l}">${l}</button>`).join('')}</div>
     <div id="tl" style="display:flex;flex-direction:column;gap:8px"></div></main>
-    ${ME.role === 'admin' ? '' : '<div class="foot"><a class="btn" href="#tif-baru">Ajukan TIF</a></div>'}`);
+    <div class="foot"><a class="btn" href="#tif-baru">Ajukan TIF</a></div>`);
   document.querySelectorAll('#tc .chip').forEach(b => b.onclick = () => { TIF_TAB = b.dataset.k; draw(); });
   const qi = $('#tq');
   qi.oninput = () => { TIF_Q = qi.value.trim(); draw(); const x = $('#tqx'); if (!!TIF_Q !== !!x) { const sr = qi.parentElement; if (x) x.remove(); else { sr.insertAdjacentHTML('beforeend', `<button class="srx" id="tqx" aria-label="Hapus pencarian">${svg('x', 16)}</button>`); $('#tqx').onclick = clr; } } };
@@ -1655,12 +1714,13 @@ routes['tif-baru'] = () => {
       <label class="f">Nama nasabah<input name="nama" placeholder="Sesuai KTP" autocomplete="off"></label>
       <label class="f">NIP / No. Taspen<input name="nip" inputmode="numeric" placeholder="Hanya angka" autocomplete="off"></label><div id="nipw" role="status"></div>
       <label class="f"><span class="row" style="font-size:12px"><span>NIK</span><span id="nc16">0/16</span></span><input name="nik" inputmode="numeric" maxlength="16" placeholder="16 digit sesuai KTP" autocomplete="off" style="letter-spacing:.04em"></label>
+      ${ME.role === 'admin' ? `<label class="f">Diajukan atas nama<select id="tfby" style="height:44px;border:1px solid var(--field);border-radius:10px;padding:0 10px;font:inherit;background:#fff">${tifPemilikOpsi(ME.uid)}</select><span class="xs muted">Bila staff dipilih, pengajuan dan hasilnya masuk ke akun staff itu.</span></label>` : ''}
       <div id="terr" style="display:flex;flex-direction:column;gap:6px"></div></form>
       <div class="note">Pastikan nama, NIP/No. Taspen dan NIK sama persis dengan dokumen nasabah.</div></main>
     <div class="foot"><button class="btn" id="tsend">Ajukan TIF</button></div>`);
   const form = $('#tf2');
   form.addEventListener('input', e => {
-    const t = e.target; if (t.name !== 'nama') t.value = t.value.replace(/\D/g, '').slice(0, t.name === 'nik' ? 16 : 20);
+    const t = e.target; if (!(t.name in f)) return; if (t.name !== 'nama') t.value = t.value.replace(/\D/g, '').slice(0, t.name === 'nik' ? 16 : 20);
     f[t.name] = t.value; const c = $('#nc16'); c.textContent = f.nik.length + '/16'; c.style.color = f.nik.length === 16 ? 'var(--ok)' : '';
     const nw = $('#nipw'), mirip = f.nip.length === 16 || (f.nip && f.nip === f.nik);
     nw.innerHTML = mirip ? `<div class="note" style="background:#FFF4E5;color:#8A4A0B">Nomor ini terlihat seperti <b>NIK</b> (16 digit). Pastikan yang diisi <b>NIP / No. Taspen</b>, bukan NIK.</div>` : '';
@@ -1683,6 +1743,9 @@ routes['tif-baru'] = () => {
     const btn = $('#tsend'); btn.disabled = true; btn.textContent = 'Mengirim ke server…';
     const ref = db.collection('tif').doc();
     const d = { t: Date.now(), by: ME.uid, byNama: ME.nama, nama: f.nama.trim().toUpperCase(), nip: f.nip, nik: f.nik, status: 'Diproses', seen: false, catatan: '', files: {} };
+    const pilih = $('#tfby') && $('#tfby').value, untuk = pilih && pilih !== ME.uid ? tifStaffAktif().find(u => u.uid === pilih) : null;
+    if (pilih && pilih !== ME.uid && !untuk) { btn.disabled = false; btn.textContent = 'Ajukan TIF'; return alertBox('Akun staff itu sudah tidak aktif. Pilih lagi.'); }
+    if (ME.role === 'admin') d.olehAdmin = ME.nama;
     // Baru dinyatakan terkirim setelah server menerima (bukan hanya tersimpan di HP)
     try {
       await Promise.race([ref.set(d), new Promise((_, rej) => setTimeout(() => rej({ code: 'timeout' }), 20000))]);
@@ -1691,15 +1754,20 @@ routes['tif-baru'] = () => {
       $('#terr').innerHTML = `<div class="warn">${svg('x', 16, 2.4)}<span>Pengajuan BELUM terkirim. ${esc(errText(x))}</span></div>`;
       return;
     }
-    if (!TIFS.some(x => x.id === ref.id)) TIFS.unshift(Object.assign({ id: ref.id }, d));
+    const baru = Object.assign({ id: ref.id }, d);
+    if (!TIFS.some(x => x.id === ref.id)) TIFS.unshift(baru);
     db.collection('tifNip').doc(d.nip).set({ by: ME.uid, byNama: ME.nama, t: d.t, tifId: ref.id }).catch(() => {});
-    addLog('TIF', 'Pengajuan TIF dibuat', d.nama + ' · NIP ' + d.nip);
+    // Rules mewajibkan pembuat = akun yang masuk, jadi pemilik diganti ke staff setelah pengajuan tersimpan
+    let gagal = '';
+    if (untuk) try { const x = TIFS.find(y => y.id === ref.id) || baru; await tifGantiPemilik(x, untuk); Object.assign(d, { by: x.by, byNama: x.byNama }); } catch (x) { gagal = errText(x); }
+    addLog('TIF', 'Pengajuan TIF dibuat', d.nama + ' · NIP ' + d.nip + (d.by !== ME.uid ? ' · atas nama ' + d.byNama : ''));
     if (ganda.length) addLog('TIF', 'NIP ganda tetap diajukan', d.nama + ' · NIP ' + d.nip + ' · sudah ada ' + ganda.length + ' pengajuan');
     app(hdr('Pengajuan TIF', '', 'tif') + `<main><section class="card" style="align-items:center;text-align:center;padding:22px 16px">
         <span class="circle" style="width:56px;height:56px;background:#DDF3E6;color:var(--ok)">${svg('check', 28, 2.5)}</span>
-        <b style="font-size:18px">Pengajuan TIF terkirim</b><span class="small muted">Status: <b style="color:var(--blue2)">Diproses</b> · Anda akan mendapat notifikasi saat hasil tersedia.</span></section>
-      <section class="card" style="gap:8px"><div class="row"><span class="k">Nama nasabah</span><b>${esc(d.nama)}</b></div><div class="hr"></div><div class="row"><span class="k">NIP / No. Taspen</span><b>${esc(d.nip)}</b></div><div class="hr"></div><div class="row"><span class="k">NIK</span><b>${esc(d.nik)}</b></div><div class="hr"></div><div class="row"><span class="k">Jam pengajuan</span><b>${dJam(d.t)}</b></div></section></main>
-      <div class="foot"><a class="btn" href="#tifd/${ref.id}">Lihat Status &amp; Hasil TIF</a><a class="btn out sm" href="#tif-baru" onclick="setTimeout(()=>routes['tif-baru'](),0)">Pengajuan TIF Baru</a></div>`);
+        <b style="font-size:18px">Pengajuan TIF terkirim</b><span class="small muted">Status: <b style="color:var(--blue2)">Diproses</b> · ${ME.role === 'admin' ? 'Buka pengajuannya untuk memproses hasilnya.' : 'Anda akan mendapat notifikasi saat hasil tersedia.'}</span></section>
+      <section class="card" style="gap:8px"><div class="row"><span class="k">Nama nasabah</span><b>${esc(d.nama)}</b></div><div class="hr"></div><div class="row"><span class="k">NIP / No. Taspen</span><b>${esc(d.nip)}</b></div><div class="hr"></div><div class="row"><span class="k">NIK</span><b>${esc(d.nik)}</b></div><div class="hr"></div><div class="row"><span class="k">Jam pengajuan</span><b>${dJam(d.t)}</b></div>${ME.role === 'admin' ? `<div class="hr"></div><div class="row"><span class="k">Atas nama</span><b>${esc(d.byNama)}</b></div>` : ''}</section>
+      ${gagal ? `<div class="warn">${svg('x', 16, 2.4)}<span>Pengajuan tersimpan, tetapi masih atas nama Anda. ${esc(gagal)} Ganti lagi lewat "Ubah nama pengaju" di detail pengajuan.</span></div>` : ''}</main>
+      <div class="foot"><a class="btn" href="#tifd/${ref.id}">${ME.role === 'admin' ? 'Buka &amp; proses' : 'Lihat Status &amp; Hasil TIF'}</a><a class="btn out sm" href="#tif-baru" onclick="setTimeout(()=>routes['tif-baru'](),0)">Pengajuan TIF Baru</a></div>`);
   };
 };
 
@@ -1765,7 +1833,7 @@ routes.tifd = id => {
         : `<article class="card" style="gap:6px"><b style="font-size:14px">${x.label}</b><span class="small muted">Belum tersedia.</span></article>`;
     }
     if (!x.f) return `<article class="card"><b style="font-size:14px">${esc(name)}</b><span class="small muted">Memuat gambar…</span></article>`;
-    return `<article class="card" style="gap:10px"><div class="row"><b style="font-size:14px;word-break:break-all">${esc(x.f.name)}</b><span class="xs muted" style="flex-shrink:0">${hm(new Date(x.f.t))}</span></div>
+    return `<article class="card" style="gap:10px"><div class="row"><b style="font-size:14px;word-break:break-all">${esc(x.f.name)}</b><span class="xs muted" style="flex-shrink:0">${dShort(new Date(x.f.t))} ${hm(new Date(x.f.t))}</span></div>
       <button data-view="${x.k}" aria-label="Perbesar ${x.label}" style="padding:0;width:100%;border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden;cursor:zoom-in;display:block"><img src="${x.f.data}" alt="Capture ${x.label}" style="display:block;width:100%;height:auto"></button>
       <div class="g2"><button class="btn ghost sm" data-view="${x.k}">Lihat</button><button class="btn out sm" data-save="${x.k}">Unduh</button></div>
       ${admin ? `<label class="small b" style="color:var(--blue);cursor:pointer;text-align:center;min-height:32px;display:flex;align-items:center;justify-content:center">Ganti gambar<input type="file" accept="image/*" data-up="${x.k}" style="display:none"></label>` : ''}</article>`;
@@ -1777,7 +1845,7 @@ routes.tifd = id => {
       <div class="row"><span class="k">NIK</span><b>${esc(t.nik)}</b></div><div class="hr"></div>
       <div class="row" style="align-items:center"><span class="k">Status</span>${tifTag(stOf(t))}</div>
       <div class="hr"></div><div class="row"><span class="k">Jam pengajuan</span><b>${dJam(t.t)}</b></div>
-      ${admin ? `<div class="hr"></div><div class="row small"><span class="k">Diajukan oleh</span><span>${esc(userName(t.by) || t.byNama || '-')}${t.wa ? ' · lewat WhatsApp' : ''}</span></div>` : ''}
+      ${admin ? `<div class="hr"></div><div class="row small"><span class="k">Diajukan oleh</span><span>${esc(userName(t.by) || t.byNama || '-')}${t.wa ? ' · lewat WhatsApp' : ''}${t.olehAdmin && !tifMilikAdmin(t) ? ' · dibuat admin ' + esc(t.olehAdmin) : ''}</span></div>${t.olehAdmin || tifMilikAdmin(t) ? '<button class="btn out sm" id="tpemilik">Ubah nama pengaju</button>' : ''}` : ''}
       ${admin && t.wa && !t.by ? '<div class="note" style="background:#FFF4E5;color:#8A4A0B">Nomor pengirim belum terdaftar, jadi pengajuan ini hanya terlihat admin.</div><button class="btn out sm" id="tstaff">Pasangkan ke staff</button>' : ''}
       ${t.catatan && t.status !== 'Ditolak' ? `<div class="note" style="color:var(--navy)">Catatan admin: ${esc(t.catatan)}</div>` : ''}
     </section>
@@ -1797,6 +1865,7 @@ routes.tifd = id => {
   const sh = $('#shall'); if (sh) sh.onclick = () => shareImages(have.map(x => x.f), t);
   const tsh = $('#tshare'); if (tsh) tsh.onclick = () => tifShareData(t);
   const tst = $('#tstaff'); if (tst) tst.onclick = () => tifStaffSheet(t);
+  const tpm = $('#tpemilik'); if (tpm) tpm.onclick = () => tifPemilikSheet(t);
   const tsm = $('#tsim'); if (tsm) tsm.onclick = () => simDariTif(t);
   document.querySelectorAll('[data-up]').forEach(inp => inp.onchange = () => uploadTif(t, inp.dataset.up, inp.files[0]));
   // Ditolak: admin cukup mengetik alasan lalu menekan tombol tolak
@@ -1905,7 +1974,7 @@ function compressImage(file) {
 }
 function setTifStatus(t, st, note) {
   return db.collection('tif').doc(t.id).update({ status: st, catatan: note, seen: false, tSelesai: Date.now() })
-    .then(() => { Object.assign(t, { status: st, catatan: note }); addLog('TIF', 'Status TIF: ' + st, t.nama + (note ? ' · ' + note : '')); alertBox(st === 'Selesai' ? 'Terkirim ke staff.' : 'Status: ' + (TIF_ST[st] ? TIF_ST[st][1].toLowerCase() : st)); if (location.hash === '#tifd/' + t.id) routes.tifd(t.id); })
+    .then(() => { Object.assign(t, { status: st, catatan: note }); addLog('TIF', 'Status TIF: ' + st, t.nama + (note ? ' · ' + note : '')); alertBox(st === 'Selesai' && !tifMilikAdmin(t) ? 'Terkirim ke staff.' : 'Status: ' + (TIF_ST[st] ? TIF_ST[st][1].toLowerCase() : st)); if (location.hash === '#tifd/' + t.id) routes.tifd(t.id); })
     .catch(x => alertBox('Gagal: ' + errText(x)));
 }
 async function uploadTif(t, key, file) {
@@ -1982,9 +2051,9 @@ window.onCapital = () => {
   } catch (e) {}
   (async () => { for (const r of list) { if (r.mode === 'tif') await capTifResult(r, list.length > 1); else if (r.mode === 'approval') capAprResult(r); else if (r.mode === 'pcm') capPcmResult(r); else if (r.mode === 'sync') capSyncResult(r); } })();
 };
-const tifCapFields = (r, now) => ({ submitted: true, at: now, reffId: r.reffId || '', statusTif: r.statusTif || '', estimasi: r.estimasi || '', tmt: r.tmt || '', instansi: r.instansi || '', persetujuan: r.persetujuan || '', disetujui: r.disetujui || '', disetujuiOleh: r.disetujuiOleh || '', notFound: !!r.notFound });
+const tifCapFields = (r, now) => ({ submitted: true, at: now, ambil: now, salin: null, reffId: r.reffId || '', statusTif: r.statusTif || '', estimasi: r.estimasi || '', tmt: r.tmt || '', instansi: r.instansi || '', persetujuan: r.persetujuan || '', disetujui: r.disetujui || '', disetujuiOleh: r.disetujuiOleh || '', notFound: !!r.notFound });
 // Data kolom TIF (pengganti/pendamping gambar) dan teks untuk dibagikan staff
-const tifDataRows = c => [['Status TIF', c.statusTif], ['Estimasi manfaat', fmtEst(c.estimasi)], ['TMT Pensiun', c.tmt], ['Instansi juru bayar', c.instansi], ['Persetujuan', [c.persetujuan, c.disetujui].filter(Boolean).join(' · ')], ['Reff Capital', c.reffId]].filter(x => x[1]);
+const tifDataRows = c => [['Hasil per tanggal', c.salin && c.ambil ? wib(c.ambil).tgl : ''], ['Status TIF', c.statusTif], ['Estimasi manfaat', fmtEst(c.estimasi)], ['TMT Pensiun', c.tmt], ['Instansi juru bayar', c.instansi], ['Persetujuan', [c.persetujuan, c.disetujui].filter(Boolean).join(' · ')], ['Reff Capital', c.reffId]].filter(x => x[1]);
 const tifShareText = t => { const c = t.cap || {}; return ['Hasil TIF · ' + t.nama + ' · NIP ' + t.nip].concat(tifDataRows(c).map(([k, v]) => k + ': ' + v)).concat(t.tanpaGambar ? ['(Gambar TIF tidak tersedia di Capital)'] : []).join('\n'); };
 function tifShareData(t) {
   const txt = tifShareText(t);
@@ -1997,7 +2066,8 @@ async function capTifResult(r, many) {
   const here = location.hash === '#tifd/' + t.id;
   const ref = db.collection('tif').doc(t.id), now = Date.now(), newNip = r.nip && r.nip !== t.nip ? r.nip : null;
   const mark = async extra => {
-    const cap = Object.assign({}, t.cap || {}, { submitted: true, at: now }, extra || {});
+    const c0 = t.cap || {}, lama = !c0.ambil && ['Siap', 'Selesai'].includes(t.status) ? tifTglHasil(t) : 0; // cek yang gagal tidak membuat hasil lama terlihat baru
+    const cap = Object.assign({}, c0, lama ? { ambil: lama } : {}, { submitted: true, at: now }, extra || {});
     await ref.update(Object.assign({ cap }, newNip ? { nip: newNip } : {})); t.cap = cap; if (newNip) t.nip = newNip;
   };
   try {
@@ -2052,39 +2122,49 @@ function adminTifSection(t, have) {
   const c = t.cap || {}, st = t.status, cap = HAS_CAP();
   const info = (c.statusTif || c.estimasi || c.reffId) ? `<div class="hr"></div>
     ${[['Reff Capital', c.reffId], ['Status TIF', c.statusTif], ['Estimasi', fmtEst(c.estimasi)], ['TMT Pensiun', c.tmt], ['Instansi juru bayar', c.instansi], ['Persetujuan', [c.persetujuan, c.disetujui, c.disetujuiOleh].filter(Boolean).join(' · ')]].filter(x => x[1]).map(([k, v]) => `<div class="row small" style="gap:12px;align-items:flex-start"><span class="k" style="flex-shrink:0">${k}</span><span style="text-align:right">${esc(v)}</span></div>`).join('')}
-    ${c.at ? `<span class="xs muted">Diambil otomatis dari Capital · ${dShort(new Date(c.at))} ${hm(new Date(c.at))}</span>` : ''}` : '';
+    ${c.at && !c.salin ? `<span class="xs muted">Diambil otomatis dari Capital · ${dShort(new Date(c.ambil || c.at))} ${hm(new Date(c.ambil || c.at))}</span>` : ''}` : '';
+  const milik = tifMilikAdmin(t), salin = c.salin ? `<div class="note" style="color:var(--navy);background:#E6F0FF">Memakai hasil sebelumnya, <b>hasil tanggal ${dJam(c.ambil)}</b>. Data nasabah bisa sudah berubah sejak itu. <a class="b" href="#tifd/${esc(c.salin.dari)}">Lihat asalnya ›</a></div>` : '';
+  // Hasil salinan belum pernah diajukan ulang ke Capital, jadi jalan mengambil hasil terbaru adalah mengajukannya
+  const baru = c.salin && !c.submitted && cap ? '<button class="btn out sm" id="capsub">Ajukan ke Capital untuk hasil terbaru</button>' : '';
   let body = '', btns = '';
   if (st === 'Diproses') {
     const q = cap && Android.capitalQueue && Android.capitalQueue() > 0 && c.submitted;
     body = c.submitted ? (q ? 'Sudah tersimpan di Capital. <b>Hasil sedang diambil di latar belakang</b>, Anda akan diberi notifikasi.' : 'Sudah diajukan ke Capital, hasil belum diambil.') : `Tekan <b>Ajukan ke Capital</b>: ${CAPCFG.autoSave ? 'form terisi dan SAVE ditekan otomatis' : 'form terisi otomatis, Anda cek lalu tekan SAVE'}, hasil diambil otomatis. Bisa juga unggah capture manual (${(t.files ? Object.keys(t.files).length : 0)}/2).`;
     btns = cap ? (c.submitted ? `<button class="btn" id="capchk">Cek hasil lagi</button><button class="btn out sm" id="capsub">Ajukan ulang ke Capital</button>` : `<button class="btn" id="capsub">${svg('share', 18)} Ajukan ke Capital</button>`)
       : '<div class="note">Ajukan ke Capital hanya tersedia di aplikasi Android.</div>';
+    const o = q ? null : tifUlang(t), kembar = q || o ? null : tifKembar(t.id, t.nip)[0];
+    if (o) {
+      const w = tifTglHasil(o), hr = Math.floor((Date.now() - w) / 864e5);
+      btns = `<div class="note" style="color:var(--navy);background:#E6F0FF">NIP dan NIK ini sudah punya hasil <b>tanggal ${dJam(w)}</b> (${hr ? hr + ' hari lalu' : 'kurang dari sehari lalu'}). Hasil itu bisa dipakai tanpa mengambil lagi dari Capital. Ajukan ke Capital bila perlu data terbaru.</div>
+        <button class="btn" id="tulang">${svg('check', 18)} Pakai hasil sebelumnya</button>` + btns.replace('class="btn"', 'class="btn out"');
+    } else if (kembar) btns = `<div class="note">Hasil pengajuan sebelumnya tidak bisa dipakai karena ${tifTolakUlang(t, kembar)}.</div>` + btns;
   } else if (st === 'Siap' && t.tanpaGambar) {
-    body = '<b>Gambar TIF tidak tersedia di Capital.</b> Data kolom sudah diambil dan <b>belum terlihat staff</b>. Periksa, lalu kirim data ke staff, atau ambil ulang bila gambar sudah muncul.';
-    btns = `<button class="btn" id="tsend2">${svg('check', 18)} Kirim data ke staff</button><button class="btn out sm" id="tedit">Ubah data</button>` + (cap && c.submitted ? '<button class="btn out sm" id="capchk">Ambil ulang dari Capital</button>' : '');
+    body = '<b>Gambar TIF tidak tersedia di Capital.</b> Data kolom sudah diambil' + (milik ? '. Periksa, lalu tandai selesai, atau ambil ulang bila gambar sudah muncul.' : ' dan <b>belum terlihat staff</b>. Periksa, lalu kirim data ke staff, atau ambil ulang bila gambar sudah muncul.');
+    btns = `<button class="btn" id="tsend2">${svg('check', 18)} ${milik ? 'Tandai selesai' : 'Kirim data ke staff'}</button><button class="btn out sm" id="tedit">Ubah data</button>` + baru + (cap && c.submitted ? '<button class="btn out sm" id="capchk">Ambil ulang dari Capital</button>' : '');
   } else if (st === 'Siap') {
-    body = 'Kedua capture lengkap dan <b>belum terlihat staff</b>. Periksa, lalu kirim.';
-    btns = `<button class="btn" id="tsend2">${svg('check', 18)} Kirim ke staff</button>` + (cap && c.submitted ? '<button class="btn out sm" id="capchk">Ambil ulang dari Capital</button>' : '');
+    body = milik ? 'Kedua capture lengkap. Periksa, lalu tandai selesai.' : 'Kedua capture lengkap dan <b>belum terlihat staff</b>. Periksa, lalu kirim.';
+    btns = `<button class="btn" id="tsend2">${svg('check', 18)} ${milik ? 'Tandai selesai' : 'Kirim ke staff'}</button>` + baru + (cap && c.submitted ? '<button class="btn out sm" id="capchk">Ambil ulang dari Capital</button>' : '');
   } else if (st === 'Cek') {
     body = '<span style="color:var(--bad)"><b>Data tidak ditemukan di Capital.</b> NIP / No Pensiun kemungkinan salah (status TIF kosong atau tidak ada data estimasi).</span>';
-    btns = (cap ? '<button class="btn" id="capfix">Perbaiki NIP &amp; ajukan ulang</button><button class="btn out sm" id="capchk">Ambil ulang</button>' : '') + '<button class="btn ghost sm" id="tsend2">Tetap kirim ke staff</button>';
+    btns = (cap ? '<button class="btn" id="capfix">Perbaiki NIP &amp; ajukan ulang</button><button class="btn out sm" id="capchk">Ambil ulang</button>' : '') + '<button class="btn ghost sm" id="tsend2">' + (milik ? 'Tetap tandai selesai' : 'Tetap kirim ke staff') + '</button>';
   } else if (st === 'Selesai' && t.tanpaGambar) {
-    body = 'Sudah dikirim ke staff <b>tanpa gambar</b> (data kolom saja).';
+    body = (milik ? 'Selesai' : 'Sudah dikirim ke staff') + ' <b>tanpa gambar</b> (data kolom saja).';
     btns = (cap && c.submitted ? '<button class="btn out sm" id="capchk">Ambil gambar susulan</button>' : '') + '<button class="btn ghost sm" id="tedit">Ubah data</button>';
-  } else if (st === 'Selesai') body = 'Sudah dikirim ke staff.';
-  else body = 'Pengajuan ini <b>ditolak</b>. Staff sudah melihat alasannya.';
+  } else if (st === 'Selesai') body = milik ? 'Pengajuan selesai.' : 'Sudah dikirim ke staff.';
+  else body = 'Pengajuan ini <b>ditolak</b>.' + (milik ? '' : ' Staff sudah melihat alasannya.');
   const rej = st === 'Cek' ? 'NIP/No Pensiun tidak ditemukan di sistem, mohon cek kembali nomor nasabah.' : '';
-  return `<section class="card" style="gap:10px"><h2>STATUS PENGAJUAN</h2><p class="small muted" style="margin:0">${body}</p>${info}${btns}
+  return `<section class="card" style="gap:10px"><h2>STATUS PENGAJUAN</h2><p class="small muted" style="margin:0">${body}</p>${salin}${info}${btns}
     ${st === 'Ditolak' ? `<div class="note" style="color:var(--bad)">Alasan: ${esc(t.catatan || '-')}</div><button class="btn out sm" id="tunrej">Batalkan penolakan</button>`
       : st === 'Selesai' ? '' : `<label class="f">Tolak pengajuan<textarea id="tnote" rows="2" placeholder="Ketik alasan, contoh: NIP tidak ditemukan di portal capbnk" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:14px">${esc(rej)}</textarea></label>
       <button class="btn sm danger" id="trej"${rej ? '' : ' disabled'}>Tolak dengan alasan ini</button>`}</section>`;
 }
 function wireTifAdmin(t) {
   const on = (id, f) => { const b = $('#' + id); if (b) b.onclick = f; };
+  on('tulang', () => { const o = tifUlang(t); if (o) tifPakaiUlang(t, o); else routes.tifd(t.id); });
   on('capsub', () => capOpenTif(t, 'submit'));
   on('capchk', () => capOpenTif(t, 'check'));
   on('capfix', () => fixNip(t));
-  on('tsend2', () => askBox(t.tanpaGambar ? 'Kirim data TIF ' + t.nama + ' ke staff tanpa gambar?' : 'Kirim hasil TIF ' + t.nama + ' ke staff? Staff akan melihat kedua capture.', 'Kirim', () => setTifStatus(t, 'Selesai', '')));
+  on('tsend2', () => askBox(tifMilikAdmin(t) ? 'Tandai TIF ' + t.nama + ' selesai?' : t.tanpaGambar ? 'Kirim data TIF ' + t.nama + ' ke staff tanpa gambar?' : 'Kirim hasil TIF ' + t.nama + ' ke staff? Staff akan melihat kedua capture.', tifMilikAdmin(t) ? 'Selesai' : 'Kirim', () => setTifStatus(t, 'Selesai', '')));
   on('tedit', () => tifEditData(t));
 }
 /* v1.4.3 · Admin membetulkan/mengisi data kolom TIF (tercatat "diisi admin") */
@@ -2168,7 +2248,7 @@ function staffFor(a) {
     if (mapped && users.some(u => u.uid === mapped)) return { uid: mapped, src: 'Marketing' };
     const L = nameLoose(a.mkt), u = users.filter(x => nameLoose(x.nama) === L); if (L && u.length === 1) return { uid: u[0].uid, src: 'Marketing' };
   }
-  const t = (a.taspen || a.nik) && TIFS.find(x => (a.taspen && x.nip === a.taspen) || (a.nik && x.nik === a.nik)); if (t) return { uid: t.by, src: 'TIF' };
+  const tl = a.taspen || a.nik ? TIFS.filter(x => (a.taspen && x.nip === a.taspen) || (a.nik && x.nik === a.nik)) : [], t = tl.find(x => x.by && !tifMilikAdmin(x)) || tl[0]; if (t) return { uid: t.by, src: 'TIF' };
   const s = a.lahir && a.nama && SIMS.find(x => x.inp && nameKey(x.inp.nama) === nameKey(a.nama) && x.inp.tglLahir === iso(a.lahir)); if (s) return { uid: s.by, src: 'Simulasi' };
   return null;
 }
@@ -3219,6 +3299,23 @@ routes['a-wa'] = () => {
   const gb = $('#wagb'); if (gb) gb.onclick = () => { const nama = $('#wagn').value.trim(); if (!nama) { $('#wagn').focus(); return alertBox('Isi nama grupnya dulu.'); } waSimpan({ grup: grup.concat([{ id: baru.id, nama }]) }, 'Grup WhatsApp diizinkan', nama); };
   document.querySelectorAll('[data-wag]').forEach(b => b.onclick = () => { const g = grup[+b.dataset.wag]; askBox('Hapus izin grup ' + g.nama + '? Pesan #SIMULASI dari grup ini akan diabaikan.', 'Hapus izin', () => waSimpan({ grup: grup.filter(x => x.id !== g.id) }, 'Izin grup WhatsApp dihapus', g.nama), true); });
 };
+// Pengajuan yang dibuat admin: nama pengaju bisa diganti ke staff (atau kembali ke admin)
+function tifPemilikSheet(t) {
+  const el = document.createElement('div'); el.className = 'sheet';
+  el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="tpt"><h2 id="tpt" style="margin:0;font-size:17px">Ubah nama pengaju</h2><span class="small muted">${esc(t.nama)} · sekarang atas nama ${esc(userName(t.by) || t.byNama || '-')}</span>
+    <label class="f">Atas nama<select id="tps" style="height:44px;border:1px solid var(--field);border-radius:10px;padding:0 10px;font:inherit;background:#fff">${tifPemilikOpsi(t.by)}</select></label>
+    <span class="xs muted">Pengajuan ini pindah ke akun yang dipilih.${t.status === 'Selesai' ? ' Hasilnya sudah selesai, jadi langsung terlihat di akun itu.' : ''}</span>
+    <button class="btn" id="tpb">Simpan</button><button class="btn ghost sm" id="tpc">Batal</button></div>`;
+  document.body.appendChild(el); const close = () => el.remove();
+  el.onclick = e => { if (e.target === el) close(); }; $('#tpc').onclick = close;
+  $('#tpb').onclick = async () => {
+    const v = $('#tps').value, u = v === ME.uid ? ME : tifStaffAktif().find(x => x.uid === v); if (!u) return $('#tps').focus();
+    if (v === t.by) return close();
+    $('#tpb').disabled = true;
+    try { await tifGantiPemilik(t, u); addLog('TIF', 'Nama pengaju TIF diubah', t.nama + ' → ' + u.nama); close(); alertBox('Pengajuan sekarang atas nama ' + u.nama + '.'); if (location.hash === '#tifd/' + t.id) routes.tifd(t.id); }
+    catch (x) { $('#tpb').disabled = false; alertBox(errText(x)); }
+  };
+}
 // Pengajuan dari nomor yang belum terdaftar: admin memilih staff pemiliknya
 function tifStaffSheet(t) {
   const staff = liveUsers().filter(u => u.role === 'staff' && u.aktif).sort((a, b) => a.nama.localeCompare(b.nama));
