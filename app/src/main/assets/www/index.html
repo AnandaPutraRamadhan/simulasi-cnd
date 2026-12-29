@@ -250,7 +250,7 @@ async function loginEmail(uname) {
   try { const d = await db.collection('logins').doc(uname).get({ source: 'server' }); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
   return toEmail(uname);
 }
-const APP_VERSION = '1.4.13';
+const APP_VERSION = '1.4.14';
 const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
 const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true, graceMaks: 48 };
@@ -993,7 +993,7 @@ function shareSheet(s, c) {
   const sync = () => {
     el.querySelectorAll('[data-f]').forEach(b => { b.classList.toggle('on', b.dataset.f === fmt); b.setAttribute('aria-checked', b.dataset.f === fmt); });
     $('#bfn').textContent = base + '.' + fmt;
-    $('#bnote').textContent = (fmt === 'pdf' ? 'File PDF' : 'Gambar') + ' lembar simulasi dikirim bersama pesan di atas lewat WhatsApp, email, atau aplikasi lain.';
+    $('#bnote').textContent = (fmt === 'pdf' ? 'File PDF' : 'Gambar') + (GAMBAR_DULU ? ' lembar simulasi dikirim lebih dulu. Pesan di atas disalin otomatis, tinggal ditempel di WhatsApp (Ctrl+V).' : ' lembar simulasi dikirim bersama pesan di atas lewat WhatsApp, email, atau aplikasi lain.');
   };
   el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { fmt = b.dataset.f; local.set('fmt', fmt); sync(); });
   sync();
@@ -1074,8 +1074,23 @@ function jpegToPdf(img, title, margin = 36) {
 function shareFile(f, text) {
   if (window.Android && Android.shareFile) return Android.shareFile(f.name, f.mime, f.b64, text);
   const blob = b64Blob(f), file = new File([blob], f.name, { type: f.mime });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], text }).catch(() => {});
-  downloadBlob(blob, f.name);
+  const bisa = navigator.canShare && navigator.canShare({ files: [file] });
+  if (!GAMBAR_DULU) return bisa ? navigator.share({ files: [file], text }).catch(() => {}) : downloadBlob(blob, f.name);
+  // Komputer: bila gambar dan pesan diserahkan bersamaan, WhatsApp mengirim pesannya lebih dulu. Jadi file saja yang dibagikan, pesannya disalin untuk ditempel.
+  const salin = text.trim() && navigator.clipboard ? navigator.clipboard.writeText(text).then(() => true, () => false) : Promise.resolve(false);
+  const lanjut = async () => { if (text.trim()) pesanSheet(text, await salin); };
+  if (!bisa) { downloadBlob(blob, f.name); return lanjut(); }
+  return navigator.share({ files: [file] }).then(lanjut, e => { if (e && e.name === 'AbortError') return; downloadBlob(blob, f.name); return lanjut(); });
+}
+const GAMBAR_DULU = !window.Android && !/Android|iPhone|iPad/.test(navigator.userAgent);
+function pesanSheet(text, tersalin) {
+  const el = document.createElement('div'); el.className = 'sheet';
+  el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="pst"><h2 id="pst" style="margin:0;font-size:18px">Sekarang tempel pesannya</h2>
+    <span class="small" id="psn" role="status">${tersalin ? 'Pesan sudah disalin.' : 'Tekan Salin pesan dulu.'} Di WhatsApp, tekan Ctrl+V di kolom keterangan gambar, atau di chat setelah gambar terkirim.</span>
+    <div class="small" style="background:var(--bg);border-radius:12px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:30vh;overflow:auto">${esc(text)}</div>
+    <button class="btn" id="psc">${tersalin ? 'Salin lagi' : 'Salin pesan'}</button><button class="btn ghost sm" id="psx">Selesai</button></div>`;
+  document.body.appendChild(el); $('#psx').onclick = () => el.remove(); el.addEventListener('click', e => { if (e.target === el) el.remove(); });
+  $('#psc').onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => alertBox('Pesan disalin.'), () => alertBox('Tidak bisa menyalin otomatis. Blok teksnya lalu tekan Ctrl+C.'));
 }
 function saveFile(f) {
   if (window.Android && Android.saveFile) return Android.saveFile(f.name, f.mime, f.b64);
