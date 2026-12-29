@@ -76,3 +76,17 @@ jobs:
           else
             gh release create "v$VER" SimulasiCND.apk --title "Simulasi CND x Capital $VER" --notes "APK versi $VER. Pasang di atas versi sebelumnya (tidak perlu menghapus aplikasi)." --latest
           fi
+      # APK uji: jalankan workflow ini secara manual dari branch selain main.
+      # Terbit sebagai prerelease, jadi tautan releases/latest milik staff tidak berubah.
+      - name: Terbitkan APK uji (prerelease)
+        if: env.SIGNED == '1' && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(grep -m1 versionName app/build.gradle | sed 's/.*"\(.*\)".*/\1/')
+          cp app/build/outputs/apk/release/app-release.apk "SimulasiCND-$VER-uji.apk"
+          if gh release view "uji-v$VER" >/dev/null 2>&1; then
+            gh release upload "uji-v$VER" "SimulasiCND-$VER-uji.apk" --clobber
+          else
+            gh release create "uji-v$VER" "SimulasiCND-$VER-uji.apk" --target "$GITHUB_SHA" --prerelease --latest=false --title "APK uji $VER (bukan untuk staff)" --notes "Hanya untuk uji coba. Staff tetap memakai rilis terbaru."
+          fi
