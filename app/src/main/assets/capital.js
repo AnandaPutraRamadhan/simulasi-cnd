@@ -139,14 +139,29 @@
     var st = String(r.StatusTif || '').trim(), est = String(r.Gaji || '') + ' ' + String(r.EstimasiTHT || ''), tmt = String(r.TMTPensiun || '').trim();
     return !st || /tidak ada status/i.test(st) || /tidak ada data/i.test(est) || /^-\d*$/.test(tmt);
   };
+  // Gambar susulan setelah data terkirim. Tidak pernah gagal: bila gambar tidak muncul, hasilnya tanpa flagUrl.
+  async function gambar(d, tries, jeda) {
+    var err = 0; d.susulan = true;
+    for (var i = 1; i <= tries; i++) {
+      try {
+        var j = await post('/Dashboard/Template/GetDetailViewCaptureTIF', { ReffId: d.reffId }), files = (j && j.Files) || [];
+        var f = files.filter(function (x) { return /^flagging/i.test(x.Text || ''); })[0], e = files.filter(function (x) { return /^estimasi/i.test(x.Text || ''); })[0];
+        if (f && e) { delete d.noImg; d.flagName = f.Text; d.estName = e.Text; d.flagUrl = f.Id; d.estUrl = e.Id; return d; }
+        say('Data sudah terkirim. Menunggu gambar (' + files.length + '/2)… (cek ' + i + '/' + tries + ')');
+      } catch (x) { if ((x && x.expired) || ++err >= 3) return d; }
+      if (i < tries) await jeda(i);
+    }
+    return d;
+  }
   async function check() {
     say('Pengajuan tersimpan. Menunggu hasil di Report TIF…');
     await goView('RPT-TIF', '#list-report-request-tif-table');
     var mitra = ($q('#CompanyMitraId') || {}).value || T.mitra || '';
     var today = new Date(), from = new Date(today.getTime() - (T.days || 0) * 864e5);
-    var tries = T.tries || 14, every = T.every || 15000, seenNip = false, noImg = 0, noImgMax = T.noImgAfter || 2;
-    // v1.4.3: bila Approved tetapi capture tidak muncul, setelah beberapa cek kembalikan data kolom saja
-    var dataOnly = function (mine) {
+    var tries = T.tries || 22, seenNip = false;
+    // Menit pertama dicek tiap 5 detik (hasil biasanya keluar cepat), sesudahnya tiap 15 detik
+    var jeda = function (n) { return sleep(T.every || (n <= 12 ? 5000 : 15000)); };
+    var kolom = function (mine) {
       return { ok: true, noImg: true, nip: T.nip, reffId: mine.ReffId, statusTif: mine.StatusTif || '', estimasi: mine.Gaji || mine.EstimasiTHT || '', tmt: mine.TMTPensiun || '',
         instansi: mine.InstansiJuruBayar || '', persetujuan: mine.StatusPersetujuan || '', disetujui: mine.DisetujuiTanggal || '', disetujuiOleh: mine.DisetujuiOleh || '', notFound: notFound(mine) };
     };
@@ -158,19 +173,14 @@
       if (!mine) say('NIP ' + T.nip + ' belum ditemukan lewat Search Report TIF. Menunggu… (cek ' + i + '/' + tries + ')');
       else if (!/approved/i.test(mine.StatusPersetujuan || '')) say('Status Capital: ' + (mine.StatusPersetujuan || '-') + '… (cek ' + i + '/' + tries + ')');
       else {
-        var j = await post('/Dashboard/Template/GetDetailViewCaptureTIF', { ReffId: mine.ReffId });
-        var files = (j && j.Files) || [];
-        var f = files.filter(function (x) { return /^flagging/i.test(x.Text || ''); })[0];
-        var e = files.filter(function (x) { return /^estimasi/i.test(x.Text || ''); })[0];
-        if (f && e) {
-          return finish({ ok: true, nip: T.nip, reffId: mine.ReffId, statusTif: mine.StatusTif || '', estimasi: mine.Gaji || mine.EstimasiTHT || '', tmt: mine.TMTPensiun || '',
-            instansi: mine.InstansiJuruBayar || '', persetujuan: mine.StatusPersetujuan || '', disetujui: mine.DisetujuiTanggal || '', disetujuiOleh: mine.DisetujuiOleh || '', notFound: notFound(mine),
-            flagName: f.Text, estName: e.Text, flagUrl: f.Id, estUrl: e.Id });
-        }
-        if (++noImg >= noImgMax) { say('Approved, tetapi gambar TIF tidak tersedia. Data kolom diambil.'); return finish(dataOnly(mine)); }
-        say('Approved. Menunggu gambar (' + files.length + '/2)… (cek ' + i + '/' + tries + ')');
+        // v1.4.18: begitu Approved, data kolom langsung dikirim tanpa menunggu gambar.
+        // Android: gambar diambil TifCheckService. Ekstensi Chrome (punya B.data): gambar ditunggu di tab ini.
+        var d = kolom(mine);
+        if (!B.data) { say('Approved. Data diambil, gambar menyusul.'); return finish(d); }
+        B.data(JSON.stringify(d));
+        return finish(await gambar(d, tries, jeda));
       }
-      if (i < tries) await sleep(every);
+      if (i < tries) await jeda(i);
     }
     finish({ ok: false, timeout: true, noNip: !seenNip, nip: T.nip });
   }

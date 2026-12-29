@@ -39,8 +39,8 @@ public class TifCheckService extends Service {
     static final String BASE = "https://calc.capbnk.net";
     static final String CH = "tifcheck";
     static final int NID = 4201;
-    static final int MAX_TRIES = 20;          // ±5 menit
-    static final long EVERY = 15000;
+    static final int CEPAT = 12;              // 12 cek pertama tiap 5 detik, sesudahnya tiap 15 detik
+    static final int MAX_TRIES = 28;          // ±5 menit per tahap (menunggu Approved, lalu menunggu gambar)
     private static volatile boolean running = false;
 
     static class Expired extends Exception { }
@@ -53,12 +53,15 @@ public class TifCheckService extends Service {
     static synchronized void saveQueue(Context c, JSONArray q) { prefs(c).edit().putString("q", q.toString()).apply(); }
     static int queueSize(Context c) { return queue(c).length(); }
 
-    static synchronized void enqueue(Context c, String tifId, String nama, String nip, String mitra) {
+    static void enqueue(Context c, String tifId, String nama, String nip, String mitra) { enqueue(c, tifId, nama, nip, mitra, ""); }
+    /** Data kolom sudah diambil di layar: tinggal gambarnya. */
+    static void enqueueGambar(Context c, String tifId, String nama, String nip, String reff) { enqueue(c, tifId, nama, nip, "", reff); }
+    private static synchronized void enqueue(Context c, String tifId, String nama, String nip, String mitra, String reff) {
         JSONArray q = queue(c), out = new JSONArray();
         for (int i = 0; i < q.length(); i++) { JSONObject o = q.optJSONObject(i); if (o != null && !tifId.equals(o.optString("tifId"))) out.put(o); }
         try {
             JSONObject j = new JSONObject();
-            j.put("tifId", tifId); j.put("nama", nama); j.put("nip", nip); j.put("mitra", mitra); j.put("tries", 0); j.put("err", 0);
+            j.put("tifId", tifId); j.put("nama", nama); j.put("nip", nip); j.put("mitra", mitra); j.put("reff", reff); j.put("tries", 0); j.put("err", 0);
             out.put(j);
         } catch (Exception ignored) { }
         saveQueue(c, out);
@@ -73,6 +76,7 @@ public class TifCheckService extends Service {
         JSONArray a = new JSONArray();
         File[] fs = resDir(c).listFiles();
         if (fs == null) return a;
+        java.util.Arrays.sort(fs); // nama = tifId_waktu: data dibaca sebelum gambar susulannya
         for (File f : fs) {
             try (InputStream in = new java.io.FileInputStream(f)) {
                 ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; int n;
@@ -103,7 +107,7 @@ public class TifCheckService extends Service {
         }
         return new NotificationCompat.Builder(this, CH).setSmallIcon(R.drawable.ic_notif)
                 .setContentTitle("Mengambil hasil TIF (" + n + ")")
-                .setContentText("Memeriksa Report TIF di Capital tiap 15 detik")
+                .setContentText("Memeriksa hasil dan gambar di Capital")
                 .setOngoing(true).setOnlyAlertOnce(true).build();
     }
 
@@ -137,7 +141,9 @@ public class TifCheckService extends Service {
                 if (merged.length() == 0) break;
                 NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
                 if (nm != null) nm.notify(NID, progress(merged.length()));
-                Thread.sleep(EVERY);
+                boolean cepat = false;
+                for (int i = 0; i < merged.length(); i++) if (merged.optJSONObject(i).optInt("tries") < CEPAT) cepat = true;
+                Thread.sleep(cepat ? 5000 : 15000);
             }
         } catch (InterruptedException ignored) {
         } finally {
@@ -152,55 +158,85 @@ public class TifCheckService extends Service {
         return null;
     }
 
-    /** @return true bila pekerjaan selesai (hasil sudah disimpan). */
+    /**
+     * Dua tahap: (1) menunggu Approved lalu langsung menyimpan data kolom, (2) menunggu gambarnya ("reff" terisi).
+     * @return true bila pekerjaan selesai.
+     */
     private boolean process(JSONObject j) {
-        String tifId = j.optString("tifId"), nama = j.optString("nama"), nip = j.optString("nip");
-        int tries = j.optInt("tries") + 1;
-        try { j.put("tries", tries); } catch (Exception ignored) { }
+        String nama = j.optString("nama"), nip = j.optString("nip");
         try {
-            JSONObject row = findRow(nip, j.optString("mitra"));
-            if (row != null && row.optString("StatusPersetujuan").toLowerCase(Locale.ROOT).contains("approved")) {
-                JSONArray files = capture(row.optString("ReffId"));
-                String fu = null, eu = null, fn = null, en = null;
-                for (int i = 0; i < files.length(); i++) {
-                    JSONObject f = files.optJSONObject(i); if (f == null) continue;
-                    String t = f.optString("Text").toLowerCase(Locale.ROOT);
-                    if (t.startsWith("flagging")) { fu = f.optString("Id"); fn = f.optString("Text"); }
-                    if (t.startsWith("estimasi")) { eu = f.optString("Id"); en = f.optString("Text"); }
+            j.put("tries", j.optInt("tries") + 1);
+            if (j.optString("reff").isEmpty()) {
+                JSONObject row = findRow(nip, j.optString("mitra"));
+                if (row == null || !row.optString("StatusPersetujuan").toLowerCase(Locale.ROOT).contains("approved")) {
+                    if (j.optInt("tries") >= MAX_TRIES) return fail(j, "timeout", "Hasil TIF " + nama + " belum keluar", "Buka pengajuan lalu tekan \"Cek hasil lagi\".");
+                    return false;
                 }
-                // v1.4.3: capture tidak muncul setelah 2 cek berturut-turut → kirim data kolom saja
-                int noImg = (fu == null || eu == null) ? j.optInt("noImg") + 1 : 0;
-                try { j.put("noImg", noImg); } catch (Exception ignored) { }
-                if ((fu != null && eu != null) || noImg >= 2) {
-                    JSONObject r = new JSONObject();
-                    r.put("mode", "tif"); r.put("tifId", tifId); r.put("ok", true); r.put("bg", true); r.put("nip", nip);
-                    r.put("reffId", row.optString("ReffId")); r.put("statusTif", row.optString("StatusTif"));
-                    String est = row.optString("Gaji"); if (est.isEmpty()) est = row.optString("EstimasiTHT");
-                    r.put("estimasi", est); r.put("tmt", row.optString("TMTPensiun")); r.put("instansi", row.optString("InstansiJuruBayar"));
-                    r.put("persetujuan", row.optString("StatusPersetujuan")); r.put("disetujui", row.optString("DisetujuiTanggal"));
-                    r.put("disetujuiOleh", row.optString("DisetujuiOleh"));
-                    r.put("notFound", notFound(row));
-                    if (fu != null && eu != null) {
-                        r.put("flagName", fn); r.put("estName", en);
-                        try { r.put("flagImg", CapitalActivity.fetchJpeg(fu)); r.put("estImg", CapitalActivity.fetchJpeg(eu)); }
-                        catch (Exception e) { r.put("imgErr", String.valueOf(e.getMessage())); }
-                    } else r.put("noImg", true);
-                    putResult(this, r);
-                    boolean tanpa = r.has("noImg") || r.has("imgErr");
-                    TifNotif.show(this, "Hasil TIF " + nama + (tanpa ? ": data siap" : " siap dicek"), r.optBoolean("notFound") ? "Perlu dicek: data tidak ditemukan di Capital" : tanpa ? "Gambar TIF tidak tersedia · data kolom bisa dikirim ke staff" : "Status: Siap dikirim · ketuk untuk membuka", 5000 + Math.abs(tifId.hashCode() % 1000), "tifd/" + tifId);
-                    return true;
-                }
+                // v1.4.18: Approved → data langsung disimpan tanpa menunggu gambar
+                JSONObject r = hasil(j);
+                r.put("noImg", true); r.put("nanti", true); r.put("nip", nip);
+                r.put("reffId", row.optString("ReffId")); r.put("statusTif", row.optString("StatusTif"));
+                String est = row.optString("Gaji"); if (est.isEmpty()) est = row.optString("EstimasiTHT");
+                r.put("estimasi", est); r.put("tmt", row.optString("TMTPensiun")); r.put("instansi", row.optString("InstansiJuruBayar"));
+                r.put("persetujuan", row.optString("StatusPersetujuan")); r.put("disetujui", row.optString("DisetujuiTanggal"));
+                r.put("disetujuiOleh", row.optString("DisetujuiOleh"));
+                r.put("notFound", notFound(row));
+                putResult(this, r);
+                notif(j, "Hasil TIF " + nama + " siap dicek", r.optBoolean("notFound") ? "Perlu dicek: data tidak ditemukan di Capital" : "Data sudah masuk, gambar menyusul · ketuk untuk membuka");
+                if (row.optString("ReffId").isEmpty()) return true;
+                j.put("reff", row.optString("ReffId")); j.put("tries", 1); j.put("err", 0);
             }
-            if (tries >= MAX_TRIES) return fail(j, "timeout", "Hasil TIF " + nama + " belum keluar", "Buka pengajuan lalu tekan \"Cek hasil lagi\".");
-            return false;
+            return gambar(j);
         } catch (Expired e) {
+            if (!j.optString("reff").isEmpty()) return tanpaGambar(j, "sesi Capital habis");
             return fail(j, "Sesi Capital habis. Tekan \"Cek hasil lagi\" lalu login.", "Sesi Capital habis", "Hasil TIF " + nama + ": buka pengajuan lalu tekan \"Cek hasil lagi\".");
         } catch (Exception e) {
             int err = j.optInt("err") + 1;
             try { j.put("err", err); } catch (Exception ignored) { }
-            if (err >= 3) return fail(j, "Gagal membaca Capital (" + e.getMessage() + "). Tekan \"Cek hasil lagi\".", "Hasil TIF " + nama + " belum bisa diambil", "Buka pengajuan lalu tekan \"Cek hasil lagi\".");
-            return false;
+            if (err < 3) return false;
+            if (!j.optString("reff").isEmpty()) return tanpaGambar(j, "gagal diunduh");
+            return fail(j, "Gagal membaca Capital (" + e.getMessage() + "). Tekan \"Cek hasil lagi\".", "Hasil TIF " + nama + " belum bisa diambil", "Buka pengajuan lalu tekan \"Cek hasil lagi\".");
         }
+    }
+
+    /** Tahap 2: capture Flagging + Estimasi. Data kolom sudah tersimpan, jadi tahap ini tidak pernah menghasilkan "gagal". */
+    private boolean gambar(JSONObject j) throws Exception {
+        JSONArray files = capture(j.optString("reff"));
+        String fu = null, eu = null, fn = null, en = null;
+        for (int i = 0; i < files.length(); i++) {
+            JSONObject f = files.optJSONObject(i); if (f == null) continue;
+            String t = f.optString("Text").toLowerCase(Locale.ROOT);
+            if (t.startsWith("flagging")) { fu = f.optString("Id"); fn = f.optString("Text"); }
+            if (t.startsWith("estimasi")) { eu = f.optString("Id"); en = f.optString("Text"); }
+        }
+        if (fu == null || eu == null) return j.optInt("tries") >= MAX_TRIES && tanpaGambar(j, "");
+        JSONObject r = hasil(j);
+        r.put("susulan", true); r.put("reffId", j.optString("reff")); r.put("flagName", fn); r.put("estName", en);
+        r.put("flagImg", CapitalActivity.fetchJpeg(fu)); r.put("estImg", CapitalActivity.fetchJpeg(eu));
+        putResult(this, r);
+        notif(j, "Hasil TIF " + j.optString("nama") + " lengkap", "Gambar Flagging dan Estimasi sudah diambil · ketuk untuk membuka");
+        return true;
+    }
+
+    private boolean tanpaGambar(JSONObject j, String err) {
+        try {
+            JSONObject r = hasil(j);
+            r.put("susulan", true); r.put("noImg", true); r.put("reffId", j.optString("reff"));
+            if (!err.isEmpty()) r.put("imgErr", err);
+            putResult(this, r);
+        } catch (Exception ignored) { }
+        return true;
+    }
+
+    private static JSONObject hasil(JSONObject j) throws Exception {
+        JSONObject r = new JSONObject();
+        r.put("mode", "tif"); r.put("tifId", j.optString("tifId")); r.put("ok", true); r.put("bg", true);
+        return r;
+    }
+
+    private void notif(JSONObject j, String title, String text) {
+        String id = j.optString("tifId");
+        TifNotif.show(this, title, text, 5000 + Math.abs(id.hashCode() % 1000), "tifd/" + id);
     }
 
     private boolean fail(JSONObject j, String err, String title, String text) {

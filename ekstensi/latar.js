@@ -15,7 +15,7 @@ async function buka(task, asal) {
   // Tugas yang sama masih berjalan: tampilkan tab itu, jangan ajukan dua kali
   const lama = Object.entries((await baca()).tugas).find(([, v]) => kunciTugas(v.task) === kunciTugas(task));
   if (lama && await fokus(+lama[0])) return { ok: true };
-  if (task.mode === 'tif') task = Object.assign({}, task, { bg: false, tries: 20 });
+  if (task.mode === 'tif') task = Object.assign({}, task, { bg: false, tries: 28 });
   const tab = await chrome.tabs.create({ url: 'about:blank', active: true, openerTabId: asal });
   await ubah(d => { d.tugas[tab.id] = { task, asal }; });
   await chrome.tabs.update(tab.id, { url: HOME }); return { ok: true };
@@ -25,9 +25,11 @@ async function antar(tabId, r, tutup) {
   const v = await ubah(d => { const v = d.tugas[tabId]; if (!v) return null; if (tutup) delete d.tugas[tabId]; d.hasil.push(Object.assign({}, r, { mode: v.task.mode, tifId: v.task.tifId })); return v; });
   if (!v) return;
   if (tutup) chrome.tabs.remove(tabId).catch(() => {});
-  if (!tutup || r.bg !== true) await fokus(v.asal);
+  if (r.bg !== true) await fokus(v.asal);
   kabari(v.asal);
 }
+// Tab ditutup admin. Bila data sudah diantar, cukup kabarkan bahwa gambarnya tidak jadi diambil.
+const tutupHasil = v => v.reff ? { ok: true, susulan: true, noImg: true, reffId: v.reff, bg: true } : { ok: false, cancel: true, phase: v.task.phase || 'submit', bg: !!v.task.lanjut };
 async function selesai(tabId, r) {
   const v = (await baca()).tugas[tabId]; if (!v) return;
   if (v.task.lanjut) r.bg = true; // sudah kembali ke Simulasi CND sejak SAVE: jangan pindahkan layar admin lagi
@@ -61,7 +63,7 @@ async function jpeg(u) {
 function pasang(task) {
   const p = (jenis, isi, kunci) => window.postMessage({ cndCap: jenis, isi, kunci }, location.origin);
   window.__CAPTASK = task;
-  window.CapBridge = { status: m => p('status', m), phase: x => p('phase', x), put: (k, v) => p('put', v, k), done: j => p('done', j) };
+  window.CapBridge = { status: m => p('status', m), phase: x => p('phase', x), put: (k, v) => p('put', v, k), done: j => p('done', j), data: j => p('data', j) };
 }
 async function tangani(m, sender) {
   const url = sender.url || '', tab = sender.tab && sender.tab.id;
@@ -73,7 +75,7 @@ async function tangani(m, sender) {
   if (url.startsWith(PORTAL) && tab != null) {
     const v = (await baca()).tugas[tab]; if (!v) return null;
     if (m.t === 'portal') return v.simpan ? null : { judul: MODE[v.task.mode] + (v.task.nama && v.task.mode === 'tif' ? ' · ' + v.task.nama : '') };
-    if (m.t === 'batal') { await antar(tab, { ok: false, cancel: true, phase: v.task.phase || 'submit' }, true); return null; }
+    if (m.t === 'batal') { await antar(tab, tutupHasil(v), true); return null; }
     if (m.t === 'jalankan') {
       await chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', func: pasang, args: [v.task] });
       await chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', files: ['capital.js'] }); return null;
@@ -84,6 +86,12 @@ async function tangani(m, sender) {
         // SAVE berhasil: catat "sudah diajukan", kembali ke Simulasi CND; tab portal tetap mengambil hasil di belakang
         const baru = await ubah(d => { const x = d.tugas[tab]; if (!x || x.task.lanjut) return false; x.task.phase = 'check'; x.task.lanjut = true; return true; });
         if (baru) await antar(tab, { ok: false, queued: true, phase: 'check', nip: (await baca()).tugas[tab]?.task.nip }, false);
+      }
+      if (m.jenis === 'data') {
+        // Approved: data kolom diantar sekarang, tab ini tetap menunggu gambarnya
+        let r; try { r = JSON.parse(m.isi); } catch (e) { return null; }
+        const bg = await ubah(d => { const x = d.tugas[tab]; if (!x) return null; const l = !!x.task.lanjut; x.task.phase = 'check'; x.task.lanjut = true; x.reff = r.reffId; return l; });
+        if (bg !== null) await antar(tab, Object.assign(r, { nanti: true, bg }), false);
       }
       if (m.jenis === 'done') { let r; try { r = JSON.parse(m.isi); } catch (e) { return null; } await selesai(tab, r); }
     }
@@ -102,5 +110,5 @@ chrome.tabs.onRemoved.addListener(async id => {
   if (iz) { const r = await ubah(x => { const v = x.tugas[iz[0]]; if (!v || !v.simpan) return null; const r = v.simpan; delete v.simpan; v.dijawab = true; return r; }); if (r) await selesai(+iz[0], r); return; }
   const v = d.tugas[id]; if (!v) return;
   if (v.simpan) return ubah(() => {}); // tab portal ditutup saat menunggu izin gambar: hasil tetap diantar setelah dijawab
-  await antar(id, { ok: false, cancel: true, phase: v.task.phase || 'submit', bg: !!v.task.lanjut }, true);
+  await antar(id, tutupHasil(v), true);
 });

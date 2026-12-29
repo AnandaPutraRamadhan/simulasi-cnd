@@ -223,6 +223,13 @@ public class CapitalActivity extends AppCompatActivity {
                     JSONObject r = new JSONObject(json);
                     r.put("mode", task.optString("mode"));
                     r.put("tifId", task.optString("tifId"));
+                    // Data TIF langsung dikembalikan; gambarnya diambil layanan latar belakang
+                    if (r.optBoolean("ok") && r.optBoolean("noImg") && !r.optString("reffId").isEmpty()) {
+                        try {
+                            TifCheckService.enqueueGambar(CapitalActivity.this, task.optString("tifId"), task.optString("nama"), r.optString("nip"), r.optString("reffId"));
+                            r.put("nanti", true);
+                        } catch (Exception ignored) { }
+                    }
                     if (r.optBoolean("ok") && r.has("flagUrl")) {
                         runOnUiThread(() -> status.setText("Mengunduh gambar Flagging & Estimasi…"));
                         try {

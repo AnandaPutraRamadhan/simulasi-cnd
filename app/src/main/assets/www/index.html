@@ -274,7 +274,7 @@ async function loginEmail(uname) {
   try { const d = await db.collection('logins').doc(uname).get({ source: 'server' }); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
   return toEmail(uname);
 }
-const APP_VERSION = '1.4.17';
+const APP_VERSION = '1.4.18';
 const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
 const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true, graceMaks: 48 };
@@ -1729,7 +1729,7 @@ async function tifPakaiUlang(t, o) {
     const kini = TIFS.find(x => x.id === t.id), asal = TIFS.find(x => x.id === o.id);
     if (!kini || kini.status !== 'Diproses' || !asal || tifTolakUlang(kini, asal)) throw { message: 'data pengajuan baru saja berubah. Periksa lagi.' };
     const c = kini.cap || {};
-    const cap = Object.assign({}, asal.cap || {}, { submitted: !!c.submitted, at: ambil, ambil, salin: { dari: o.id, t: now, oleh: ME.nama } });
+    const cap = Object.assign({}, asal.cap || {}, { submitted: !!c.submitted, at: ambil, ambil, gambarNanti: 0, salin: { dari: o.id, t: now, oleh: ME.nama } });
     const upd = { cap, files, status: 'Siap', catatan: '', tanpaGambar: !pakaiGambar };
     b.update(ref, upd); await b.commit();
     Object.assign(kini, upd);
@@ -1932,7 +1932,7 @@ routes.tifd = id => {
     ${t.status === 'Selesai' && (t.cap || {}).estimasi ? `<div style="display:flex;flex-direction:column;gap:6px"><button class="btn" id="tsim">${svg('calc', 20)} Simulasi dengan hasil TIF</button><span class="xs muted" style="text-align:center">Nama, tanggal lahir, TMT dan gaji terisi otomatis. Tinggal pilih tenor.</span></div>` : ''}
     ${!admin && canSee && tifDataRows(t.cap || {}).length ? `<section class="card" style="gap:8px"><h2>DATA TIF DARI CAPITAL</h2>${tifDataRows(t.cap).map(([k, v]) => `<div class="row small" style="gap:12px;align-items:flex-start"><span class="k" style="flex-shrink:0">${k}</span><b style="text-align:right">${esc(v)}</b></div>`).join('')}
       ${t.cap.manual ? '<span class="xs muted">Sebagian data diisi admin.</span>' : ''}<button class="btn out sm" id="tshare">${svg('share', 18)} Bagikan data</button></section>` : ''}
-    ${canSee && t.tanpaGambar && !have.length ? `<div class="note">Gambar TIF tidak tersedia di Capital${admin ? '' : '. Gunakan data di atas; gambar akan muncul di sini bila admin berhasil mengambilnya belakangan'}.</div>` + (admin ? files.map(card).join('') : '') : canSee ? files.map(card).join('') : ''}
+    ${canSee && t.tanpaGambar && !have.length ? `<div class="note">${tifGambarNanti(t) ? 'Gambar TIF sedang diambil dan akan muncul di sini' : 'Gambar TIF tidak tersedia di Capital' + (admin ? '' : '. Gunakan data di atas; gambar akan muncul di sini bila admin berhasil mengambilnya belakangan')}.</div>` + (admin ? files.map(card).join('') : '') : canSee ? files.map(card).join('') : ''}
     ${canSee && have.length === 2 ? `<button class="btn" id="shall">${svg('share', 18)} Bagikan Kedua Capture</button>` : ''}
     ${admin ? adminTifSection(t, have) : ''}
   </main>`);
@@ -2101,14 +2101,15 @@ function shareImages(list, t) {
 let CAP = window.Android && Android.capitalOpen ? Android : null;
 const HAS_CAP = () => !!CAP;
 const VIA_HP = () => IS_WEB && !CAP; // Chrome tanpa ekstensi: tugas Capital dititipkan ke HP
-let EKS_ANTRE = [], EKS_HASIL = [];
+let EKS_ANTRE = [], EKS_HASIL = [], EKS_VERSI = '';
+const EKS_LAMA = () => !!EKS_VERSI && parseFloat(EKS_VERSI) < 1.1; // 1.1: data diantar dulu, gambar menyusul sendiri
 if (IS_WEB) {
   const kirim = (jenis, x) => window.postMessage(Object.assign({ cndKe: 'ekstensi', jenis }, x), location.origin);
   window.eksAmbil = () => { if (CAP && ME && ME.role === 'admin' && READY.tif) kirim('ambil'); };
   window.addEventListener('message', e => {
     const m = e.data; if (e.source !== window || e.origin !== location.origin || !m || m.cndDari !== 'ekstensi') return;
     if (m.jenis === 'siap') {
-      const baru = !CAP || JSON.stringify(EKS_ANTRE) !== JSON.stringify(m.antre || []); EKS_ANTRE = m.antre || [];
+      const baru = !CAP || JSON.stringify(EKS_ANTRE) !== JSON.stringify(m.antre || []); EKS_ANTRE = m.antre || []; EKS_VERSI = m.versi || '';
       CAP = CAP || { capitalOpen: j => kirim('buka', { tugas: JSON.parse(j) }), capitalResults: () => JSON.stringify(EKS_HASIL.splice(0)) };
       if (m.ada) eksAmbil(); if (baru) refresh();
     } else if (m.jenis === 'hasil') { EKS_HASIL.push(...(m.daftar || [])); window.onCapital(); }
@@ -2123,7 +2124,7 @@ function capOpenTif(t, phase, langsung) {
   phase = phase || 'submit';
   if (!HAS_CAP() && !IS_WEB) return alertBox('Ajukan ke Capital hanya tersedia di aplikasi Android.');
   const open = () => VIA_HP() ? hpKirim(t.id, { jenis: 'tif', tifId: t.id, phase, at0: (t.cap || {}).at || 0 }, t.nama) : CAP.capitalOpen(JSON.stringify({ mode: 'tif', tifId: t.id, nip: t.nip, nama: t.nama, nik: t.nik, phase, days: phase === 'check' ? Math.min(29, Math.max(2, daysSince(t.t) + 1)) : 0,
-    autoSave: !!CAPCFG.autoSave, dedupe: !!CAPCFG.dedupe, bg: !!CAP.capitalResults }));
+    autoSave: !!CAPCFG.autoSave, dedupe: !!CAPCFG.dedupe, bg: !!CAP.capitalResults, noImgAfter: 1 })); // noImgAfter: ekstensi 1.0 langsung mengirim data tanpa menunggu gambar
   if (langsung || phase !== 'submit' || (!CAPCFG.autoSave && !VIA_HP())) return open();
   const el = document.createElement('div'); el.className = 'sheet';
   el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="cft"><h2 id="cft" style="margin:0;font-size:17px">Ajukan TIF ke Capital?</h2>
@@ -2297,6 +2298,7 @@ routes['a-portal'] = () => {
   const langkah = ['Unduh ZIP di atas, lalu klik kanan dan pilih <b>Ekstrak semua</b>. Simpan foldernya di tempat tetap, misalnya Documents.', 'Buka <b>chrome://extensions</b> di Chrome (ketik di bilah alamat).', 'Nyalakan <b>Mode pengembang</b> di kanan atas.', 'Tekan <b>Muat yang belum dikemas</b>, lalu pilih folder <b>ekstensi-capital</b> hasil ekstrak.', 'Kembali ke sini dan muat ulang halaman (F5).'];
   app(hdr('Portal Capital', CAP ? 'Terhubung langsung dari Chrome' : 'Belum terhubung', 'home') + `<main>
     ${CAP ? `<section class="card" style="gap:10px"><div class="row" style="align-items:center"><b>Ekstensi terpasang</b><span class="tag t-ok">TERHUBUNG</span></div><span class="small muted">Tekan Ajukan, portal Capital terbuka di tab baru. Login sendiri bila diminta; password tidak dibaca atau disimpan.</span><a class="btn out sm" href="https://calc.capbnk.net/Dashboard/Home" target="_blank" rel="noopener">Buka portal Capital</a></section>
+    ${EKS_LAMA() ? `<section class="card" style="gap:8px"><b>Ekstensi perlu diperbarui</b><span class="small muted">Dengan versi baru, gambar TIF menyusul otomatis setelah data masuk. Dengan versi lama, gambar perlu diambil sendiri lewat tombol di pengajuan.</span><a class="btn out sm" href="ekstensi-capital.zip" download>Unduh ekstensi baru (ZIP)</a><span class="xs muted">Ekstrak dan timpa folder ekstensi-capital yang lama, buka chrome://extensions, tekan ikon muat ulang pada ekstensi ini, lalu muat ulang halaman ini (F5).</span></section>` : ''}
     ${sekKartu()}
     <div class="sec">BELUM SELESAI DIAJUKAN (${L.length})</div>
     ${P.length > 1 ? `<div class="card" style="flex-direction:row;align-items:center;gap:12px;position:sticky;top:78px;z-index:4;box-shadow:0 4px 14px rgba(3,27,63,.1)"><label class="small" style="flex:1;display:flex;align-items:center;gap:12px;cursor:pointer"><input type="checkbox" id="ska"${semua ? ' checked' : ''}${cocok.length ? '' : ' disabled'} style="width:20px;height:20px;margin:0"><b>Pilih semua</b></label><button class="btn sm" id="skg" style="width:auto;padding:0 18px${SEK_PILIH.size ? '' : ';opacity:.45;cursor:default'}"${SEK_PILIH.size ? '' : ' disabled'}>${SEK_PILIH.size ? 'Ajukan ' + SEK_PILIH.size + ' sekaligus' : 'Ajukan sekaligus'}</button></div>` : ''}
@@ -2321,10 +2323,12 @@ window.onCapital = () => {
   } catch (e) {}
   (async () => { for (const r of list) { if (r.mode === 'tif') { await capTifResult(r, list.length > 1 || !!SEK); hpTifSelesai(r); sekLanjut(r); } else if (r.mode === 'approval') capAprResult(r); else if (r.mode === 'pcm') capPcmResult(r); else if (r.mode === 'sync') capSyncResult(r); } })();
 };
-const tifCapFields = (r, now) => ({ submitted: true, at: now, ambil: now, salin: null, reffId: r.reffId || '', statusTif: r.statusTif || '', estimasi: r.estimasi || '', tmt: r.tmt || '', instansi: r.instansi || '', persetujuan: r.persetujuan || '', disetujui: r.disetujui || '', disetujuiOleh: r.disetujuiOleh || '', notFound: !!r.notFound });
+// Gambar masih diambil di belakang (paling lama ±6 menit setelah data masuk)
+const tifGambarNanti = t => !!t.tanpaGambar && Date.now() - ((t.cap || {}).gambarNanti || 0) < 7 * 6e4;
+const tifCapFields = (r, now) => ({ gambarNanti: r.nanti ? now : 0, submitted: true, at: now, ambil: now, salin: null, reffId: r.reffId || '', statusTif: r.statusTif || '', estimasi: r.estimasi || '', tmt: r.tmt || '', instansi: r.instansi || '', persetujuan: r.persetujuan || '', disetujui: r.disetujui || '', disetujuiOleh: r.disetujuiOleh || '', notFound: !!r.notFound });
 // Data kolom TIF (pengganti/pendamping gambar) dan teks untuk dibagikan staff
 const tifDataRows = c => [['Hasil per tanggal', c.salin && c.ambil ? wib(c.ambil).tgl : ''], ['Status TIF', c.statusTif], ['Estimasi manfaat', fmtEst(c.estimasi)], ['TMT Pensiun', c.tmt], ['Instansi juru bayar', c.instansi], ['Persetujuan', [c.persetujuan, c.disetujui].filter(Boolean).join(' · ')], ['Reff Capital', c.reffId]].filter(x => x[1]);
-const tifShareText = t => { const c = t.cap || {}; return ['Hasil TIF · ' + t.nama + ' · NIP ' + t.nip].concat(tifDataRows(c).map(([k, v]) => k + ': ' + v)).concat(t.tanpaGambar ? ['(Gambar TIF tidak tersedia di Capital)'] : []).join('\n'); };
+const tifShareText = t => { const c = t.cap || {}; return ['Hasil TIF · ' + t.nama + ' · NIP ' + t.nip].concat(tifDataRows(c).map(([k, v]) => k + ': ' + v)).concat(t.tanpaGambar ? [tifGambarNanti(t) ? '(Gambar TIF menyusul)' : '(Gambar TIF tidak tersedia di Capital)'] : []).join('\n'); };
 function tifShareData(t) {
   const txt = tifShareText(t);
   if (window.Android && Android.share) return Android.share(txt);
@@ -2341,6 +2345,23 @@ async function capTifResult(r, many) {
     await ref.update(Object.assign({ cap }, newNip ? { nip: newNip } : {})); t.cap = cap; if (newNip) t.nip = newNip;
   };
   try {
+    if (r.susulan) {
+      // v1.4.18: gambar yang menyusul setelah data. Diabaikan bila pengajuannya sudah berubah (ditolak, diajukan ulang).
+      const c = t.cap || {}; if (!['Siap', 'Selesai', 'Cek'].includes(t.status) || c.reffId !== r.reffId) return;
+      const cap = Object.assign({}, c, { gambarNanti: 0 });
+      if (r.flagImg && r.estImg) {
+        const fl = { name: r.flagName || 'Flagging_' + stamp(new Date()), data: r.flagImg, t: now, src: 'capital' }, es = { name: r.estName || 'Estimasi_Manfaat_' + stamp(new Date()), data: r.estImg, t: now, src: 'capital' };
+        await ref.collection('files').doc('flagging').set(fl); await ref.collection('files').doc('estimasi').set(es);
+        const upd = Object.assign({ 'cap.gambarNanti': 0, files: { flagging: { name: fl.name, t: now }, estimasi: { name: es.name, t: now } }, tanpaGambar: false }, t.status === 'Selesai' ? { seen: false, gambarSusulan: now } : {});
+        await ref.update(upd); delete upd['cap.gambarNanti']; Object.assign(t, upd, { cap });
+        addLog('TIF', 'Gambar TIF susulan', t.nama); alertBox('Gambar TIF ' + t.nama + ' sudah masuk.');
+      } else {
+        await ref.update({ 'cap.gambarNanti': 0 }); t.cap = cap;
+        if (t.tanpaGambar) alertBox('Gambar TIF ' + t.nama + ' belum bisa diambil' + (r.imgErr ? ' (' + r.imgErr + ')' : '') + '. Datanya sudah tersimpan.');
+      }
+      if (here) routes.tifd(t.id); else refresh();
+      return;
+    }
     if (r.queued) {
       await mark();
       alertBox('Tersimpan di Capital. Hasil ' + t.nama + ' diambil di latar belakang.');
@@ -2355,15 +2376,19 @@ async function capTifResult(r, many) {
     } else if (r.noImg || r.imgErr || !r.flagImg || !r.estImg) {
       // v1.4.3: gambar TIF tidak tersedia / gagal diunduh → simpan data kolom, admin bisa kirim data saja
       const cap = Object.assign({}, t.cap || {}, tifCapFields(r, now));
+      // Ambil ulang hasil yang sama: gambar lama tetap dipakai. Hasil baru (Reff berbeda): gambar lama dibuang agar tidak tercampur.
+      const lama = t.files || {}, beda = !!(t.cap || {}).reffId && t.cap.reffId !== r.reffId, utuh = !beda && !t.tanpaGambar && !!(lama.flagging && lama.estimasi);
       if (t.status === 'Selesai') {
         await ref.update({ cap }); t.cap = cap;
-        alertBox('Gambar TIF ' + t.nama + ' masih belum tersedia di Capital' + (r.imgErr ? ' (' + r.imgErr + ')' : '') + '.');
+        alertBox(r.nanti ? 'Data ' + t.nama + ' diperbarui. Gambar menyusul otomatis.' : 'Gambar TIF ' + t.nama + ' masih belum tersedia di Capital' + (r.imgErr ? ' (' + r.imgErr + ')' : '') + '.');
       } else {
         const st = r.notFound ? 'Cek' : 'Siap';
-        await ref.update(Object.assign({ cap, status: st, catatan: '', tanpaGambar: true }, newNip ? { nip: newNip } : {}));
-        Object.assign(t, { cap, status: st, catatan: '', tanpaGambar: true }); if (newNip) t.nip = newNip;
-        addLog('TIF', 'Data TIF diambil tanpa gambar', t.nama + (r.imgErr ? ' · gambar gagal diunduh' : ' · gambar tidak tersedia'));
-        alertBox('Data TIF ' + t.nama + ' diambil. Gambar tidak tersedia di Capital: kirim data ke staff atau ambil ulang nanti.');
+        const upd = Object.assign({ cap, status: st, catatan: '', tanpaGambar: !utuh }, beda ? { files: {} } : {});
+        await ref.update(Object.assign({}, upd, newNip ? { nip: newNip } : {}));
+        Object.assign(t, upd); if (newNip) t.nip = newNip;
+        if (beda) for (const k of Object.keys(lama)) await ref.collection('files').doc(k).delete();
+        addLog('TIF', r.nanti ? 'Data TIF diambil dari Capital' : 'Data TIF diambil tanpa gambar', t.nama + (r.nanti ? ' · gambar menyusul' : r.imgErr ? ' · gambar gagal diunduh' : ' · gambar tidak tersedia'));
+        alertBox(r.notFound ? 'Data ' + t.nama + ' tidak ditemukan di Capital. Periksa NIP, lalu tolak atau ajukan ulang.' : r.nanti ? 'Data TIF ' + t.nama + ' sudah masuk dan bisa dikirim. Gambar menyusul otomatis.' : 'Data TIF ' + t.nama + ' diambil. Gambar tidak tersedia di Capital: kirim data ke staff atau ambil ulang nanti.');
       }
     } else {
       const fl = { name: r.flagName || 'Flagging_' + stamp(new Date()), data: r.flagImg, t: now, src: 'capital' };
@@ -2409,7 +2434,7 @@ function adminTifSection(t, have) {
         <button class="btn" id="tulang">${svg('check', 18)} Pakai hasil sebelumnya</button>` + btns.replace('class="btn"', 'class="btn out"');
     } else if (kembar) btns = `<div class="note">Hasil pengajuan sebelumnya tidak bisa dipakai karena ${tifTolakUlang(t, kembar)}.</div>` + btns;
   } else if (st === 'Siap' && t.tanpaGambar) {
-    body = '<b>Gambar TIF tidak tersedia di Capital.</b> Data kolom sudah diambil' + (milik ? '. Periksa, lalu tandai selesai, atau ambil ulang bila gambar sudah muncul.' : ' dan <b>belum terlihat staff</b>. Periksa, lalu kirim data ke staff, atau ambil ulang bila gambar sudah muncul.');
+    body = tifGambarNanti(t) ? '<b>Data sudah masuk, gambar menyusul otomatis.</b> ' + (milik ? 'Bisa langsung ditandai selesai tanpa menunggu gambar.' : 'Data bisa langsung dikirim ke staff; gambarnya nanti masuk sendiri.') : '<b>Gambar TIF belum tersedia di Capital.</b> Data kolom sudah diambil' + (milik ? '. Periksa, lalu tandai selesai, atau ambil ulang bila gambar sudah muncul.' : ' dan <b>belum terlihat staff</b>. Periksa, lalu kirim data ke staff, atau ambil ulang bila gambar sudah muncul.');
     btns = `<button class="btn" id="tsend2">${svg('check', 18)} ${milik ? 'Tandai selesai' : 'Kirim data ke staff'}</button><button class="btn out sm" id="tedit">Ubah data</button>` + baru + (cap && c.submitted ? '<button class="btn out sm" id="capchk">Ambil ulang dari Capital</button>' : '');
   } else if (st === 'Siap') {
     body = milik ? 'Kedua capture lengkap. Periksa, lalu tandai selesai.' : 'Kedua capture lengkap dan <b>belum terlihat staff</b>. Periksa, lalu kirim.';
@@ -2418,7 +2443,7 @@ function adminTifSection(t, have) {
     body = '<span style="color:var(--bad)"><b>Data tidak ditemukan di Capital.</b> NIP / No Pensiun kemungkinan salah (status TIF kosong atau tidak ada data estimasi).</span>';
     btns = (cap ? '<button class="btn" id="capfix">Perbaiki NIP &amp; ajukan ulang</button><button class="btn out sm" id="capchk">Ambil ulang</button>' : '') + '<button class="btn ghost sm" id="tsend2">' + (milik ? 'Tetap tandai selesai' : 'Tetap kirim ke staff') + '</button>';
   } else if (st === 'Selesai' && t.tanpaGambar) {
-    body = (milik ? 'Selesai' : 'Sudah dikirim ke staff') + ' <b>tanpa gambar</b> (data kolom saja).';
+    body = (milik ? 'Selesai' : 'Sudah dikirim ke staff') + (tifGambarNanti(t) ? '. <b>Gambar menyusul otomatis.</b>' : ' <b>tanpa gambar</b> (data kolom saja).');
     btns = (cap && c.submitted ? '<button class="btn out sm" id="capchk">Ambil gambar susulan</button>' : '') + '<button class="btn ghost sm" id="tedit">Ubah data</button>';
   } else if (st === 'Selesai') body = milik ? 'Pengajuan selesai.' : 'Sudah dikirim ke staff.';
   else body = 'Pengajuan ini <b>ditolak</b>.' + (milik ? '' : ' Staff sudah melihat alasannya.');

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Simulasi CND · Portal Capital",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Untuk admin CND: menghubungkan Simulasi CND versi Chrome dengan portal calc.capbnk.net.",
   "minimum_chrome_version": "116",
   "icons": { "48": "ikon-48.png", "128": "ikon-128.png" },
