@@ -350,9 +350,9 @@ public class MainActivity extends AppCompatActivity {
                 Intent i = new Intent(Intent.ACTION_SEND_MULTIPLE);
                 i.setType("image/jpeg");
                 i.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
-                i.putExtra(Intent.EXTRA_TEXT, title);
+                if (title != null && !title.isEmpty()) i.putExtra(Intent.EXTRA_TEXT, title);
                 i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                startActivity(Intent.createChooser(i, "Bagikan hasil TIF"));
+                startActivity(Intent.createChooser(i, "Bagikan gambar"));
             } catch (Exception e) {
                 runOnUiThread(() -> Toast.makeText(MainActivity.this, "Gagal membagikan gambar", Toast.LENGTH_SHORT).show());
             }

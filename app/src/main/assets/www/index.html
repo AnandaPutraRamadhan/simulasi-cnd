@@ -202,6 +202,8 @@ a.item:active,button.item:active{transform:scale(.98)}
 .skel span:last-child{width:80%}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 /* ===== Berita (v1.4.15) ===== */
+@font-face{font-family:Brosur;font-weight:800;src:url(brosur-800.woff2) format('woff2')}
+.bros{display:block;width:100%;height:auto;border-radius:14px;background:#DDE5F0}
 .gs-w{position:relative;min-width:0;margin:0 -16px}
 .gs{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 16px;padding:0 16px 6px;scrollbar-width:none;touch-action:pan-x pan-y}
 .gs::-webkit-scrollbar{display:none}.gs.tarik{cursor:grabbing;scroll-snap-type:none}
@@ -272,7 +274,7 @@ async function loginEmail(uname) {
   try { const d = await db.collection('logins').doc(uname).get({ source: 'server' }); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
   return toEmail(uname);
 }
-const APP_VERSION = '1.4.15';
+const APP_VERSION = '1.4.17';
 const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
 const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true, graceMaks: 48 };
@@ -3479,7 +3481,7 @@ const beritaLewat = b => !!b.sampai && b.sampai < iso(today());
 const beritaTampil = () => beritaSemua().filter(b => !b.sembunyi && !beritaLewat(b));
 const beritaBaru = b => !local.get('beritaBaca', []).includes(b.id);
 function beritaDibaca(id) { const L = local.get('beritaBaca', []); if (!L.includes(id)) local.set('beritaBaca', L.concat(id).slice(-200)); }
-const beritaHref = b => b.jenis === 'buku' ? '#buku/' + b.id : '#beritad/' + b.id;
+const beritaHref = b => (b.jenis === 'buku' ? '#buku/' : b.jenis === 'brosur' ? '#brosur/' : '#beritad/') + b.id;
 const beritaTag = b => `<span class="tag ${BTAG[b.kat] || 't-blu'}">${esc(String(b.kat || 'Info').toUpperCase())}</span>`;
 const beritaTgl = b => dShort(new Date(b.t || 0));
 // Tanpa gambar: banner berwarna berisi judul
@@ -3573,6 +3575,60 @@ routes.bab = no => bukuLayar('Buku Panduan', 'buku', () => {
   const L = BUKU.bab, n = Math.max(1, Math.min(L.length, +no || 1)), x = L[n - 1];
   app(hdr(x.judul, `Bab ${n} dari ${L.length}`, 'buku') + `<div style="height:4px;background:#D9E1EC"><i style="display:block;height:100%;width:${n / L.length * 100}%;background:#19B8B4"></i></div><main class="bk">${bersihHtml(x.html)}</main><div class="foot" style="flex-direction:row;border-top:1px solid var(--line)">${n > 1 ? `<a class="btn sm ghost" href="#bab/${n - 1}">Sebelumnya</a>` : ''}<a class="btn sm" href="#${n < L.length ? 'bab/' + (n + 1) : 'buku'}">${n < L.length ? 'Bab berikutnya' : 'Kembali ke daftar isi'}</a></div>`);
 });
+/* Brosur (v1.4.17): berita berjenis 'brosur'. Halamannya di config/brosur_<id> { hal: [{ judul, img, w, h, nama: [x, y, lebar], wa: [x, y, lebar, 'right'?] }] }.
+   Nama dan nomor WhatsApp staff ditulis di garis kosong brosur; koordinat memakai ukuran w x h. Nomor disimpan di alat ini saja, per akun. */
+const BROSUR = {};
+function brosurHal(L) {
+  const pos = a => Array.isArray(a) && a.length >= 3 && a.slice(0, 3).every(n => Number.isFinite(n) && n >= 0) ? a.slice(0, 3).concat(a[3] === 'right' ? 'right' : 'left') : null;
+  const H = (Array.isArray(L) ? L : []).map((x, i) => ({ judul: String(x.judul || 'Halaman ' + (i + 1)).slice(0, 30), img: String(x.img || ''), w: +x.w, h: +x.h, nama: pos(x.nama), wa: pos(x.wa) }));
+  return H.length && H.length < 5 && H.every(x => /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(x.img) && x.w > 0 && x.h > 0 && x.w < 4000 && x.h < 4000 && x.nama && x.wa) && JSON.stringify(H).length < 950000 ? H : null;
+}
+const waRapi = v => { const d = String(v || '').replace(/\D/g, ''); return d.startsWith('62') ? '0' + d.slice(2) : d; };
+const waSah = v => /^08\d{8,11}$/.test(waRapi(v));
+const waTulis = v => waRapi(v).replace(/^(\d{4})(\d{4})(\d+)$/, '$1-$2-$3');
+async function brosurGambar(kanvas, x, nama, wa) {
+  try { await document.fonts.load('800 27px Brosur'); } catch (e) {}
+  const im = new Image(); im.src = x.img; await im.decode();
+  const g = kanvas.getContext('2d'); kanvas.width = x.w * 2; kanvas.height = x.h * 2; g.scale(2, 2); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, x.w, x.h); g.fillStyle = '#04204A';
+  const ukur = (t, m) => { let z = 27; do g.font = `800 ${z}px Brosur, Inter, sans-serif`; while (g.measureText(t).width > m && (z -= .5) > 8); return z; };
+  const tulis = (t, [a, b, m, r]) => { ukur(t, m); g.textAlign = r; g.fillText(t, a, b, m); };
+  // Nama panjang: nama tengah disingkat satu per satu sampai cukup besar untuk dibaca
+  const k = nama.trim().split(/\s+/); for (let i = k.length - 2; i > 0 && ukur(k.join(' '), x.nama[2]) < 20; i--) k[i] = k[i][0].toUpperCase() + '.';
+  tulis(k.join(' '), x.nama); if (waSah(wa)) tulis(waTulis(wa), x.wa);
+}
+routes.brosur = async id => {
+  const h = location.hash, kunci = id + ':' + (((BERITA || {})[id] || {}).imgT || 0), kepala = hdr('Brosur', 'Dengan nama dan nomor Anda', 'berita');
+  if (!BROSUR[kunci]) {
+    app(kepala + `<main>${skel(3)}</main>`); let pesan = 'Brosur ini sudah tidak ada.';
+    try { const d = await bBatas(bRef('brosur_' + id).get()); BROSUR[kunci] = d.exists ? brosurHal(d.data().hal) : null; } catch (x) { pesan = 'Brosur belum bisa dibuka. ' + errText(x); }
+    if (location.hash !== h) return;
+    if (!BROSUR[kunci]) return app(kepala + `<main><div class="empty">${esc(pesan)}</div></main>${nav('home')}`);
+  }
+  if (BERITA && !(ME.role === 'admin' ? beritaSemua() : beritaTampil()).some(b => b.id === id)) return beritaKosong();
+  beritaDibaca(id);
+  const H = BROSUR[kunci], simpanan = local.get('brosur.' + ME.uid, {}); let n = 0, antre = Promise.resolve(), t = 0;
+  app(kepala + `<main><div class="bsatu" style="display:flex;flex-direction:column;gap:12px">${H.length > 1 ? `<div class="seg">${H.map((x, i) => `<button type="button" data-bh="${i}" aria-pressed="${!i}" class="${i ? '' : 'on'}">${esc(x.judul)}</button>`).join('')}</div>` : ''}
+    <canvas class="bros" id="brk" width="${H[0].w * 2}" height="${H[0].h * 2}" role="img" aria-label="Pratinjau brosur"></canvas>
+    <section class="card"><label class="f">Nama di brosur<input id="brn" maxlength="40" autocomplete="off" value="${esc(simpanan.nama || ME.nama)}"></label><label class="f">Nomor WhatsApp Anda<input id="brw" inputmode="tel" maxlength="20" autocomplete="off" placeholder="0812-3456-7890" value="${esc(simpanan.wa || '')}"></label><span class="xs" id="brm" role="status"></span></section>
+    <button class="btn" type="button" id="brb">${svg('share', 20)} Bagikan ${H.length > 1 ? 'semua halaman' : 'brosur'}</button><button class="btn out" type="button" id="brs">Simpan gambar</button></div></main>${nav('home')}`);
+  const N = $('#brn'), W = $('#brw'), K = $('#brk'), M = $('#brm');
+  const gambar = (c, i) => { const p = antre.then(() => brosurGambar(c, H[i], N.value, W.value)); antre = p.catch(() => {}); return p; };
+  const lihat = () => gambar(K, n).catch(() => { M.textContent = 'Gambar brosur tidak bisa ditampilkan.'; });
+  const cek = () => { const ok = !!N.value.trim() && waSah(W.value); ['#brb', '#brs'].forEach(q => { $(q).disabled = !ok; $(q).style.opacity = ok ? 1 : .45; }); M.textContent = ok ? 'Tersimpan di ' + ALAT + ' ini. Berikutnya terisi otomatis.' : !N.value.trim() ? 'Isi nama Anda.' : W.value.trim() ? 'Nomor belum benar. Contoh: 0812-3456-7890.' : 'Isi nomor WhatsApp Anda, cukup sekali.'; M.style.color = ok ? 'var(--muted)' : 'var(--bad)'; if (ok) local.set('brosur.' + ME.uid, { nama: N.value.trim(), wa: waTulis(W.value) }); };
+  document.querySelectorAll('[data-bh]').forEach(b => b.onclick = () => { n = +b.dataset.bh; document.querySelectorAll('[data-bh]').forEach(y => { y.classList.toggle('on', y === b); y.setAttribute('aria-pressed', y === b); }); lihat(); });
+  [N, W].forEach(x => x.addEventListener('input', () => { cek(); clearTimeout(t); t = setTimeout(lihat, 150); }));
+  const jadi = async kirim => { const B = [$('#brb'), $('#brs')]; B.forEach(b => b.disabled = true);
+    try { const L = []; for (let i = 0; i < H.length; i++) { const c = document.createElement('canvas'); await gambar(c, i); L.push({ name: 'Brosur-CND-' + (i + 1), data: c.toDataURL('image/jpeg', .9) }); } await kirim(L); }
+    catch (x) { alertBox('Brosur belum bisa dibuat. Coba lagi.'); } B.forEach(b => b.disabled = false); };
+  $('#brb').onclick = () => jadi(brosurBagikan); $('#brs').onclick = () => jadi(L => L.forEach(saveImage));
+  cek(); lihat();
+};
+async function brosurBagikan(L) {
+  if (window.Android && Android.shareImages) return Android.shareImages(JSON.stringify(L.map(f => ({ name: f.name + '.jpg', data: f.data.split(',')[1] }))), '');
+  const F = L.map(f => new File([b64Blob({ b64: f.data.split(',')[1], mime: 'image/jpeg' })], f.name + '.jpg', { type: 'image/jpeg' }));
+  if (navigator.canShare && navigator.canShare({ files: F })) try { return await navigator.share({ files: F }); } catch (e) { if (e && e.name === 'AbortError') return; }
+  L.forEach(saveImage);
+}
 /* Kelola Berita (admin) */
 const beritaKet = b => b.sembunyi ? 'Disembunyikan' : beritaLewat(b) ? 'Berakhir ' + dShort(pd(b.sampai)) : b.sampai ? 'Tampil sampai ' + dShort(pd(b.sampai)) : 'Tampil terus';
 routes['a-berita'] = tab => {
@@ -3610,8 +3666,8 @@ routes['a-beritae'] = id => {
       <span class="xs muted">Ukuran terbaik 1200 × 600. Tanpa gambar, banner memakai judul berita.</span>
       <label class="f">Judul<input name="judul" maxlength="80" value="${esc(b.judul)}"></label>
       <div class="f">Kategori<div class="chips">${BKATS.map(k => `<button type="button" class="chip ${k === kat ? 'on' : ''}" data-k="${k}">${k}</button>`).join('')}</div></div>
-      <label class="f">${b.jenis === 'buku' ? 'Keterangan buku' : 'Isi berita'}<textarea name="isi" class="bta" rows="6" maxlength="5000">${esc(b.isi)}</textarea></label>
-      ${b.jenis === 'buku' ? '' : `<div class="g2"><label class="f">Tautan (boleh kosong)<input name="link" inputmode="url" autocapitalize="none" placeholder="https://" value="${esc(b.link || '')}"></label><label class="f">Tulisan tombol<input name="linkTeks" maxlength="30" placeholder="Buka tautan" value="${esc(b.linkTeks || '')}"></label></div>`}
+      <label class="f">${b.jenis === 'buku' ? 'Keterangan buku' : b.jenis === 'brosur' ? 'Keterangan brosur' : 'Isi berita'}<textarea name="isi" class="bta" rows="6" maxlength="5000">${esc(b.isi)}</textarea></label>
+      ${b.jenis ? '' : `<div class="g2"><label class="f">Tautan (boleh kosong)<input name="link" inputmode="url" autocapitalize="none" placeholder="https://" value="${esc(b.link || '')}"></label><label class="f">Tulisan tombol<input name="linkTeks" maxlength="30" placeholder="Buka tautan" value="${esc(b.linkTeks || '')}"></label></div>`}
       <div class="f">Tampil di Beranda<div class="seg"><button type="button" data-s="">Terus</button><button type="button" data-s="1">Sampai tanggal</button></div></div>
       <div id="btg" style="display:flex;flex-direction:column;gap:4px"><label class="f"><span class="sr">Tanggal terakhir tampil</span><input type="date" name="sampai" value="${esc(b.sampai || '')}"></label><span class="xs muted" id="bth"></span></div></section>
     <span class="small" id="bm" role="status" style="color:var(--bad)"></span>
@@ -3638,7 +3694,7 @@ routes['a-beritae'] = id => {
   };
   const h = $('#bh'); if (h) h.onclick = async () => { try { await beritaSimpan(id, { sembunyi: true, tUbah: Date.now() }); addLog('Berita', 'Berita disembunyikan', b.judul); alertBox('Berita disembunyikan dari staff.'); navBack('a-berita'); } catch (x) { $('#bm').textContent = errText(x); } };
   const del = $('#bd'); if (del) del.onclick = () => askBox(`Hapus berita "${b.judul}"? Berita yang dihapus tidak bisa dikembalikan.`, 'Hapus', async () => {
-    try { const D = firebase.firestore.FieldValue.delete(); await bBatas(bRef('berita').set({ map: { [id]: D } }, { merge: true })); bRef('beritaImg_' + id).delete().catch(() => {}); addLog('Berita', 'Berita dihapus', b.judul); alertBox('Berita dihapus.'); navBack('a-berita'); } catch (x) { alertBox(errText(x)); } }, true);
+    try { const D = firebase.firestore.FieldValue.delete(); await bBatas(bRef('berita').set({ map: { [id]: D } }, { merge: true })); ['beritaImg_', 'brosur_'].forEach(k => bRef(k + id).delete().catch(() => {})); addLog('Berita', 'Berita dihapus', b.judul); alertBox('Berita dihapus.'); navBack('a-berita'); } catch (x) { alertBox(errText(x)); } }, true);
   beritaMuat();
 };
 // Gambar disimpan lebih dulu, supaya berita tidak pernah menunjuk gambar yang belum ada
@@ -3652,13 +3708,15 @@ async function beritaPaket(file) {
   const L = Array.isArray(p.berita) ? p.berita.filter(b => b && /^[\w-]{1,40}$/.test(b.id) && b.judul) : [], bk = p.buku && Array.isArray(p.buku.bab) ? p.buku : null;
   if (p.jenis !== 'paket-berita-cnd' || (!L.length && !bk)) return alertBox('File ini bukan paket berita.');
   const ada = L.filter(b => BERITA[b.id]).length;
-  askBox(`Pasang ${L.length} berita${bk ? ' dan buku panduan (' + bk.bab.length + ' bab)' : ''}? Berita langsung terlihat staff.${ada ? ' ' + ada + ' berita yang sudah ada akan diganti.' : ''}`, 'Pasang', async () => {
+  const br = L.filter(b => b.jenis === 'brosur'); if (br.some(b => !brosurHal(b.hal))) return alertBox('Gambar brosur di paket ini tidak lengkap.');
+  askBox(`Pasang ${L.length} berita${br.length ? ' (' + br.length + ' brosur)' : ''}${bk ? ' dan buku panduan (' + bk.bab.length + ' bab)' : ''}? Berita langsung terlihat staff.${ada ? ' ' + ada + ' berita yang sudah ada akan diganti.' : ''}`, 'Pasang', async () => {
     alertBox('Memasang paket berita…');
     try {
       if (bk) { const d = { edisi: String(bk.edisi || ''), bab: bk.bab.map(x => ({ judul: String(x.judul || ''), ket: String(x.ket || ''), html: bersihHtml(String(x.html || '')) })) }; await bBatas(bRef('buku').set({ edisi: d.edisi, isi: JSON.stringify(d.bab), t: Date.now() })); BUKU = d; }
       const now = Date.now();
       for (let i = 0; i < L.length; i++) { const b = L[i], ok = /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(b.img || '') && b.img.length < 900000;
-        const d = { judul: String(b.judul), isi: String(b.isi || ''), kat: BKATS.includes(b.kat) ? b.kat : BKATS[0], sampai: pd(b.sampai) ? b.sampai : '', link: String(b.link || ''), linkTeks: String(b.linkTeks || ''), jenis: b.jenis === 'buku' ? 'buku' : '', sembunyi: false, t: now - i, oleh: ME.nama }; if (ok) d.imgT = now;
+        const d = { judul: String(b.judul), isi: String(b.isi || ''), kat: BKATS.includes(b.kat) ? b.kat : BKATS[0], sampai: pd(b.sampai) ? b.sampai : '', link: String(b.link || ''), linkTeks: String(b.linkTeks || ''), jenis: ['buku', 'brosur'].includes(b.jenis) ? b.jenis : '', sembunyi: false, t: now - i, oleh: ME.nama }; if (ok) d.imgT = now;
+        if (d.jenis === 'brosur') { await bBatas(bRef('brosur_' + b.id).set({ hal: brosurHal(b.hal), t: now })); }
         await beritaSimpan(b.id, d, ok ? b.img : null); }
       addLog('Berita', 'Paket berita dipasang', L.length + ' berita' + (bk ? ', buku panduan' : '')); alertBox('Paket berita terpasang.'); render(true);
     } catch (x) { alertBox('Belum terpasang semua. ' + errText(x)); }
