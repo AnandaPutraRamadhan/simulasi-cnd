@@ -4,14 +4,14 @@ plugins {
 
 android {
     namespace 'id.cnd.simulasi'
-    compileSdk 34
+    compileSdk 35
 
     defaultConfig {
         applicationId "id.cnd.simulasi"
         minSdk 24
-        targetSdk 34
-        versionCode 29
-        versionName "1.4.15"
+        targetSdk 35
+        versionCode 30
+        versionName "1.4.16"
     }
 
     // Kunci tanda tangan tetap (dari GitHub Secrets) supaya update bisa dipasang di atas versi lama.
@@ -33,8 +33,10 @@ android {
             if (System.getenv("CND_KEYSTORE") != null && new File(System.getenv("CND_KEYSTORE")).exists()) signingConfig signingConfigs.fixed
         }
         release {
+            // APK yang dibagikan ke staff: tidak debuggable. Kuncinya sama dengan versi lama supaya bisa langsung diperbarui.
             minifyEnabled false
-            // Untuk rilis Play Store: tambahkan signingConfig dengan keystore Anda sendiri.
+            def ks = System.getenv("CND_KEYSTORE")
+            signingConfig = (ks != null && new File(ks).exists()) ? signingConfigs.fixed : signingConfigs.debug
         }
     }
     compileOptions {

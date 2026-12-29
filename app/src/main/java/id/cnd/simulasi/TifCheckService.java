@@ -147,6 +147,10 @@ public class TifCheckService extends Service {
         }
     }
 
+    /** Android 15+: batas 6 jam per hari untuk layanan dataSync habis. Harus berhenti, kalau tidak aplikasi ditutup paksa. */
+    @Override
+    public void onTimeout(int startId, int fgsType) { stopSelf(); }
+
     private static JSONObject find(JSONArray a, String id) {
         for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null && id.equals(o.optString("tifId"))) return o; }
         return null;

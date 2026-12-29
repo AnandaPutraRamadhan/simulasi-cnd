@@ -9,13 +9,13 @@ Data tersimpan di server Firebase dan tersinkron ke semua perangkat.
 1. Install Android Studio (versi terbaru).
 2. File › Open › pilih folder `SimulasiCND`. Tunggu proses Gradle Sync selesai (butuh internet).
 3. Menu **Build › Build App Bundle(s) / APK(s) › Build APK(s)**.
-4. APK ada di `app/build/outputs/apk/debug/app-debug.apk`. Kirim ke HP dan install
+4. APK untuk mencoba ada di `app/build/outputs/apk/debug/app-debug.apk`. Kirim ke HP dan install
    (izinkan "Install dari sumber tidak dikenal").
 
 ### Pilihan B — GitHub (tanpa install apa pun)
 1. Upload folder ini ke repository GitHub baru.
 2. Buka tab **Actions** › workflow **Build APK** berjalan otomatis.
-3. Setelah selesai, unduh artifact **SimulasiCND-debug-apk**.
+3. Setelah selesai, unduh artifact **SimulasiCND-apk**.
 
 ### Untuk rilis ke Play Store
 Buat keystore sendiri (Build › Generate Signed Bundle / APK) lalu unggah file `.aab`.
