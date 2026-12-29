@@ -201,6 +201,28 @@ a.item:active,button.item:active{transform:scale(.98)}
 .skel span:first-child{width:55%;height:14px}
 .skel span:last-child{width:80%}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* ===== Berita (v1.4.15) ===== */
+.gs-w{position:relative;min-width:0;margin:0 -16px}
+.gs{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 16px;padding:0 16px 6px;scrollbar-width:none;touch-action:pan-x pan-y}
+.gs::-webkit-scrollbar{display:none}.gs.tarik{cursor:grabbing;scroll-snap-type:none}
+.gi{flex:0 0 88%;scroll-snap-align:start;border-radius:16px;overflow:hidden;box-shadow:0 4px 12px rgba(3,27,63,.14);user-select:none;text-decoration:none}.gi:only-child{flex-basis:100%}
+.gt{display:flex;gap:6px}.gt i{width:7px;height:7px;border-radius:4px;background:#C3CEDF;transition:width .2s}.gt i.on{width:20px;background:var(--red)}
+.gp{display:none;position:absolute;top:calc(50% - 25px);left:6px;width:44px;height:44px;border-radius:50%;border:0;background:#fff;color:var(--navy);box-shadow:0 2px 10px rgba(3,27,63,.25);align-items:center;justify-content:center;cursor:pointer}.gp.r{left:auto;right:6px;transform:rotate(180deg)}.gp:disabled{opacity:0;pointer-events:none}
+@media(hover:hover){.web .gp{display:flex}}
+@media screen and (min-width:900px){.web .gi,.web .gi:only-child{flex-basis:430px}.web .blist{display:grid;grid-template-columns:1fr 1fr;gap:12px}.web .bsatu{max-width:620px;width:100%;margin:0 auto}}
+.bimg{display:block;width:100%;aspect-ratio:2;object-fit:cover;background:#DDE5F0}
+.btks{display:flex;flex-direction:column;justify-content:center;gap:4%;width:100%;aspect-ratio:2;padding:0 8%;background:linear-gradient(120deg,#2F7BFF,#0B2E8A);color:#fff}.btks span{font-size:13px;opacity:.9}.btks b{font-size:22px;line-height:1.15;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.blist{display:flex;flex-direction:column;gap:12px}
+.bisi{font-size:15px;line-height:1.6;overflow-wrap:anywhere}.bisi p{margin:0 0 14px}.bisi p:last-child{margin:0}
+.bta{border:1px solid var(--field);border-radius:10px;padding:10px 12px;font:inherit;font-size:15px;line-height:1.5;color:var(--navy);width:100%;resize:vertical}
+.bk{background:#fff;font-size:15.5px;line-height:1.6;color:#1d2433;display:block;padding:18px 18px 28px}.bk p{margin:0 0 12px}.bk .lead{font-size:16.5px}.bk h3{font-size:18px;line-height:1.3;color:var(--navy);margin:24px 0 10px;padding-left:12px;border-left:5px solid #19B8B4;border-radius:3px}.bk>h3:first-child{margin-top:4px}.bk ul,.bk ol{margin:0 0 14px;padding-left:22px}.bk li{margin-bottom:7px}.bk b{color:var(--navy)}
+.bk .box{border-radius:14px;padding:14px 16px;margin:14px 0}.bk .box.info{background:#E6F7F7}.bk .box.warn{background:#FFF3DA}.bk .box.stop{background:#FDECEC}.bk .box .t{display:block;font-weight:800;color:var(--navy);margin-bottom:4px}.bk .box>:last-child{margin-bottom:0}
+.bk .tb{overflow-x:auto;margin:10px 0 16px;border:1px solid var(--line);border-radius:12px}.bk table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.5}.bk th{background:var(--navy);color:#fff;text-align:left;padding:10px 12px}.bk td{padding:10px 12px;border-top:1px solid var(--line);vertical-align:top}.bk td:first-child{font-weight:700;color:var(--navy);width:34%}.bk .hl td{background:#E6F7F7}
+.bk .target{background:linear-gradient(120deg,#19B8B4,#0A5C8C);color:#fff;border-radius:16px;padding:18px;margin:12px 0 16px;font-size:15px}.bk .target *{color:#fff;display:block}.bk .target b{font-size:26px;line-height:1.2;margin-bottom:4px}
+.bk .shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:10px 0 16px}.bk figure{margin:0;text-align:center}.bk img{width:100%;border-radius:14px;border:1px solid var(--line)}.bk figcaption{font-size:12.5px;color:var(--muted);line-height:1.4;margin-top:4px}
+.bk .flow{list-style:none;padding:0;counter-reset:f}.bk .flow li{position:relative;padding:4px 0 14px 48px;counter-increment:f;margin:0}.bk .flow li::before{content:counter(f);position:absolute;left:0;top:0;width:34px;height:34px;border-radius:50%;background:var(--navy);color:#fff;font-weight:800;display:grid;place-items:center;z-index:1}.bk .flow li:not(:last-child)::after{content:'';position:absolute;left:16px;top:34px;bottom:0;width:2px;background:var(--line)}.bk .flow b{display:block}
+.bk .script{background:#EEF3FA;border-radius:4px 16px 16px 16px;padding:14px 16px;margin:10px 0;font-style:italic}.bk .qa{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 10px}.bk .q{font-weight:700;color:var(--navy);margin-bottom:4px}.bk .muted{font-size:13px;font-weight:400}
+.bk .ck2{display:grid;gap:16px}.bk .ck-t{background:var(--navy);color:#fff;border-radius:10px;padding:9px 14px;font-weight:700}.bk .ck-g{color:#0A7C86;font-weight:700;margin:12px 0 4px}.bk .check{list-style:none;padding:0;margin:0}.bk .check li{padding:5px 0 5px 32px;position:relative;margin:0}.bk .check li::before{content:'';position:absolute;left:0;top:7px;width:19px;height:19px;border:2px solid #9FB2CC;border-radius:6px}
 /* Versi Chrome (admin): menu samping dan dialog di tengah pada layar lebar */
 #side{display:none}
 @media screen and (min-width:900px){
@@ -250,7 +272,7 @@ async function loginEmail(uname) {
   try { const d = await db.collection('logins').doc(uname).get({ source: 'server' }); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
   return toEmail(uname);
 }
-const APP_VERSION = '1.4.14';
+const APP_VERSION = '1.4.15';
 const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
 const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true, graceMaks: 48 };
@@ -271,7 +293,7 @@ function initFirebase() {
   if (!IS_WEB) try { db.enablePersistence({ synchronizeTabs: false }).catch(() => {}); } catch (e) {}
   db.collection('config').doc('setup').onSnapshot(d => { SETUP_DONE = d.exists; if (!ME) render(true); }, () => { SETUP_DONE = true; });
   auth.onAuthStateChanged(u => {
-    stopListeners(); ME = null; USERS = []; SIMS = []; LOG = []; TIFS = []; NAS = []; HPT = {}; READY.sims = false; READY.tif = false;
+    stopListeners(); ME = null; USERS = []; SIMS = []; LOG = []; TIFS = []; NAS = []; HPT = {}; BERITA = null; BUKU = null; READY.sims = false; READY.tif = false;
     if (!u) { READY.auth = true; return render(); }
     unsub.push(db.collection('users').doc(u.uid).onSnapshot(d => {
       const first = !ME;
@@ -326,6 +348,7 @@ function startListeners() {
     } else TIFST = { mode: 'aktif', estimasi: '', pesan: '', oleh: '', uid: '', t: 0 };
     refresh();
   }, err => console.warn('tifStatus snapshot error:', err)));
+  unsub.push(db.collection('config').doc('berita').onSnapshot(d => { BERITA = (d.exists && d.data().map) || {}; refresh(); if (/^#a-beritae/.test(location.hash) && !$('#bf')) render(true); }, () => { BERITA = BERITA || {}; refresh(); }));
   unsub.push(db.collection('config').doc('capital').onSnapshot(d => { CAPCFG = Object.assign({}, DEF_CAPCFG, d.exists ? d.data() : {}); refresh(); }, () => {}));
   unsub.push(db.collection('config').doc('target').onSnapshot(d => { TARGET = (d.exists && d.data().map) || {}; refresh(); }, () => {}));
   const nq = isAdmin ? db.collection('nasabah').orderBy('tUpd', 'desc').limit(1500) : db.collection('nasabah').where('by', '==', ME.uid);
@@ -357,7 +380,7 @@ async function tifNipIndex() {
     local.set('tifNipIdx', 1);
   } catch (e) { console.warn('indeks NIP:', e); }
 }
-const LIVE = ['nas', 'nasd', 'a-target', 'home', 'riwayat', 'notif', 'admin', 'a-sim', 'a-lap', 'a-log', 'a-user', 'a-tifst', 'a-wa', 'hasil', 'jadwal', 'cetak', 'tif', 'tifd', 'a-nas', 'a-nasd', 'a-portal'];
+const LIVE = ['berita', 'beritad', 'a-berita', 'nas', 'nasd', 'a-target', 'home', 'riwayat', 'notif', 'admin', 'a-sim', 'a-lap', 'a-log', 'a-user', 'a-tifst', 'a-wa', 'hasil', 'jadwal', 'cetak', 'tif', 'tifd', 'a-nas', 'a-nasd', 'a-portal'];
 function refresh() { const r = location.hash.replace(/^#\/?/, '').split('/')[0] || 'home'; if (ME && LIVE.includes(r) && !document.querySelector('.sheet')) render(true); }
 const userName = uid => { const u = USERS.find(x => x.uid === uid); return u ? u.nama + (u.dihapus ? ' (akun dihapus)' : '') : null; };
 let LOGIN_MSG = '', PENDING_LOGIN_LOG = false;
@@ -388,6 +411,8 @@ const ini = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0])
 const today = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
 const ic = {
   minus: '<path d="M5 12h14"/>',
+  news: '<path d="M4 4h13v14a2 2 0 0 0 2 2H6a2 2 0 0 1-2-2z"/><path d="M17 9h3v9a2 2 0 0 1-2 2M8 8h5M8 12h5M8 16h3"/>',
+  img: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-4 3 2 4-4 5 5"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
   lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
@@ -711,6 +736,7 @@ routes.home = () => {
         <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b style="font-size:16px">Simulasi Baru</b><span class="small" style="color:#D6E4F7">Hitung angsuran, blokir &amp; terima bersih</span></span>${svg('back', 20).replace('M15 18l-6-6 6-6', 'M9 18l6-6-6-6')}
       </a>
       ${renderTifMaintenanceCard()}
+      ${beritaGeser()}
       <section class="card" style="padding:4px 14px;gap:0">
         <a href="${isTifBlockedForUser() ? '#' : '#tif'}" ${isTifBlockedForUser() ? 'id="homeTifLink"' : ''} class="item" style="padding:12px 0;border-radius:0;${isTifBlockedForUser() ? 'opacity:.72' : ''}"><span class="av" style="background:#FDEBD7;color:#8A4A0B">${svg('table', 20)}</span>
           <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">Pengajuan TIF</b><span class="small muted">${isTifBlockedForUser() ? 'Ditutup sementara · s.d. ' + esc(tifEstimasiText()) : (u.role === 'admin' ? (tifWait ? tifWait + ' pengajuan menunggu diproses' : 'Tidak ada yang menunggu') : 'Ajukan & lihat hasil TIF nasabah')}</span></span>
@@ -728,6 +754,7 @@ routes.home = () => {
       <section class="card" style="gap:4px"><div class="row" style="padding-bottom:4px"><b>Simulasi terakhir</b><a href="#riwayat" class="small b" style="text-decoration:none">Lihat semua</a></div>
         ${list.length ? list.slice(0, 3).map(simRow).join('') : !READY.sims ? skel(2) : '<div class="empty">Belum ada simulasi. Mulai dengan Simulasi Baru.</div>'}</section>
     </main>${nav('home')}`);
+  beritaGeserPasang(); beritaMuat();
   const ub = $('#updb'); if (ub) ub.onclick = () => updSheet(false);
   const homeTifLink = $('#homeTifLink'); if (homeTifLink) homeTifLink.onclick = e => { e.preventDefault(); showTifMaintenanceDialog(); };
   const hb = $('#hpbn'); if (hb) hb.onclick = () => hpSheet(hpMenunggu());
@@ -1263,7 +1290,7 @@ routes.profil = () => {
 routes.admin = () => {
   // Menu admin dikelompokkan per kegunaan: daftar sederhana, satu warna ikon, tanpa kartu warna-warni.
   const groups = [
-    ['Pekerjaan harian', [['tif', 'Pengajuan TIF', 'table'], ['a-nas', 'Perjalanan Nasabah', 'sync'], ['a-apr', 'Data Approval Capital', 'check'], ['a-pcm', 'Pencairan Mitra Capital', 'chart']]],
+    ['Pekerjaan harian', [['tif', 'Pengajuan TIF', 'table'], ['a-nas', 'Perjalanan Nasabah', 'sync'], ['a-apr', 'Data Approval Capital', 'check'], ['a-pcm', 'Pencairan Mitra Capital', 'chart'], ['a-berita', 'Kelola Berita', 'news']]],
     ['Data & laporan', [['a-sim', 'Data Simulasi', 'table'], ['a-lap', 'Laporan', 'chart'], ['a-target', 'Target Staff', 'chart'], ['a-log', 'Log Aktivitas', 'clock'], ['a-backup', 'Cadangan & Penyimpanan', 'table']]],
     ['Pengaturan', [['a-param', 'Parameter Produk', 'sliders'], ['a-tpl', 'Template Cetak', 'print'], ['a-cap', 'Pengaturan Capital', 'sliders'], ['a-tifst', 'Status Layanan TIF', 'table'], ['a-wa', 'Bot WhatsApp', 'share']]],
     ['Akun & aplikasi', [['a-user', 'Kelola Pengguna', 'users'], ['a-upd', 'Update Aplikasi', 'bell']]]];
@@ -2211,8 +2238,8 @@ function sideMenu() {
   const G = [['', [['home', 'Beranda', 'home'], ['tif', 'Pengajuan TIF', 'table', tw], ['a-nas', 'Perjalanan Nasabah', 'sync', un], ['a-portal', 'Portal Capital', 'share'], ['a-apr', 'Data Approval', 'check'], ['a-pcm', 'Pencairan Mitra', 'chart'], ['notif', 'Notifikasi', 'bell']]],
     ['Simulasi', [['input', 'Simulasi baru', 'calc'], ['riwayat', 'Riwayat', 'clock'], ['a-sim', 'Data simulasi', 'table']]],
     ['Laporan', [['a-lap', 'Laporan', 'chart'], ['a-target', 'Target staff', 'chart'], ['a-log', 'Log aktivitas', 'clock'], ['a-backup', 'Cadangan', 'table']]],
-    ['Pengaturan', [['a-user', 'Kelola pengguna', 'users'], ['a-param', 'Parameter produk', 'sliders'], ['admin', 'Semua menu admin', 'sliders'], ['profil', 'Profil & keluar', 'user']]]];
-  const same = { tifd: 'tif', 'tif-baru': 'tif', 'a-nasd': 'a-nas', 'a-mkt': 'a-nas', 'a-aprd': 'a-apr' }[on] || on;
+    ['Pengaturan', [['a-user', 'Kelola pengguna', 'users'], ['a-berita', 'Kelola berita', 'news'], ['a-param', 'Parameter produk', 'sliders'], ['admin', 'Semua menu admin', 'sliders'], ['profil', 'Profil & keluar', 'user']]]];
+  const same = { tifd: 'tif', 'tif-baru': 'tif', 'a-nasd': 'a-nas', 'a-mkt': 'a-nas', 'a-aprd': 'a-apr', 'a-beritae': 'a-berita' }[on] || on;
   el.innerHTML = `<div class="slogo"><img src="icon.png" alt=""><span>Simulasi CND x Capital<small>Admin · ${esc(ME.nama)}</small></span></div>` + G.map(([g, L]) => (g ? `<div class="sg">${g}</div>` : '') + L.map(([h, l, i, n]) => `<a href="#${h}"${h === same ? ' class="on" aria-current="page"' : ''}>${svg(i, 18)}${l}${n ? `<b>${n}</b>` : ''}</a>`).join('')).join('');
 }
 /* Ajukan beberapa TIF sekaligus (Chrome + ekstensi): satu per satu, yang berikutnya baru dibuka setelah yang sebelumnya tersimpan di Capital.
@@ -3439,6 +3466,203 @@ function backupNote() {
   if (!ME || ME.role !== 'admin') return '';
   const k = monKey(new Date(today().getFullYear(), today().getMonth() - 1, 1));
   return local.get('backup', {})[k] ? '' : `<a class="note" href="#a-backup" style="text-decoration:none;color:var(--navy);display:block">Cadangan data <b>${monLbl(k)}</b> belum diunduh. Ketuk untuk mengunduh Excel ›</a>`;
+}
+
+/* ===== Berita (v1.4.15) =====
+   config/berita { map: { id: { judul, isi, kat, t, sampai, sembunyi, jenis, link, linkTeks, imgT, … } } }, gambar di config/beritaImg_<id>, isi buku panduan (JSON) di config/buku.
+   Dibaca semua akun aktif, ditulis admin saja (aturan config yang sudah ada, tidak perlu Publish Rules). */
+let BERITA = null, BUKU = null, BKAT = 'Semua', BGESER = 0;
+const BKATS = ['Layanan', 'Produk', 'Kantor'], BTAG = { Layanan: 't-blu', Produk: 't-ok', Kantor: 't-or' }, BIMG = new Map(), BKOSONG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const bRef = k => db.collection('config').doc(k), bBatas = p => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej({ code: 'timeout' }), 20000))]);
+const beritaSemua = () => Object.entries(BERITA || {}).map(([id, b]) => Object.assign({ id }, b)).sort((a, b) => (b.t || 0) - (a.t || 0));
+const beritaLewat = b => !!b.sampai && b.sampai < iso(today());
+const beritaTampil = () => beritaSemua().filter(b => !b.sembunyi && !beritaLewat(b));
+const beritaBaru = b => !local.get('beritaBaca', []).includes(b.id);
+function beritaDibaca(id) { const L = local.get('beritaBaca', []); if (!L.includes(id)) local.set('beritaBaca', L.concat(id).slice(-200)); }
+const beritaHref = b => b.jenis === 'buku' ? '#buku/' + b.id : '#beritad/' + b.id;
+const beritaTag = b => `<span class="tag ${BTAG[b.kat] || 't-blu'}">${esc(String(b.kat || 'Info').toUpperCase())}</span>`;
+const beritaTgl = b => dShort(new Date(b.t || 0));
+// Tanpa gambar: banner berwarna berisi judul
+const beritaGbr = b => b.imgT ? `<img class="bimg" data-bi="${esc(b.id)}" data-bt="${+b.imgT}" src="${(BIMG.get(b.id + b.imgT)) || BKOSONG}" alt="${esc(b.judul)}" draggable="false">` : `<span class="btks"><span>${esc(b.kat || '')}</span><b>${esc(b.judul)}</b></span>`;
+/* Gambar diambil sekali per versi: dari simpanan HP dulu, baru dari server. */
+function beritaMuat() {
+  document.querySelectorAll('img[data-bi]').forEach(async el => {
+    const id = el.dataset.bi, t = +el.dataset.bt, k = id + t; if (BIMG.get(k)) { el.src = BIMG.get(k); return; }
+    if (BIMG.has(k)) return; BIMG.set(k, '');
+    let d = null; const cocok = x => x && x.exists && x.data().t === t && /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(x.data().data) ? x.data().data : null;
+    try { d = cocok(await bRef('beritaImg_' + id).get({ source: 'cache' })); } catch (e) {}
+    if (!d) try { d = cocok(await bRef('beritaImg_' + id).get()); } catch (e) {}
+    if (!d) { BIMG.delete(k); return; }
+    BIMG.set(k, d); document.querySelectorAll(`img[data-bi="${id}"][data-bt="${t}"]`).forEach(x => { x.src = d; });
+  });
+}
+function beritaGeser() {
+  const L = beritaTampil().slice(0, 8); if (!L.length) return '';
+  return `<section style="display:flex;flex-direction:column;gap:10px;margin:4px 0;min-width:0" aria-label="Berita"><div class="row" style="align-items:center"><b style="font-size:16px">Berita</b><a class="small b" href="#berita" style="text-decoration:none;padding:8px 0">Lihat semua</a></div>
+    <div class="gs-w"><div class="gs" id="gs" tabindex="0" role="group" aria-label="Geser berita ke kanan atau kiri">${L.map(b => `<a href="${beritaHref(b)}" class="gi" aria-label="${esc(b.judul)}" draggable="false">${beritaGbr(b)}</a>`).join('')}</div>${L.length > 1 ? `<button type="button" class="gp" id="gk" aria-label="Berita sebelumnya">${svg('back', 20)}</button><button type="button" class="gp r" id="gn" aria-label="Berita berikutnya">${svg('back', 20)}</button>` : ''}</div>
+    ${L.length > 1 ? `<div class="gt" id="gt" aria-hidden="true">${L.map(() => '<i></i>').join('')}</div>` : ''}</section>`;
+}
+function beritaGeserPasang() {
+  const gs = $('#gs'), K = $('#gk'), N = $('#gn'); if (!gs || !K) return;
+  const items = [...gs.children], dots = [...document.querySelectorAll('#gt i')];
+  const pos = i => Math.min(items[i].offsetLeft - items[0].offsetLeft, gs.scrollWidth - gs.clientWidth);
+  const kini = () => items.reduce((a, _, i) => Math.abs(pos(i) - gs.scrollLeft) < Math.abs(pos(a) - gs.scrollLeft) ? i : a, 0);
+  const ke = i => gs.scrollTo({ left: pos(Math.max(0, Math.min(items.length - 1, i))), behavior: REDUCED ? 'auto' : 'smooth' });
+  const tanda = () => { const k = kini(); BGESER = gs.scrollLeft; dots.forEach((d, i) => d.classList.toggle('on', i === k)); K.disabled = k === 0; N.disabled = k === items.length - 1; };
+  gs.scrollLeft = BGESER; tanda(); // layar digambar ulang saat data berubah: posisi geser tetap
+  gs.addEventListener('scroll', () => { if (gs.isConnected) tanda(); }, { passive: true }); K.onclick = () => ke(kini() - 1); N.onclick = () => ke(kini() + 1);
+  gs.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); ke(kini() + d); } });
+  // Seret dengan mouse; layar sentuh memakai geser bawaan
+  let x0 = null, s0 = 0, k0 = 0, geser = false;
+  gs.addEventListener('pointerdown', e => { geser = false; if (e.pointerType !== 'mouse' || e.button) return; x0 = e.clientX; s0 = gs.scrollLeft; k0 = kini(); });
+  gs.addEventListener('pointermove', e => { if (x0 === null) return; if (!e.buttons) { x0 = null; return; } if (!geser && Math.abs(e.clientX - x0) > 5) { geser = true; gs.classList.add('tarik'); gs.setPointerCapture(e.pointerId); } if (geser) gs.scrollLeft = s0 - (e.clientX - x0); });
+  const lepas = e => { if (x0 === null) return; const d = x0 - e.clientX; x0 = null; if (geser) { ke(Math.abs(d) > 40 ? k0 + Math.sign(d) : k0); setTimeout(() => gs.classList.remove('tarik'), 450); } };
+  gs.addEventListener('pointerup', lepas); gs.addEventListener('pointercancel', lepas);
+  gs.addEventListener('click', e => { if (geser) { e.preventDefault(); e.stopPropagation(); geser = false; } }, true); gs.addEventListener('dragstart', e => e.preventDefault());
+}
+/* Teks berita: baris kosong = paragraf baru; baris "angka | keterangan" = kotak angka; *teks* = tebal. Selalu di-escape dulu. */
+function beritaTeks(t) {
+  const f = x => esc(x).replace(/\*([^*\n]+)\*/g, '<b>$1</b>');
+  return String(t || '').replace(/\r/g, '').split(/\n{2,}/).filter(p => p.trim()).map(p => {
+    const L = p.trim().split('\n');
+    return L.every(x => /\S\s\|\s\S/.test(x)) ? `<div class="g2" style="margin:0 0 14px">${L.map(x => { const [a, ...b] = x.split(' | '); return `<div style="background:#EEF3FC;border-radius:12px;padding:12px"><b style="font-size:19px;color:var(--blue)">${esc(a.trim())}</b><div class="small muted" style="line-height:1.4">${esc(b.join(' | ').trim())}</div></div>`; }).join('')}</div>` : `<p>${L.map(f).join('<br>')}</p>`;
+  }).join('');
+}
+routes.berita = () => {
+  if (!BERITA) return app(hdr('Berita', '', 'home') + `<main>${skel(3)}</main>${nav('home')}`);
+  const all = beritaTampil(), baru = all.filter(beritaBaru).length, L = all.filter(b => BKAT === 'Semua' || b.kat === BKAT);
+  app(hdr('Berita', baru ? baru + ' berita baru' : 'Kabar dari admin CND', 'home') + `<main><div class="chips">${['Semua', ...BKATS].map(k => `<button class="chip ${k === BKAT ? 'on' : ''}" data-bk="${k}" aria-pressed="${k === BKAT}">${k}</button>`).join('')}</div>
+    ${L.length ? `<div class="blist">${L.map(b => `<a class="item" href="${beritaHref(b)}" style="flex-direction:column;align-items:stretch;gap:0;padding:0;overflow:hidden">${beritaGbr(b)}<span style="padding:12px 14px 14px;display:flex;gap:10px;align-items:center"><span style="flex:1;display:flex;flex-direction:column;gap:5px;min-width:0"><b style="font-size:15px">${esc(b.judul)}</b><span style="display:flex;gap:8px;align-items:center">${beritaTag(b)}<span class="xs muted">${beritaTgl(b)}</span></span></span>${beritaBaru(b) ? '<span class="tag t-bad">BARU</span>' : ''}</span></a>`).join('')}</div>` : '<div class="empty">Belum ada berita di sini.</div>'}</main>${nav('home')}`);
+  document.querySelectorAll('[data-bk]').forEach(b => b.onclick = () => { BKAT = b.dataset.bk; render(true); }); beritaMuat();
+};
+const beritaKosong = (back = 'berita') => app(hdr('Berita', '', back) + `<main><div class="empty">Berita ini sudah tidak ada.</div></main>${nav('home')}`);
+const beritaLink = b => /^https?:\/\//i.test(b.link || '') ? `<a class="btn" href="${esc(b.link)}" target="_blank" rel="noopener">${esc(b.linkTeks || 'Buka tautan')}</a>` : '';
+routes.beritad = id => {
+  if (!BERITA) return app(hdr('Berita', '', 'berita') + `<main>${skel(2)}</main>${nav('home')}`);
+  const b = beritaTampil().find(x => x.id === id) || (ME.role === 'admin' && beritaSemua().find(x => x.id === id)); if (!b) return beritaKosong();
+  beritaDibaca(id);
+  app(hdr('Berita', '', 'berita') + `<main><section class="card bsatu" style="padding:0;overflow:hidden;gap:0">${beritaGbr(b)}<div style="padding:16px;display:flex;flex-direction:column;gap:10px"><span>${beritaTag(b)}</span><b style="font-size:20px;line-height:1.3">${esc(b.judul)}</b><span class="small muted">${beritaTgl(b)}${b.oleh ? ' · ' + esc(b.oleh) : ''}</span><div class="hr"></div><div class="bisi">${beritaTeks(b.isi)}</div>${beritaLink(b)}</div></section></main>${nav('home')}`);
+  beritaMuat();
+};
+/* Buku panduan: isi HTML dari config/buku (ditulis admin), tetap dibersihkan sebelum ditampilkan. */
+function bersihHtml(h) {
+  const d = new DOMParser().parseFromString('<body>' + h, 'text/html');
+  d.querySelectorAll('script,style,iframe,object,embed,link,meta,base,form,input,button,svg,math').forEach(x => x.remove());
+  d.querySelectorAll('*').forEach(x => [...x.attributes].forEach(a => { const n = a.name.toLowerCase(), ok = ['class', 'alt', 'colspan', 'rowspan'].includes(n) || (n === 'src' && /^data:image\/(jpeg|png|webp);base64,/.test(a.value)) || (n === 'href' && /^https:\/\//.test(a.value)); if (!ok) x.removeAttribute(a.name); }));
+  return d.body.innerHTML;
+}
+async function bukuMuat() {
+  if (BUKU) return BUKU;
+  const d = await bBatas(bRef('buku').get()); if (d.exists && d.data().isi) BUKU = { edisi: d.data().edisi || '', bab: JSON.parse(d.data().isi) }; return BUKU;
+}
+async function bukuLayar(judul, back, isi) {
+  const h = location.hash;
+  if (!BUKU) { app(hdr(judul, '', back) + `<main>${skel(4)}</main>`); try { await bukuMuat(); } catch (x) { if (location.hash === h) app(hdr(judul, '', back) + `<main><div class="empty">Buku belum bisa dibuka. ${esc(errText(x))}</div></main>`); return; } if (location.hash !== h) return; }
+  if (!BUKU) return app(hdr(judul, '', back) + `<main><div class="empty">Isi buku belum dipasang admin.</div></main>${nav('home')}`);
+  isi();
+}
+routes.buku = id => bukuLayar('Buku Panduan', 'berita', () => {
+  const b = beritaSemua().find(x => x.id === id) || beritaSemua().find(x => x.jenis === 'buku'); if (b) beritaDibaca(b.id);
+  const chev = svg('back', 18).replace('<svg ', '<svg style="transform:rotate(180deg);color:#B4BFCE;flex-shrink:0" ');
+  app(hdr('Buku Panduan', BUKU.edisi || '', 'berita') + `<main><div class="bsatu" style="display:flex;flex-direction:column;gap:12px">${b ? `<div style="border-radius:16px;overflow:hidden">${beritaGbr(b)}</div><div style="display:flex;flex-direction:column;gap:4px;padding:2px 2px 0"><b style="font-size:20px">${esc(b.judul)}</b><div class="small muted bisi" style="font-size:13px">${beritaTeks(b.isi)}</div></div>` : ''}
+    <a class="btn" href="#bab/1">Mulai membaca</a>
+    <nav class="alist" aria-label="Daftar isi">${BUKU.bab.map((x, i) => `<a href="#bab/${i + 1}" style="min-height:62px"><span class="ai b" style="background:var(--navy);color:#fff;font-size:14px">${i + 1}</span><span class="at"><span style="flex:1;display:flex;flex-direction:column;gap:2px;font-size:15px">${esc(x.judul)}<small class="muted" style="font-weight:400;font-size:12px">${esc(x.ket || '')}</small></span>${chev}</span></a>`).join('')}</nav></div></main>${nav('home')}`);
+  beritaMuat();
+});
+routes.bab = no => bukuLayar('Buku Panduan', 'buku', () => {
+  const L = BUKU.bab, n = Math.max(1, Math.min(L.length, +no || 1)), x = L[n - 1];
+  app(hdr(x.judul, `Bab ${n} dari ${L.length}`, 'buku') + `<div style="height:4px;background:#D9E1EC"><i style="display:block;height:100%;width:${n / L.length * 100}%;background:#19B8B4"></i></div><main class="bk">${bersihHtml(x.html)}</main><div class="foot" style="flex-direction:row;border-top:1px solid var(--line)">${n > 1 ? `<a class="btn sm ghost" href="#bab/${n - 1}">Sebelumnya</a>` : ''}<a class="btn sm" href="#${n < L.length ? 'bab/' + (n + 1) : 'buku'}">${n < L.length ? 'Bab berikutnya' : 'Kembali ke daftar isi'}</a></div>`);
+});
+/* Kelola Berita (admin) */
+const beritaKet = b => b.sembunyi ? 'Disembunyikan' : beritaLewat(b) ? 'Berakhir ' + dShort(pd(b.sampai)) : b.sampai ? 'Tampil sampai ' + dShort(pd(b.sampai)) : 'Tampil terus';
+routes['a-berita'] = tab => {
+  if (!BERITA) return app(hdr('Kelola Berita', '', 'admin') + `<main>${skel(3)}</main>${nav('')}`);
+  const mati = tab === 'lewat', all = beritaSemua(), on = b => !b.sembunyi && !beritaLewat(b), A = all.filter(on), Z = all.filter(b => !on(b)), L = mati ? Z : A;
+  app(hdr('Kelola Berita', 'Ketuk berita untuk mengubah', 'admin') + `<main><a class="btn" href="#a-beritae/baru">${svg('plus', 18)} Tulis Berita</a>
+    <div class="seg"><button class="${mati ? '' : 'on'}" data-bt="">Tampil (${A.length})</button><button class="${mati ? 'on' : ''}" data-bt="/lewat">Sudah lewat (${Z.length})</button></div>
+    ${L.map(b => `<a class="item" href="#a-beritae/${esc(b.id)}" style="padding:10px;gap:12px"><span style="width:112px;flex:none;border-radius:10px;overflow:hidden;${mati ? 'filter:grayscale(1);opacity:.6' : ''}">${b.imgT ? beritaGbr(b) : `<span class="btks" style="padding:0 10px"><b style="font-size:11px">${esc(b.judul)}</b></span>`}</span><span style="flex:1;display:flex;flex-direction:column;gap:4px;min-width:0"><b style="font-size:14px;line-height:1.35">${esc(b.judul)}</b><span class="xs muted">${beritaKet(b)}</span></span><span class="ibtn edit-b" style="border-radius:10px" aria-hidden="true">${svg('edit', 17)}</span></a>`).join('') || `<div class="empty">${mati ? 'Belum ada berita yang lewat atau disembunyikan.' : 'Belum ada berita. Mulai dengan Tulis Berita.'}</div>`}
+    ${mati && L.length ? '<div class="note">Berita di sini tidak terlihat oleh staff. Untuk memakainya lagi, buka beritanya lalu pilih masa tampil yang baru.</div>' : ''}
+    ${IS_WEB && !mati ? `<label class="btn ghost sm" style="cursor:pointer">Pasang paket berita (.json)<input type="file" id="bpk" accept=".json,application/json" hidden></label>` : ''}</main>${nav('')}`);
+  document.querySelectorAll('[data-bt]').forEach(b => { if (b.tagName === 'BUTTON') b.onclick = () => navBack('a-berita' + b.dataset.bt); });
+  const pk = $('#bpk'); if (pk) pk.onchange = () => { const f = pk.files[0]; pk.value = ''; if (f) beritaPaket(f); };
+  beritaMuat();
+};
+/* Banner 2:1: dipotong di tengah, 1200×600, JPEG. */
+function bannerImage(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url); const w = img.naturalWidth, h = img.naturalHeight, sw = Math.min(w, h * 2), sh = sw / 2;
+      for (const W of [1200, 900]) { const c = document.createElement('canvas'); c.width = W; c.height = W / 2; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, W / 2); g.imageSmoothingQuality = 'high'; g.drawImage(img, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, W, W / 2);
+        for (const q of [0.86, 0.76, 0.66]) { const d = c.toDataURL('image/jpeg', q); if (d.length < 330000) return res(d); } }
+      rej(new Error('Gambar terlalu besar.'));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('File bukan gambar yang valid.')); };
+    img.src = url;
+  });
+}
+routes['a-beritae'] = id => {
+  if (!BERITA) return app(hdr('Berita', '', 'a-berita') + `<main>${skel(3)}</main>`);
+  const baru = id === 'baru', b = baru ? { judul: '', isi: '', kat: BKATS[0], sampai: '', link: '', linkTeks: '' } : beritaSemua().find(x => x.id === id); if (!b) return beritaKosong('a-berita');
+  const mati = !baru && (b.sembunyi || beritaLewat(b)); let foto = null, kat = b.kat, sampaiOn = !!b.sampai;
+  app(hdr(baru ? 'Tulis Berita' : 'Ubah Berita', baru ? 'Dibaca semua staff' : beritaKet(b), 'a-berita' + (mati ? '/lewat' : '')) + `<main><form id="bf" class="bsatu" style="display:flex;flex-direction:column;gap:12px"><section class="card">
+      <label style="position:relative;display:block;border-radius:14px;overflow:hidden;cursor:pointer"><span id="bprev">${baru ? '<span class="bimg" style="display:grid;place-items:center;color:var(--muted);font-size:13px">Belum ada gambar</span>' : beritaGbr(b)}</span><span style="position:absolute;right:10px;bottom:10px;background:#fff;color:var(--blue);border-radius:999px;padding:9px 14px;font-weight:700;font-size:13px;display:flex;gap:6px;align-items:center;box-shadow:0 2px 8px rgba(0,0,0,.2)">${svg('img', 16)} <span id="bgl">${baru ? 'Pilih gambar' : 'Ganti gambar'}</span></span><input type="file" id="bg" accept="image/*" class="sr"></label>
+      <span class="xs muted">Ukuran terbaik 1200 × 600. Tanpa gambar, banner memakai judul berita.</span>
+      <label class="f">Judul<input name="judul" maxlength="80" value="${esc(b.judul)}"></label>
+      <div class="f">Kategori<div class="chips">${BKATS.map(k => `<button type="button" class="chip ${k === kat ? 'on' : ''}" data-k="${k}">${k}</button>`).join('')}</div></div>
+      <label class="f">${b.jenis === 'buku' ? 'Keterangan buku' : 'Isi berita'}<textarea name="isi" class="bta" rows="6" maxlength="5000">${esc(b.isi)}</textarea></label>
+      ${b.jenis === 'buku' ? '' : `<div class="g2"><label class="f">Tautan (boleh kosong)<input name="link" inputmode="url" autocapitalize="none" placeholder="https://" value="${esc(b.link || '')}"></label><label class="f">Tulisan tombol<input name="linkTeks" maxlength="30" placeholder="Buka tautan" value="${esc(b.linkTeks || '')}"></label></div>`}
+      <div class="f">Tampil di Beranda<div class="seg"><button type="button" data-s="">Terus</button><button type="button" data-s="1">Sampai tanggal</button></div></div>
+      <div id="btg" style="display:flex;flex-direction:column;gap:4px"><label class="f"><span class="sr">Tanggal terakhir tampil</span><input type="date" name="sampai" value="${esc(b.sampai || '')}"></label><span class="xs muted" id="bth"></span></div></section>
+    <span class="small" id="bm" role="status" style="color:var(--bad)"></span>
+    <button class="btn" type="submit" id="bs">${baru ? 'Terbitkan' : mati ? 'Simpan dan tampilkan' : 'Simpan perubahan'}</button>
+    ${baru ? '' : `<div class="${mati ? '' : 'g2'}">${mati ? '' : '<button class="btn sm ghost" type="button" id="bh">Sembunyikan</button>'}<button class="btn sm danger" type="button" id="bd">${svg('trash', 17)} Hapus</button></div>`}</form></main>${nav('')}`);
+  const f = $('#bf');
+  const tgl = () => { document.querySelectorAll('[data-s]').forEach(x => x.classList.toggle('on', !!x.dataset.s === sampaiOn)); $('#btg').hidden = !sampaiOn; const d = pd(f.sampai.value); $('#bth').textContent = !d ? 'Pilih tanggal terakhir berita ini tampil.' : f.sampai.value < iso(today()) ? 'Tanggal ini sudah lewat.' : 'Hilang sendiri dari Beranda staff mulai ' + dShort(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) + '.'; };
+  document.querySelectorAll('[data-s]').forEach(x => x.onclick = () => { sampaiOn = !!x.dataset.s; tgl(); }); f.sampai.oninput = tgl; tgl(); $('#btg').style.display = '';
+  document.querySelectorAll('#bf [data-k]').forEach(x => x.onclick = () => { kat = x.dataset.k; document.querySelectorAll('#bf [data-k]').forEach(y => y.classList.toggle('on', y === x)); });
+  $('#bg').onchange = async e => { const x = e.target.files[0]; e.target.value = ''; if (!x) return; try { foto = await bannerImage(x); $('#bprev').innerHTML = `<img class="bimg" src="${foto}" alt="Gambar yang dipilih">`; $('#bgl').textContent = 'Ganti gambar'; } catch (er) { alertBox(er.message); } };
+  f.onsubmit = async e => {
+    e.preventDefault(); const m = $('#bm'), link = f.link ? f.link.value.trim() : '', d = { judul: f.judul.value.trim(), isi: f.isi.value.trim(), kat, sampai: sampaiOn ? f.sampai.value : '', link, linkTeks: f.linkTeks ? f.linkTeks.value.trim() : '', sembunyi: false };
+    if (!d.judul) { m.textContent = 'Judul belum diisi.'; return f.judul.focus(); }
+    if (!d.isi) { m.textContent = 'Isi belum diisi.'; return f.isi.focus(); }
+    if (link && !/^https?:\/\/[^\s]+\.[^\s]+$/i.test(link)) { m.textContent = 'Tautan harus diawali https://'; return f.link.focus(); }
+    if (sampaiOn && !d.sampai) { m.textContent = 'Pilih tanggal terakhir tampil.'; return f.sampai.focus(); }
+    if (d.sampai && d.sampai < iso(today())) { m.textContent = 'Tanggal tampil sudah lewat. Pilih tanggal baru atau Terus.'; return f.sampai.focus(); }
+    m.textContent = ''; $('#bs').disabled = true;
+    const now = Date.now(), bid = baru ? 'b' + now.toString(36) : id;
+    Object.assign(d, baru ? { t: now, oleh: ME.nama } : { tUbah: now });
+    if (foto) d.imgT = now;
+    try { await beritaSimpan(bid, d, foto); addLog('Berita', baru ? 'Berita diterbitkan' : 'Berita diubah', d.judul); alertBox(baru ? 'Berita terbit.' : 'Perubahan tersimpan.'); navBack('a-berita'); }
+    catch (x) { if ($('#bs')) { $('#bs').disabled = false; $('#bm').textContent = 'Belum tersimpan. ' + errText(x); } }
+  };
+  const h = $('#bh'); if (h) h.onclick = async () => { try { await beritaSimpan(id, { sembunyi: true, tUbah: Date.now() }); addLog('Berita', 'Berita disembunyikan', b.judul); alertBox('Berita disembunyikan dari staff.'); navBack('a-berita'); } catch (x) { $('#bm').textContent = errText(x); } };
+  const del = $('#bd'); if (del) del.onclick = () => askBox(`Hapus berita "${b.judul}"? Berita yang dihapus tidak bisa dikembalikan.`, 'Hapus', async () => {
+    try { const D = firebase.firestore.FieldValue.delete(); await bBatas(bRef('berita').set({ map: { [id]: D } }, { merge: true })); bRef('beritaImg_' + id).delete().catch(() => {}); addLog('Berita', 'Berita dihapus', b.judul); alertBox('Berita dihapus.'); navBack('a-berita'); } catch (x) { alertBox(errText(x)); } }, true);
+  beritaMuat();
+};
+// Gambar disimpan lebih dulu, supaya berita tidak pernah menunjuk gambar yang belum ada
+async function beritaSimpan(id, d, foto) {
+  if (foto) { await bBatas(bRef('beritaImg_' + id).set({ data: foto, t: d.imgT })); BIMG.set(id + d.imgT, foto); }
+  await bBatas(bRef('berita').set({ map: { [id]: d } }, { merge: true }));
+}
+/* Paket berita (Chrome): banner, isi berita, dan buku panduan dalam satu file .json. Berita lain tidak berubah. */
+async function beritaPaket(file) {
+  let p; try { p = JSON.parse(await file.text()); } catch (e) { return alertBox('File ini bukan paket berita.'); }
+  const L = Array.isArray(p.berita) ? p.berita.filter(b => b && /^[\w-]{1,40}$/.test(b.id) && b.judul) : [], bk = p.buku && Array.isArray(p.buku.bab) ? p.buku : null;
+  if (p.jenis !== 'paket-berita-cnd' || (!L.length && !bk)) return alertBox('File ini bukan paket berita.');
+  const ada = L.filter(b => BERITA[b.id]).length;
+  askBox(`Pasang ${L.length} berita${bk ? ' dan buku panduan (' + bk.bab.length + ' bab)' : ''}? Berita langsung terlihat staff.${ada ? ' ' + ada + ' berita yang sudah ada akan diganti.' : ''}`, 'Pasang', async () => {
+    alertBox('Memasang paket berita…');
+    try {
+      if (bk) { const d = { edisi: String(bk.edisi || ''), bab: bk.bab.map(x => ({ judul: String(x.judul || ''), ket: String(x.ket || ''), html: bersihHtml(String(x.html || '')) })) }; await bBatas(bRef('buku').set({ edisi: d.edisi, isi: JSON.stringify(d.bab), t: Date.now() })); BUKU = d; }
+      const now = Date.now();
+      for (let i = 0; i < L.length; i++) { const b = L[i], ok = /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(b.img || '') && b.img.length < 900000;
+        const d = { judul: String(b.judul), isi: String(b.isi || ''), kat: BKATS.includes(b.kat) ? b.kat : BKATS[0], sampai: pd(b.sampai) ? b.sampai : '', link: String(b.link || ''), linkTeks: String(b.linkTeks || ''), jenis: b.jenis === 'buku' ? 'buku' : '', sembunyi: false, t: now - i, oleh: ME.nama }; if (ok) d.imgT = now;
+        await beritaSimpan(b.id, d, ok ? b.img : null); }
+      addLog('Berita', 'Paket berita dipasang', L.length + ' berita' + (bk ? ', buku panduan' : '')); alertBox('Paket berita terpasang.'); render(true);
+    } catch (x) { alertBox('Belum terpasang semua. ' + errText(x)); }
+  });
 }
 
 /* ---------- Update aplikasi ---------- */
