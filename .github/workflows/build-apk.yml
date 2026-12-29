@@ -45,6 +45,18 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME"
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
+      # Gagal bila APK masih debuggable atau kuncinya berbeda dari versi lama (staff tidak akan bisa memperbarui).
+      - name: Periksa APK (kunci tetap dan tidak debuggable)
+        if: env.SIGNED == '1'
+        run: |
+          set -o pipefail
+          APK=app/build/outputs/apk/release/app-release.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$APK" | tee cert.txt
+          grep -q 9850173a4317b96e89a23e881148d21230882c408d46beeca6224c6e9ccb0921 cert.txt
+          "$BT/aapt2" dump xmltree --file AndroidManifest.xml "$APK" > manifest.txt
+          grep -q 'package="id.cnd.simulasi"' manifest.txt
+          if grep -q 'debuggable.*=true' manifest.txt; then echo "APK masih debuggable"; exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
           name: SimulasiCND-apk
