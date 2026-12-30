@@ -274,7 +274,7 @@ async function loginEmail(uname) {
   try { const d = await db.collection('logins').doc(uname).get({ source: 'server' }); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
   return toEmail(uname);
 }
-const APP_VERSION = '1.4.18';
+const APP_VERSION = '1.4.19';
 const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
 const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, blokirDefault: 2, graceOn: true, graceMaks: 48 };
@@ -1326,6 +1326,10 @@ routes['a-user'] = () => {
   app(hdr('Kelola Pengguna', 'Akun staff mitra & admin', 'admin') + `<main><div id="ul" style="display:flex;flex-direction:column;gap:8px"></div>
     <form class="card" id="nu"><h2>TAMBAH PENGGUNA</h2><label class="f">Nama lengkap<input name="nama" required></label><div class="g2"><label class="f">Username<input name="u" required autocomplete="off" autocapitalize="none" pattern="[a-z0-9._\\-]{3,30}" title="3–30 huruf kecil, angka, titik, garis bawah atau strip"></label><label class="f">Password awal<input name="p" required minlength="6" autocomplete="new-password"></label></div>
       <label class="f">Peran<select name="role"><option value="staff">Staff Mitra</option><option value="admin">Admin</option></select></label><button class="btn sm" type="submit" id="nub">${svg('plus', 18)} Tambah</button></form></main>`);
+  if (NU_ISI) { // dari Cocokkan dari Excel: nama sudah terisi, admin melengkapi password
+    const f = $('#nu'), n = NU_ISI; NU_ISI = null; f.nama.value = n.toLowerCase().replace(/(^|[^a-z])[a-z]/g, x => x.toUpperCase()); f.u.value = n.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '').slice(0, 30);
+    f.insertAdjacentHTML('beforeend', '<a class="btn ghost sm" href="#a-cocok">Kembali ke Cocokkan dari Excel</a>'); setTimeout(() => { f.scrollIntoView({ block: 'center' }); f.p.focus({ preventScroll: true }); }, 60);
+  }
   $('#nu').onsubmit = async e => {
     e.preventDefault(); const f = e.target, uname = f.u.value.trim().toLowerCase(); $('#nub').disabled = true;
     try {
@@ -2242,7 +2246,7 @@ function sideMenu() {
     ['Simulasi', [['input', 'Simulasi baru', 'calc'], ['riwayat', 'Riwayat', 'clock'], ['a-sim', 'Data simulasi', 'table']]],
     ['Laporan', [['a-lap', 'Laporan', 'chart'], ['a-target', 'Target staff', 'chart'], ['a-log', 'Log aktivitas', 'clock'], ['a-backup', 'Cadangan', 'table']]],
     ['Pengaturan', [['a-user', 'Kelola pengguna', 'users'], ['a-berita', 'Kelola berita', 'news'], ['a-param', 'Parameter produk', 'sliders'], ['admin', 'Semua menu admin', 'sliders'], ['profil', 'Profil & keluar', 'user']]]];
-  const same = { tifd: 'tif', 'tif-baru': 'tif', 'a-nasd': 'a-nas', 'a-mkt': 'a-nas', 'a-aprd': 'a-apr', 'a-beritae': 'a-berita' }[on] || on;
+  const same = { tifd: 'tif', 'tif-baru': 'tif', 'a-nasd': 'a-nas', 'a-mkt': 'a-nas', 'a-cocok': 'a-nas', 'a-aprd': 'a-apr', 'a-beritae': 'a-berita' }[on] || on;
   el.innerHTML = `<div class="slogo"><img src="icon.png" alt=""><span>Simulasi CND x Capital<small>Admin · ${esc(ME.nama)}</small></span></div>` + G.map(([g, L]) => (g ? `<div class="sg">${g}</div>` : '') + L.map(([h, l, i, n]) => `<a href="#${h}"${h === same ? ' class="on" aria-current="page"' : ''}>${svg(i, 18)}${l}${n ? `<b>${n}</b>` : ''}</a>`).join('')).join('');
 }
 /* Ajukan beberapa TIF sekaligus (Chrome + ekstensi): satu per satu, yang berikutnya baru dibuka setelah yang sebelumnya tersimpan di Capital.
@@ -2968,6 +2972,7 @@ routes['a-nas'] = () => {
     ${nasStageBar(c, NAS_UN ? '' : NAS_TAB, 'nst')}
     ${un.length ? `<button class="note" id="nun" style="text-align:left;border:0;font:inherit;cursor:pointer;color:var(--bad)">${un.length} nasabah dari Capital belum dipasangkan ke staff. ${NAS_UN ? 'Tampilkan per tahap ›' : 'Lihat ›'}</button>` : ''}
     ${un.length ? `<a class="btn out sm" href="#a-mkt">Pasangkan per Nama Marketing</a>` : ''}
+    ${IS_WEB && NAS.length ? '<a class="btn out sm" href="#a-cocok">Cocokkan staff dari file Excel</a>' : ''}
     ${NAS.length ? `<button class="btn out sm" id="nexp">${svg('share', 16)} Ekspor Excel</button>` : ''}
     <div class="srch">${svg('search', 18)}<input id="nq" type="search" value="${esc(NAS_Q)}" placeholder="Cari nama, tiket, staff" aria-label="Cari nasabah" autocomplete="off"></div>
     <div style="display:flex;flex-direction:column;gap:8px">${list.map(nasRow).join('') || `<div class="empty">${NAS.length ? 'Tidak ada nasabah di tahap ini.' : 'Belum ada perjalanan nasabah. Tandai "Berkas diajukan" di hasil simulasi, atau tekan ⟳ untuk membaca data Capital.'}</div>`}</div>
@@ -3158,6 +3163,165 @@ routes['a-mkt'] = () => {
     try { await mktPair(g.mkt, uid, g.list); alertBox(g.list.length + ' nasabah dipasangkan ke ' + userName(uid) + '.'); render(true); }
     catch (x) { b.disabled = false; alertBox('Gagal: ' + errText(x)); }
   });
+};
+/* v1.4.19 · Cocokkan staff dari file Excel (khusus versi Chrome admin): kolom NAMA NASABAH + MARKETING, dibantu NIK, NIP, PLAFON, TANGGAL APPROVAL.
+   File hanya dibaca di browser. NIK/NIP dari file tidak disimpan; yang disimpan hanya staff pada nasabah dan pasangan nama staff → akun. */
+let COCOK = null, COCOK_MAP = null, NU_ISI = null;
+async function xlsxBaca(file) {
+  if (typeof DecompressionStream === 'undefined') throw { message: 'Browser ini terlalu lama. Perbarui Chrome lalu coba lagi.' };
+  const B = new Uint8Array(await file.arrayBuffer()), V = new DataView(B.buffer), bukan = { message: 'File ini bukan Excel .xlsx. Buka di Excel atau Google Sheets, lalu simpan sebagai .xlsx.' };
+  let e = B.length - 22; while (e >= 0 && V.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw bukan;
+  const F = new Map(); let p = V.getUint32(e + 16, true);
+  for (let n = V.getUint16(e + 10, true); n > 0 && V.getUint32(p, true) === 0x02014b50; n--) {
+    const l = V.getUint16(p + 28, true); F.set(new TextDecoder().decode(B.subarray(p + 46, p + 46 + l)), { m: V.getUint16(p + 10, true), z: V.getUint32(p + 20, true), o: V.getUint32(p + 42, true) });
+    p += 46 + l + V.getUint16(p + 30, true) + V.getUint16(p + 32, true);
+  }
+  const xml = async k => {
+    const f = F.get(k); if (!f) return null;
+    const s = f.o + 30 + V.getUint16(f.o + 26, true) + V.getUint16(f.o + 28, true), d = B.subarray(s, s + f.z);
+    const t = f.m ? await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text() : new TextDecoder().decode(d);
+    return new DOMParser().parseFromString(t, 'application/xml');
+  };
+  const T = (n, k) => [...n.getElementsByTagNameNS('*', k)], teks = n => T(n, 't').filter(t => t.parentNode.localName !== 'rPh').map(t => t.textContent).join('');
+  const wb = await xml('xl/workbook.xml'), rel = await xml('xl/_rels/workbook.xml.rels'); if (!wb || !rel) throw bukan;
+  const R = {}; T(rel, 'Relationship').forEach(r => { const t = r.getAttribute('Target'); R[r.getAttribute('Id')] = t[0] === '/' ? t.slice(1) : 'xl/' + t; });
+  const ss = await xml('xl/sharedStrings.xml'), S = ss ? T(ss, 'si').map(teks) : [], out = [];
+  for (const s of T(wb, 'sheet')) {
+    const id = [...s.attributes].find(a => a.localName === 'id'), x = id && await xml(R[id.value]); if (!x) continue;
+    out.push({ nama: s.getAttribute('name'), rows: T(x, 'row').map(r => { const o = []; T(r, 'c').forEach((c, i) => {
+      const a = (c.getAttribute('r') || '').replace(/\d/g, ''), k = a ? [...a].reduce((n, h) => n * 26 + h.charCodeAt(0) - 64, 0) - 1 : i, t = c.getAttribute('t'), v = T(c, 'v')[0];
+      o[k] = t === 'inlineStr' ? teks(c) : !v || t === 'e' ? '' : t === 's' ? S[+v.textContent] || '' : t === 'str' || t === 'd' ? v.textContent : +v.textContent; }); return o; }) });
+  }
+  return out;
+}
+// NIK / NIP / NOPEN: angka saja, tanpa nol di depan (Excel membuangnya bila kolomnya angka)
+const idAngka = v => { const s = typeof v === 'number' ? (Number.isSafeInteger(v) ? String(v) : '') : String(v || ''); const d = s.replace(/\D/g, '').replace(/^0+/, ''); return d.length >= 8 ? d : ''; };
+const tglSel = v => { if (typeof v === 'number') return v > 20000 && v < 80000 ? +new Date(1899, 11, 30 + Math.floor(v)) : 0; const m = String(v || '').match(/^\s*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/); return m ? +new Date(+m[3], m[2] - 1, +m[1]) : /^\d{4}-\d\d-\d\d/.test(v || '') ? +pd(String(v).slice(0, 10)) : 0; };
+function cocokBaris(sheets) {
+  const rows = []; let tanpa = 0;
+  sheets.forEach(s => {
+    let K = null; const cari = (h, re) => h.findIndex(x => re.test(x));
+    s.rows.forEach(r => {
+      const h = Array.from(r, x => typeof x === 'string' ? x.toUpperCase().replace(/\s+/g, ' ').trim() : ''), n = cari(h, /^(NAMA )?(NASABAH|DEBITUR)( |$)|^NAMA$/), m = cari(h, /^(NAMA )?(STAFF?|MARKETING)( |$)/);
+      if (n >= 0 && m >= 0 && n !== m) { K = { n, m, nik: cari(h, /^(NO\.? ?)?NIK$|^NO\.? KTP$/), nip: cari(h, /NIP|NOPEN|TASPEN/), pl: cari(h, /PLAFON/), tg: cari(h, /TANGGAL APPROVAL|TGL APPROVAL/) }; return; }
+      if (!K) return;
+      const nama = String(r[K.n] || '').trim(), mkt = String(r[K.m] || '').replace(/\s+/g, ' ').trim(); if (!nameLoose(nama)) return;
+      if (!nameKey(mkt)) { tanpa++; return; }
+      const pl = r[K.pl]; rows.push({ i: rows.length, sheet: s.nama, nama, mkt, nik: idAngka(r[K.nik]), nip: idAngka(r[K.nip]), plafon: typeof pl === 'number' ? pl : num(String(pl || '').replace(/[.,]\d{2}$/, '')), tgl: tglSel(r[K.tg]) });
+    });
+  });
+  return { rows, tanpa };
+}
+function mirip(a, b) {
+  if (a === b) return 1; let p = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1])); p = c; }
+  return 1 - p[b.length] / Math.max(a.length, b.length, 1);
+}
+// Satu nasabah aplikasi → baris file. pasti = nomor identitas sama, atau nama sama DAN plafon/tanggal approval sama, dan hanya menunjuk satu staff.
+function cocokCari(d, rows) {
+  const a = d.ticket && APR && APR.rows.find(x => x.ticket === d.ticket), t = d.tifId && TIFS.find(x => x.id === d.tifId);
+  const nik = [a && a.nik, t && t.nik].map(idAngka).filter(Boolean), nip = [a && a.taspen, t && t.nip].map(idAngka).filter(Boolean);
+  const satu = L => new Set(L.map(r => nameKey(r.mkt))).size === 1;
+  const id = rows.filter(r => (r.nik && nik.includes(r.nik)) || (r.nip && nip.includes(r.nip)));
+  if (id.length) return { pasti: satu(id), L: id, ket: 'NIK/NIP sama' };
+  const beda = r => (r.nik && nik.length) || (r.nip && nip.length); // nomor identitas dua-duanya ada tetapi tidak sama
+  const N = nameLoose(d.nama), uang = r => (d.plafon && r.plafon && Math.abs(d.plafon - r.plafon) < 1) || (d.tApr && r.tgl && Math.abs(d.tApr - r.tgl) < 2 * 864e5);
+  if (masked(d.nama)) {
+    const re = new RegExp('^' + String(d.nama).toUpperCase().trim().split(/\*+/).map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$'), L = rows.filter(r => re.test(r.nama.toUpperCase()) && uang(r));
+    return L.length ? { pasti: false, L, ket: 'nama di aplikasi disamarkan' } : null;
+  }
+  const sama = rows.filter(r => nameLoose(r.nama) === N);
+  if (sama.length) {
+    let kuat = sama.filter(r => uang(r) && !beda(r)); if (!satu(kuat)) { const p = kuat.filter(r => d.plafon && Math.abs(d.plafon - r.plafon) < 1); if (p.length) kuat = p; }
+    if (kuat.length && satu(kuat)) return { pasti: true, L: kuat, ket: 'nama dan plafon/tanggal sama' };
+    return { pasti: false, L: kuat.length ? kuat : sama, ket: sama.some(beda) && !kuat.length ? 'nama sama, NIK/NIP berbeda' : kuat.length ? 'ada lebih dari satu staff di file' : 'nama sama, plafon dan tanggal berbeda' };
+  }
+  const rapat = N.replace(/ /g, ''), kata = N.split(' ');
+  const L = rows.map(r => { const n = nameLoose(r.nama), k = n.split(' '), isi = Math.min(k.length, kata.length) > 1 && (k.every(x => kata.includes(x)) || kata.every(x => k.includes(x))); return { r, s: isi ? .95 : mirip(rapat, n.replace(/ /g, '')) }; })
+    .filter(x => !beda(x.r) && (x.s >= .88 || (x.s >= .75 && uang(x.r)))).sort((x, y) => y.s - x.s).slice(0, 5).map(x => x.r);
+  return L.length ? { pasti: false, L, ket: 'ejaan nama mirip' } : null;
+}
+const akunHidup = uid => { let u = USERS.find(x => x.uid === uid), n = 0; while (u && u.movedTo && n++ < 9) u = USERS.find(x => x.uid === u.movedTo); return u && u.aktif && !u.dihapus && !u.movedTo ? u.uid : ''; };
+// Nama staff di file → akun. st: pilih (dipilih admin / tersimpan), sama (nama akun sama persis), saran (satu akun memuat nama itu), '' (belum ada akun)
+function cocokAkun(k, mkt) {
+  if (k in COCOK.map) return { uid: akunHidup(COCOK.map[k]), st: akunHidup(COCOK.map[k]) ? 'pilih' : '' };
+  const s = COCOK_MAP && akunHidup(COCOK_MAP[k]); if (s) return { uid: s, st: 'pilih' };
+  const L = nameLoose(mkt), U = liveUsers().filter(u => u.role !== 'admin'), x = U.filter(u => nameLoose(u.nama) === L); if (x.length) return x.length === 1 ? { uid: x[0].uid, st: 'sama' } : { uid: '', st: '' };
+  const w = L.split(' '), y = L && !/[/&]/.test(mkt) ? U.filter(u => { const v = nameLoose(u.nama).split(' '); return w.every(q => v.includes(q)) || v.every(q => w.includes(q)); }) : [];
+  return y.length === 1 ? { uid: y[0].uid, st: 'saran' } : { uid: '', st: '' };
+}
+const bunyi = s => nameKey(s).replace(/Y/g, 'I').replace(/(.)\1+/g, '$1').replace(/E$/, '');
+function cocokHitung() {
+  const C = COCOK, S = new Map(), H = { S, siap: [], pilih: [], beda: [], pas: 0, tunggu: [], tidak: [] }, dipakai = new Set();
+  C.rows.forEach(r => { const k = nameKey(r.mkt); if (!S.has(k)) S.set(k, Object.assign({ k, mkt: r.mkt, n: 0, app: 0 }, cocokAkun(k, r.mkt))); S.get(k).n++; });
+  NAS.filter(d => !d.batal).forEach(d => {
+    const c = C.hasil.get(d.id) || C.hasil.set(d.id, cocokCari(d, C.rows) || 0).get(d.id);
+    if (!c) { if (!d.by) H.tidak.push(d); return; }
+    const pk = C.pick[d.id], r = c.pasti ? c.L[0] : pk >= 0 ? C.rows[pk] : null, s = r && S.get(nameKey(r.mkt)), x = { d, c, r, s };
+    c.L.forEach(q => dipakai.add(q.i)); if (s) s.app++;
+    if (!c.pasti) { if (d.by && c.L.some(q => S.get(nameKey(q.mkt)).uid === d.by)) H.pas++; else H.pilih.push(x); if (!r) return; if (!s.uid) H.tunggu.push(x); else if (s.uid !== d.by) H.siap.push(x); return; }
+    if (!s.uid) { if (!d.by) H.tunggu.push(x); return; }
+    if (!d.by) H.siap.push(x); else if (s.uid === d.by) H.pas++; else H.beda.push(x);
+  });
+  H.luar = C.rows.filter(r => !dipakai.has(r.i));
+  H.simpan = H.siap.concat(H.beda.filter(x => C.ganti.has(x.d.id)));
+  return H;
+}
+async function cocokBuka(file) {
+  if (file.size > 15e6) return alertBox('File terlalu besar (maksimal 15 MB).');
+  try {
+    const { rows, tanpa } = cocokBaris(await xlsxBaca(file)); if (!rows.length) return alertBox('Kolom NAMA NASABAH dan MARKETING tidak ditemukan di file ini.');
+    if (!COCOK_MAP) COCOK_MAP = ((await db.collection('config').doc('cocokmap').get()).data() || {}).map || {};
+    COCOK = { file: file.name, rows, tanpa, map: {}, pick: {}, ganti: new Set(), hasil: new Map(), lipat: {} }; render();
+  } catch (x) { alertBox('File tidak bisa dibaca. ' + (x && x.code ? errText(x) : (x && x.message) || '')); }
+}
+async function cocokSimpan(H) {
+  const L = H.simpan; let n = 0; const b = $('#cks'); b.disabled = true;
+  try {
+    const m = {}; H.S.forEach(s => { if (s.uid && s.st !== 'sama' && (s.k in COCOK.map || L.some(x => x.s === s))) m[s.k] = s.uid; });
+    if (Object.keys(m).length) { await db.collection('config').doc('cocokmap').set({ map: m }, { merge: true }); COCOK_MAP = Object.assign({}, COCOK_MAP, m); }
+    for (const x of L) {
+      const d = NAS.find(y => y.id === x.d.id); if (!d || (d.by || '') !== (x.d.by || '')) continue; // berubah sejak ditampilkan
+      await nasWrite(d.id, { by: x.s.uid }, nasEv((d.by ? 'Staff diganti dari ' + (userName(d.by) || '(akun lama)') + ' ke ' : 'Dipasangkan ke ') + userName(x.s.uid) + ' (file Excel, marketing ' + x.s.mkt + ')'));
+      n++; b.textContent = `Menyimpan ${n} dari ${L.length}…`;
+    }
+    alertBox(n + ' nasabah dipasangkan ke staff.');
+  } catch (x) { alertBox(`Baru ${n} dari ${L.length} tersimpan. ` + errText(x) + ' Tekan Simpan lagi untuk sisanya.'); }
+  if (n) addLog('Pengguna', 'Cocokkan staff dari Excel', n + ' nasabah'); COCOK.ganti.clear(); render(true);
+}
+routes['a-cocok'] = () => {
+  const berkas = l => `<label class="btn ${COCOK ? 'ghost sm' : ''}" style="cursor:pointer">${l}<input type="file" id="ckf" accept=".xlsx" hidden></label>`, pasangF = () => { const f = $('#ckf'); if (f) f.onchange = () => { const x = f.files[0]; f.value = ''; if (x) cocokBuka(x); }; };
+  if (!IS_WEB) return app(hdr('Cocokkan dari Excel', '', 'a-nas') + '<main><div class="note">Pencocokan file Excel dilakukan dari versi Chrome di komputer admin. Hasilnya langsung tampil juga di aplikasi HP.</div></main>');
+  if (!COCOK) {
+    app(hdr('Cocokkan dari Excel', 'Nama staff untuk setiap nasabah', 'a-nas') + `<main><section class="card" style="gap:10px"><h2>FILE EXCEL</h2><span class="small muted">Pilih file yang berisi kolom <b>NAMA NASABAH</b> dan <b>MARKETING</b>. Semua sheet dibaca. Kolom NIK, NIP, PLAFON, dan TANGGAL APPROVAL dipakai untuk memastikan orangnya sama.</span>${berkas('Pilih file Excel')}<span class="xs muted">File hanya dibaca di komputer ini. Belum ada yang berubah sebelum Anda menekan Simpan.</span></section></main>`);
+    return pasangF();
+  }
+  const H = cocokHitung(), SL = [...H.S.values()].sort((a, b) => b.app - a.app || b.n - a.n || a.mkt.localeCompare(b.mkt)), tanpa = SL.filter(s => !s.uid), saran = SL.filter(s => s.st === 'saran'), beres = SL.filter(s => s.uid && s.st !== 'saran');
+  const staff = liveUsers().filter(u => u.role !== 'admin').sort((x, y) => x.nama.localeCompare(y.nama)), gaya = 'height:44px;border:1px solid var(--field);border-radius:10px;padding:0 10px;font:inherit;background:#fff;width:100%;min-width:0';
+  const kembar = s => { const L = SL.filter(x => x !== s && bunyi(x.mkt) === bunyi(s.mkt)); return /[/&]/.test(s.mkt) ? 'Ada dua nama. Pilih salah satu akun.' : L.length ? 'Mungkin orang yang sama dengan ' + L.map(x => x.mkt).join(', ') + '.' : ''; };
+  const orang = s => { const h = s.uid ? '' : kembar(s); return `<div style="display:flex;flex-direction:column;gap:6px;padding:10px 0;border-bottom:1px solid var(--line)"><div class="row"><b class="small">${esc(s.mkt)}</b><span class="xs muted">${s.n} di file · ${s.app} di aplikasi</span></div>${h ? `<span class="xs" style="color:#8A4A0B">${esc(h)}</span>` : ''}
+    <div style="display:flex;gap:8px"><select data-ck="${esc(s.k)}" aria-label="Akun untuk ${esc(s.mkt)}" style="${gaya}"><option value="">Belum ada akun</option>${staff.map(u => `<option value="${esc(u.uid)}"${u.uid === s.uid ? ' selected' : ''}>${esc(u.nama)}</option>`).join('')}</select>${s.uid ? '' : `<button class="chip" data-cb="${esc(s.k)}" style="flex:none">Buat akun</button>`}</div></div>`; };
+  const baris = x => `<div class="row small" style="gap:10px;align-items:flex-start;border-bottom:1px solid var(--line);padding:7px 0"><span style="min-width:0"><b>${esc(x.d.nama)}</b><br><span class="xs muted">${x.d.plafon ? rp(x.d.plafon) + ' · ' : ''}${esc(x.c.ket)}</span></span><span class="xs b" style="text-align:right">${esc(x.s.uid ? userName(x.s.uid) : x.s.mkt)}</span></div>`;
+  const lipat = (j, L, f, buka) => L.length ? `<details class="card rinci" data-lp="${j}" style="gap:4px"${(j in COCOK.lipat ? COCOK.lipat[j] : buka) ? ' open' : ''}><summary class="row"><h2 style="margin:0">${j}</h2><span class="tag t-pen">${L.length}</span></summary>${L.map(f).join('')}</details>` : '';
+  const polos = (n, k) => `<div class="row small" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>${esc(n)}</span><span class="xs muted" style="text-align:right">${esc(k)}</span></div>`;
+  app(hdr('Cocokkan dari Excel', COCOK.file, 'a-nas') + `<main>
+    <section class="card" style="gap:6px"><div class="row small"><span class="k">Nasabah di file</span><b>${COCOK.rows.length}</b></div><div class="row small"><span class="k">Siap dipasangkan</span><b style="color:var(--ok)">${H.siap.length}</b></div><div class="row small"><span class="k">Sudah sesuai</span><b>${H.pas}</b></div><div class="row small"><span class="k">Menunggu akun staff</span><b>${H.tunggu.length}</b></div>${COCOK.tanpa ? `<div class="row small"><span class="k">Baris tanpa nama marketing (dilewati)</span><b>${COCOK.tanpa}</b></div>` : ''}${berkas('Ganti file')}</section>
+    ${tanpa.length ? `<section class="card" style="gap:4px"><div class="row"><h2>STAFF BELUM PUNYA AKUN</h2><span class="tag t-or">${tanpa.length}</span></div><span class="xs muted">Buat akunnya, atau pilih akun yang sudah ada bila namanya berbeda.</span>${tanpa.map(orang).join('')}<button class="btn out sm" id="ckl" style="margin-top:8px">Salin daftar nama</button></section>` : ''}
+    ${saran.length ? `<section class="card" style="gap:4px"><div class="row"><h2>PERIKSA AKUN INI</h2><span class="tag t-or">${saran.length}</span></div><span class="xs muted">Nama di file mirip dengan akun ini. Ganti bila bukan orangnya.</span>${saran.map(orang).join('')}</section>` : ''}
+    ${H.pilih.length ? `<section class="card" style="gap:4px"><div class="row"><h2>PILIH SENDIRI</h2><span class="tag t-or">${H.pilih.length}</span></div><span class="xs muted">Nama mirip atau datanya berbeda. Yang tidak dipilih tidak disimpan.</span>${H.pilih.map(x => `<div style="display:flex;flex-direction:column;gap:6px;padding:10px 0;border-bottom:1px solid var(--line)"><span class="small"><b>${esc(x.d.nama)}</b>${x.d.plafon ? ' · ' + rp(x.d.plafon) : ''}${x.d.tApr ? ' · approved ' + dShort(new Date(x.d.tApr)) : ''}</span><span class="xs muted">${esc(x.c.ket)}${x.d.by ? ' · staff sekarang ' + esc(userName(x.d.by) || '(akun lama)') : ''}</span>
+      <select data-cp="${esc(x.d.id)}" aria-label="Data file untuk ${esc(x.d.nama)}" style="${gaya}"><option value="">Jangan dipasangkan</option>${x.c.L.map(r => `<option value="${r.i}"${COCOK.pick[x.d.id] === r.i ? ' selected' : ''}>${esc(r.mkt)} · ${esc(r.nama)} · ${r.plafon ? rp(r.plafon) : '-'}${r.tgl ? ' · ' + dShort(new Date(r.tgl)) : ''}</option>`).join('')}</select></div>`).join('')}</section>` : ''}
+    ${H.beda.length ? `<section class="card" style="gap:4px"><div class="row"><h2>BERBEDA DENGAN STAFF SEKARANG</h2><span class="tag t-bad">${H.beda.length}</span></div><span class="xs muted">Centang hanya yang ingin diganti mengikuti file.</span>${H.beda.map(x => `<label class="row small" style="gap:10px;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer"><span style="min-width:0"><b>${esc(x.d.nama)}</b><br><span class="xs muted">${esc(userName(x.d.by) || '(akun lama)')} → <b>${esc(userName(x.s.uid))}</b></span></span><input type="checkbox" data-cg="${esc(x.d.id)}"${COCOK.ganti.has(x.d.id) ? ' checked' : ''} style="width:22px;height:22px;flex:none;accent-color:var(--blue)"></label>`).join('')}</section>` : ''}
+    ${lipat('SIAP DIPASANGKAN', H.siap, baris, true)}${lipat('MENUNGGU AKUN STAFF', H.tunggu, baris)}${lipat('STAFF SUDAH COCOK', beres, orang)}
+    ${lipat('BELUM DIPASANGKAN, TIDAK ADA DI FILE', H.tidak, d => polos(d.nama, d.mkt || ''))}${lipat('DI FILE, TIDAK ADA DI APLIKASI', H.luar, r => polos(r.nama, r.mkt + ' · ' + r.sheet))}
+    <button class="btn" id="cks"${H.simpan.length ? '' : ' disabled style="opacity:.45"'}>${H.simpan.length ? 'Simpan ' + H.simpan.length + ' pasangan' : 'Belum ada yang disimpan'}</button><span class="xs muted">Staff langsung melihat nasabah yang dipasangkan kepadanya.</span></main>`);
+  pasangF();
+  document.querySelectorAll('[data-ck]').forEach(s => s.onchange = () => { COCOK.map[s.dataset.ck] = s.value; render(true); });
+  document.querySelectorAll('[data-cp]').forEach(s => s.onchange = () => { if (s.value === '') delete COCOK.pick[s.dataset.cp]; else COCOK.pick[s.dataset.cp] = +s.value; render(true); });
+  document.querySelectorAll('[data-cg]').forEach(c => c.onchange = () => { COCOK.ganti[c.checked ? 'add' : 'delete'](c.dataset.cg); render(true); });
+  document.querySelectorAll('[data-cb]').forEach(b => b.onclick = () => { delete COCOK.map[b.dataset.cb]; NU_ISI = H.S.get(b.dataset.cb).mkt; go('a-user'); });
+  document.querySelectorAll('[data-lp]').forEach(d => d.ontoggle = () => { COCOK.lipat[d.dataset.lp] = d.open; });
+  const l = $('#ckl'); if (l) l.onclick = () => { const t = tanpa.map((s, i) => `${i + 1}. ${s.mkt} (${s.n} nasabah)`).join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => alertBox('Daftar ' + tanpa.length + ' nama disalin.'), () => alertBox('Tidak bisa menyalin otomatis.')); };
+  $('#cks').onclick = () => askBox(`Pasangkan ${H.simpan.length} nasabah ke staff?${COCOK.ganti.size ? ' ' + COCOK.ganti.size + ' di antaranya mengganti staff sekarang.' : ''}`, 'Simpan', () => cocokSimpan(H));
 };
 // Garis waktu per nasabah (admin & staff): Diajukan → Disetujui → Proses Cair → Cair, dengan tanggal tiap tahap.
 // Sumber tanggal: Tanggal Pengajuan Capital (atau berkas diterima admin), Approved, Tanggal Approval Pencairan, tanggal cair.
